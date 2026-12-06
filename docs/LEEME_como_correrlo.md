@@ -156,7 +156,7 @@ Nada más usa la IA: ni cargar PDF ni mirar.
 
 **Lo que hay que saber**
 - La contraseña de cada uno es la única protección de la lectura: 12 caracteres o más, mejor una frase larga. No hay bloqueo por intentos fallidos, porque cualquiera puede bajarse los archivos cifrados y probar contraseñas en su propia computadora.
-- Desactivar a alguien, cambiarle la contraseña o cambiar la tuya le corta el acceso a todo lo que se guarde desde ese momento. Las versiones anteriores siguen en el historial del repositorio, cifradas con la llave vieja: con la contraseña vieja se podrían abrir. Para borrar el historial hay que borrar el repositorio, crearlo de nuevo y repetir la puesta en marcha.
+- Desactivar a alguien, cambiarle la contraseña o cambiar la tuya le corta el acceso a todo lo que se guarde desde ese momento. Las versiones anteriores siguen en el historial del repositorio, cifradas con la llave vieja: con la contraseña vieja se podrían abrir. Hay una excepción: la llave del disco (la que cifra lo que el panel «Disco» guarda en la computadora del disco) no cambia, así que con tu contraseña vieja y la bóveda del historial se podría abrir también lo que esa computadora guarde después, si alguien consigue una copia de ese navegador. Para borrar el historial hay que borrar el repositorio, crearlo de nuevo y repetir la puesta en marcha.
 - En el repositorio público no aparece ningún nombre de usuario: la lista de usuarios está cifrada y solo la abre el administrador.
 - La sesión vive solo en la página abierta: al recargar o cerrar la pestaña hay que volver a ingresar. No queda nada guardado en el navegador salvo el token, cifrado.
 - La sesión se cierra sola después de 30 minutos sin uso.

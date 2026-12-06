@@ -191,13 +191,29 @@
   /** Los nombres de las marcas prendidas en `bits`, en el orden de MARCAS. */
   function nombresMarcas(bits) { return Object.keys(MARCAS).filter(k => bits & MARCAS[k]); }
 
-  // INICIO: «VISTO: El expediente» o el título «RESOLUCIÓN N° …» arriba de la página. En mayúsculas, porque una nota
-  // o una providencia la nombran en el medio del texto («la Resolución N° …») y eso no es el comienzo de una. VISTO, en
-  // mayúsculas o seguido de dos puntos (el título de la sección): un dictamen o una nota que empieza «Visto el expediente
-  // de referencia, …» no es una resolución.
-  const RE_RESOLUCION_NRO = /RESOLUCI[OÓ]N\s*(?:N\s*[°ºoO]\.?|N[Rr][Oo]\.?|N\.|N[UuÚú][Mm][Ee][Rr][Oo])?\s*:?\s*\d/;
+  // INICIO: «VISTO: El expediente» (o «El Expte.»), «Y VISTOS:» o el título «RESOLUCIÓN N° …» arriba de la página. En
+  // mayúsculas, porque una nota o una providencia la nombran en el medio del texto («la Resolución N° …») y eso no es el
+  // comienzo de una. VISTO, en mayúsculas o seguido de dos puntos (el título de la sección): un dictamen o una nota que
+  // empieza «Visto el expediente de referencia, …» no es una resolución. En minúsculas cuentan solo arriba de la página,
+  // sin una palabra en minúscula antes (que sería la cita: «por la Resolución N° …») y con el número: el título
+  // «Resolución N° 4321» y «Visto el Expediente N° 0535-…» sin los dos puntos.
+  const N_DE = '(?:N\\s*[°ºoO]\\.?|N[Rr][Oo]\\.?|N\\.|N[UuÚú][Mm][Ee][Rr][Oo])';
+  const RE_RESOLUCION_NRO = new RegExp(`(?:RESOLUCI[OÓ]N\\s*${N_DE}?|(?<![a-záéíóúñü,;]\\s{0,2})Resoluci[oó]n\\s*${N_DE})\\s*:?\\s*(\\d[\\d.]*)`);
   const INICIO_RESOLUCION_CARACTERES = 400;
-  const RE_INICIO_VISTO = /\b(?:VISTO\s*:?|[Vv]isto\s*:)\s*[Ee][Ll]\s+[Ee][Xx][Pp][Ee][Dd][Ii][Ee][Nn][Tt][Ee]/;
+  /** El número del título «RESOLUCIÓN N° …» arriba de la página (sin puntos), o null. */
+  const numeroTitulo = t => { const m = String(t || '').slice(0, INICIO_RESOLUCION_CARACTERES).match(RE_RESOLUCION_NRO); return m ? m[1].replace(/\./g, '') : null; };
+  // El título «RESOLUCIÓN N°» arriba de la página aunque no se lea el número (sellado a mano) o el OCR lo haya roto
+  // («RES0LUCIÓN», «RESOLU CIÓN», «RESOLUClÓN»): abre la resolución, y el bloque que abre es el de una resolución (para el
+  // largo). La palabra sola, sin «N°», no («PROYECTO DE RESOLUCIÓN» en una providencia).
+  const RE_TITULO_SIN_NUMERO = new RegExp(`R\\s?E\\s?S\\s?[O0]\\s?L\\s?U\\s?C\\s?[IÍ1l]\\s?[OÓ0]\\s?N\\s*${N_DE}(?![A-Za-zÁÉÍÓÚÑáéíóúñ])`);
+  const tituloResolucion = t => !!numeroTitulo(t) || RE_TITULO_SIN_NUMERO.test(String(t || '').slice(0, INICIO_RESOLUCION_CARACTERES));
+  const RE_INICIO_VISTO = /\b(?:VISTO\s*:?|[Vv]isto\s*:)\s*[Ee][Ll]\s+[Ee][Xx][Pp](?:[Ee][Dd][Ii][Ee][Nn][Tt][Ee]|[Tt][Ee]\b)|\bY\s+VISTOS\s*:/;
+  const RE_INICIO_VISTO_MINUSCULAS = new RegExp(`(?<![a-záéíóúñü,;]\\s{0,2})\\bVisto\\s+el\\s+Exp(?:ediente|te\\b\\.?)\\s*${N_DE}\\s*\\d`);
+  /** Dónde está el VISTO que abre la resolución (-1 si no hay). */
+  function posicionVisto(s) {
+    const i = s.search(RE_INICIO_VISTO), j = s.slice(0, INICIO_RESOLUCION_CARACTERES).search(RE_INICIO_VISTO_MINUSCULAS);
+    return i < 0 ? j : j < 0 ? i : Math.min(i, j);
+  }
   // DISPOSITIVA: RE_RESOLUTIVA, pero «ARTÍCULO 1» solo cuenta después de RESUELVE o seguido de un verbo dispositivo.
   // Una nota que pide «los beneficios del artículo 1° de la Ley 24.374» no es una resolución. ORDENAR y DESESTIMAR, solo
   // en mayúsculas (así los escribe la parte dispositiva): una nota que pide «se sirva ordenar la inscripción», un
@@ -224,42 +240,66 @@
   // notificación» en el medio no es una cédula.
   const RE_CEDULA_TITULO = /C[EÉ]DULA\s+DE\s+NOTIFICACI[OÓ]N|OFICIO\s+DE\s+NOTIFICACI[OÓ]N/i;
   const CEDULA_TITULO_CARACTERES = 300;
-  const RE_CEDULA_FORMULA = /en\s+su\s+parte\s+(?:pertinente|resolutiva|dispositiva)\s+(?:dice|reza|expresa|establece|dispone)|qued(?:a|an)\s+(?:(?:Ud|Uds|Vd|usted|ustedes)\.?\s+)?(?:debidamente\s+)?notificad[oa]s?/i;
+  const RE_CEDULA_FORMULA = /en\s+su\s+parte\s+(?:pertinente|resolutiva|dispositiva)\s+(?:dice|reza|expresa|establece|dispone)|qued(?:a|an)\s+(?:(?:Ud|Uds|Vd|usted|ustedes)\.?\s+)?(?:debidamente\s+)?notificad[oa]s?|se\s+(?:le|les)\s+(?:hace\s+saber|notifica)\b|hago\s+saber\s+a\s+(?:Ud|Uds|Vd|usted|ustedes)\b/i;
   const RE_NOTIFICADO = /notificad[oa]s?\b/i;
   const tituloCedula = s => RE_CEDULA_TITULO.test(String(s || '').slice(0, CEDULA_TITULO_CARACTERES));
   /**
    * ¿La página empieza una resolución (INICIO) o es una cédula? Lo primero que aparece manda: una resolución que en el
    * VISTO nombra «la cédula de notificación de fs. 30», o que en los considerandos dice «queda notificado» o «en su parte
-   * resolutiva dispone» (cuando rectifica otra), sigue siendo una resolución. La fórmula de cédula solo cuenta en una
-   * página sin INICIO; el título, si está arriba y antes del VISTO o del «RESOLUCIÓN N°» que transcribe.
+   * resolutiva dispone» (cuando rectifica otra), sigue siendo una resolución. La fórmula de cédula y el título, si están
+   * antes del VISTO o del «RESOLUCIÓN N°» que transcribe (el título, además, arriba): una cédula sin título que empieza
+   * «Se le hace saber…» o «Queda Ud. notificado de lo resuelto: VISTO: …» es una cédula.
+   * soloNumero: el INICIO sale solo del título, sin VISTO (puede ser la hoja 2 que repite «RESOLUCIÓN N° …» arriba).
    */
   function inicioOCedula(t) {
     const s = String(t || '');
-    const pos = [s.search(RE_INICIO_VISTO), s.slice(0, INICIO_RESOLUCION_CARACTERES).search(RE_RESOLUCION_NRO)].filter(i => i >= 0);
+    const visto = posicionVisto(s);
+    const arriba = s.slice(0, INICIO_RESOLUCION_CARACTERES);
+    const pos = [visto, arriba.search(RE_RESOLUCION_NRO), arriba.search(RE_TITULO_SIN_NUMERO)].filter(i => i >= 0);
     const inicio = pos.length ? Math.min(...pos) : -1;
     const titulo = s.slice(0, CEDULA_TITULO_CARACTERES).search(RE_CEDULA_TITULO);
-    const cedula = titulo >= 0 ? (inicio < 0 || titulo < inicio) : (inicio < 0 && RE_CEDULA_FORMULA.test(s));
-    return { inicio: !cedula && inicio >= 0, cedula };
+    const formula = s.search(RE_CEDULA_FORMULA);
+    const cedula = titulo >= 0 ? (inicio < 0 || titulo < inicio) : (formula >= 0 && (inicio < 0 || formula < inicio));
+    return { inicio: !cedula && inicio >= 0, cedula, soloNumero: !cedula && inicio >= 0 && visto < 0 };
   }
   function esCedula(t) { return inicioOCedula(t).cedula; }
   // ORDENA en el modo expediente: RE_ORDEN_INSCRIPCION con ORDENAR en mayúsculas. Una resolución que DESESTIMA y en los
-  // considerandos cuenta que el rogante pidió «ordenar la inscripción en el Registro» no la ordena.
+  // considerandos cuenta que el rogante pidió «ordenar la inscripción en el Registro» no la ordena. Después de
+  // «RESUELVE:», el verbo que abre un artículo cuenta aunque no esté en mayúsculas («Artículo 1°.- Ordenar la
+  // inscripción…»). La inscripción: el Registro Personal de Poseedores (o «R.P.P.»), «inscripción … Registro», o que se
+  // tome razón en el Registro. «Tome razón … de la posesión» no alcanza: una de trámite ordena que el área técnica o
+  // Catastro tome razón, y «posesión» está en casi cualquier resolución de la UEST.
   const RE_ORDENAR_MAYUSCULAS = /\bORDENAR\b/g;
-  const RE_INSCRIPCION_DESPUES = /^[\s\S]{0,1200}?(?:Registro\s+Personal\s+de\s+Poseedores|inscripci[oó]n[\s\S]{0,200}?Registro)/i;
+  const RE_INSCRIPCION_DESPUES = /^[\s\S]{0,1200}?(?:Registro\s+Personal\s+de\s+Poseedores|\bR\.?\s?P\.?\s?P\b|inscripci[oó]n[\s\S]{0,200}?Registro|\btom[ae]n?\s+raz[oó]n[\s\S]{0,80}?(?:\bRegistro\b|\bR\.?\s?P\.?\s?P\b))/i;
+  const RE_VERBO_DE_ARTICULO = /(?:RESUELVE\s*:|\bART(?:[IÍ]CULO|\.)\s*(?:\d+\s*[°ºo]?|PRIMERO|SEGUNDO|TERCERO|CUARTO)\s*[.\-–—:]*)\s*(ORDENAR|DESESTIMAR)\b/gi;
+  /** Los verbos que abren un artículo de la parte dispositiva (después del primer «RESUELVE:»), sin importar mayúsculas. */
+  function verbosDeArticulos(s) {
+    const i = s.search(/RESUELVE\s*:/i);
+    if (i < 0) return [];
+    return [...s.slice(i).matchAll(RE_VERBO_DE_ARTICULO)].map(m => ({ verbo: m[1].toUpperCase(), fin: i + m.index + m[0].length }));
+  }
   function ordenaInscripcion(t) {
     const s = String(t || '');
-    for (const m of s.matchAll(RE_ORDENAR_MAYUSCULAS)) {
-      const fin = m.index + m[0].length;
-      if (RE_INSCRIPCION_DESPUES.test(s.slice(fin, fin + 1500))) return true;
-    }
-    return false;
+    const finales = [...s.matchAll(RE_ORDENAR_MAYUSCULAS)].map(m => m.index + m[0].length)
+      .concat(verbosDeArticulos(s).filter(v => v.verbo === 'ORDENAR').map(v => v.fin));
+    return finales.some(fin => RE_INSCRIPCION_DESPUES.test(s.slice(fin, fin + 1500)));
   }
-  /** El puntaje de unaPorExpediente en el modo expediente: el de siempre, con ORDENAR en mayúsculas. */
-  const puntajeExpediente = t => (ordenaInscripcion(t) ? 3 : /\bORDENAR\b/.test(t) ? 2 : 1);
+  /**
+   * El puntaje de unaPorExpediente en el modo expediente: el de siempre, con ORDENAR en mayúsculas (o abriendo un
+   * artículo después de RESUELVE:), y DESESTIMAR al mismo nivel que ORDENAR: una resolución de trámite («ORDENAR la
+   * constatación») no le gana a la final que desestima; si empatan, gana la última.
+   */
+  const puntajeExpediente = t => (ordenaInscripcion(t) ? 3 : /\b(?:ORDENAR|DESESTIMAR)\b/.test(t) || verbosDeArticulos(String(t || '')).length ? 2 : 1);
   // FIN en el modo expediente: cierra un bloque abierto. Como RE_FIN, con los verbos en mayúsculas. Para armar un bloque
   // con una página suelta y la anterior hace falta más: RESUELVE: o PROTOCOLÍCESE (la primera foja de la resolución quedó
   // sin INICIO, por ejemplo porque el OCR no leyó el título).
   const esFinExpediente = s => RE_DISPOSITIVA_FUERTE.test(s) || RE_VERBO_MAYUSCULAS.test(s);
+  // El largo de un bloque que la parte dispositiva todavía no cerró. Con el título «RESOLUCIÓN N° …» arriba de su primera
+  // foja (aunque no se lea el número) y sin parte dispositiva a la vista, puede ser una resolución larga: 6 fojas con
+  // texto o 10 en total. Si lo abrió solo un VISTO (también lo usan las providencias y los dictámenes) o ya tiene parte
+  // dispositiva (una resolución de trámite, un dictamen que «aconseja ORDENAR»), 4 fojas con texto u 8 en total, para que
+  // no tape a la resolución que venga después. Los dorsos en blanco no cuentan entre las fojas con texto.
+  const RESOLUCION_FOJAS_TEXTO = 6, RESOLUCION_FOJAS = 10, BLOQUE_FOJAS_TEXTO = 4, BLOQUE_FOJAS = 8;
   // DDJJ: «DECLARACIÓN JURADA» cerca de la posesión. La resolución también la nombra en los considerandos: quien busca
   // la declaración toma la primera página marcada, en el primer tercio del expediente.
   const RE_DDJJ = /DECLARACI[OÓ]N\s+JURADA/gi;
@@ -309,6 +349,8 @@
    *  - INICIO, CÉDULA, ORDENAR y DESESTIMAR más estrictos que en el corte de siempre (ver inicioOCedula y esDispositiva);
    *  - una página de cédula abre un bloque aparte que no compite con la resolución, aunque transcriba la parte resolutiva;
    *  - un bloque que cierra sin PROTOCOLÍCESE se lleva la página siguiente si esa lo trae (el art. 2° que pasó de hoja);
+   *  - un bloque se cierra por largo (ver RESOLUCION_FOJAS_TEXTO) y deja suelta su última foja; los dorsos en blanco no
+   *    cortan, y la hoja que repite el título de la resolución abierta es de la misma (ver repiteTitulo);
    *  - parte dispositiva con esDispositiva, no con RE_RESOLUTIVA;
    *  - si ningún bloque tiene parte dispositiva, cero unidades (hoy volverían todos los bloques).
    * La elección entre las que quedan es la de siempre (unaPorExpediente). Las páginas se cuentan desde 0.
@@ -330,15 +372,38 @@
     const bloques = [], sueltas = [];
     let abierta = null;
     const cerrar = () => { if (abierta) { bloques.push(abierta); abierta = null; } };
+    // ¿La página q repite arriba el título de la resolución abierta a, sin VISTO («RESOLUCIÓN N° 4321 — HOJA 2»)? Es la
+    // hoja siguiente de la misma, también después de RESUELVE:. Con el mismo número; si el de la primera foja no se leyó
+    // (sellado, roto), cualquiera. Si el bloque lo abrió un VISTO sin título (una providencia, un dictamen), no.
+    const repiteTitulo = (a, q) => !!a && !a.cedula && !!a.titulo && q < n && !!txt[q] && inicioOCedula(txt[q]).soloNumero
+      && (!a.numero || numeroTitulo(txt[q]) === a.numero);
     // Cierra el bloque en la página p. Si cerró por RESUELVE u ORDENAR y no por PROTOCOLÍCESE, y la página que sigue
-    // trae PROTOCOLÍCESE (y no empieza otra cosa), es el final de la misma resolución: se la lleva. Devuelve si la tomó.
+    // (salteando un dorso en blanco) trae PROTOCOLÍCESE y no empieza otra cosa, es el final de la misma resolución: se la
+    // lleva. Si esa página repite el título, no cierra: la resolución sigue en ella (y el dorso del medio es suyo).
+    // Devuelve la última página que miró.
     const cerrarConCola = p => {
-      const sig = p + 1;
+      const sig = p + 1 < n && !txt[p + 1] && p + 2 < n && txt[p + 2] ? p + 2 : p + 1;
+      if (!(marcas[p] & MARCAS.FIN) && repiteTitulo(abierta, sig)) { abierta.hasta = sig - 1; return sig - 1; }
       const tomar = !abierta.cedula && !(marcas[p] & MARCAS.FIN) && sig < n
         && (marcas[sig] & MARCAS.FIN) && !(marcas[sig] & (MARCAS.INICIO | MARCAS.CEDULA));
       if (tomar) abierta.hasta = sig;
       cerrar();
-      return tomar;
+      return tomar ? sig : p;
+    };
+    const largoCumplido = a => (a.titulo && !a.dispositiva
+      ? a.conTexto >= RESOLUCION_FOJAS_TEXTO || a.hasta - a.desde + 1 >= RESOLUCION_FOJAS
+      : a.conTexto >= BLOQUE_FOJAS_TEXTO || a.hasta - a.desde + 1 >= BLOQUE_FOJAS);
+    // Cerrado por largo: su última foja con texto (y los dorsos que la siguen) queda suelta, para que una foja con
+    // RESUELVE: o PROTOCOLÍCESE que venga justo después arme la «dudosa» con ella. También si el bloque ya tenía parte
+    // dispositiva (un dictamen que «aconseja ORDENAR», una de trámite de una foja): esa foja puede ser la primera de la
+    // final, con el título y el VISTO que el OCR no leyó.
+    const cerrarPorLargo = p => {
+      let q = p;
+      while (q > abierta.desde && !txt[q]) q--;
+      if (q <= abierta.desde) return cerrar();
+      abierta.hasta = q - 1;
+      cerrar();
+      for (let i = q; i <= p; i++) sueltas.push(i);
     };
     for (let p = 0; p < n; p++) {
       const t = txt[p], mk = marcas[p], esFin = esFinExpediente(t);
@@ -350,24 +415,33 @@
         if (esFin || RE_NOTIFICADO.test(t)) cerrar();
         continue;
       }
-      if (mk & MARCAS.INICIO) {
+      // Una hoja que repite arriba el título de la resolución abierta no la parte en dos (ver repiteTitulo), y no cuenta
+      // para el largo: es la misma resolución.
+      const sigue = repiteTitulo(abierta, p);
+      if ((mk & MARCAS.INICIO) && !sigue) {
         cerrar();
-        abierta = { desde: p, hasta: p, expediente: expDe(t) };
+        abierta = { desde: p, hasta: p, expediente: expDe(t), conTexto: 1, dispositiva: !!(mk & MARCAS.DISPOSITIVA),
+          numero: numeroTitulo(t), titulo: tituloResolucion(t) };
         if (mk & MARCAS.FIN) cerrar();
         continue;
       }
       if (abierta) {
         abierta.hasta = p;
+        if (t) abierta.conTexto = (abierta.conTexto || 0) + 1;
+        if (mk & MARCAS.DISPOSITIVA) abierta.dispositiva = true;
         if (!abierta.expediente) abierta.expediente = expDe(t);
         if (abierta.cedula) { if (esFin || RE_NOTIFICADO.test(t) || abierta.hasta - abierta.desde >= 3) cerrar(); }
-        else if (esFin) { if (cerrarConCola(p)) p++; }
-        else if (abierta.hasta - abierta.desde >= 3) cerrar();
+        else if (esFin) p = cerrarConCola(p);
+        else if (!sigue && largoCumplido(abierta)) cerrarPorLargo(p);
         continue;
       }
+      // Una foja suelta con RESUELVE: o PROTOCOLÍCESE y la suelta anterior (salteando un dorso en blanco): la «dudosa».
       if (RE_DISPOSITIVA_FUERTE.test(t) && sueltas.length && sueltas[sueltas.length - 1] === p - 1) {
-        const desde = sueltas.pop();
+        let desde = p - 1;
+        if (!txt[desde] && sueltas[sueltas.length - 2] === p - 2 && txt[p - 2]) desde = p - 2;
+        while (sueltas.length && sueltas[sueltas.length - 1] >= desde) sueltas.pop();
         abierta = { desde, hasta: p, expediente: expDe(t) || expDe(txt[desde]), dudosa: true };
-        if (cerrarConCola(p)) p++;
+        p = cerrarConCola(p);
         continue;
       }
       sueltas.push(p);

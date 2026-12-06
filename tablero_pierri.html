@@ -473,6 +473,7 @@ body.mapa-completo{overflow:hidden}
            dibuja pintarDisco con lo que avisa pierri_web.js (el evento pierri-disco). -->
       <div class="panel caja ancha oculto" id="cajaDisco"><div class="cabp"><h2>Disco</h2><span class="sub" id="discoSub"></span></div><div class="cuerpo">
         <p class="mini" style="margin:0;max-width:880px">Recorre los PDF del disco de SIPO <b>en esta computadora</b>: gratis y sin IA, y de los PDF no se sube nada. Mide cuántas páginas tienen, si traen texto (OCR), cómo se llaman, si cruzan con la planilla y, si hay texto, dónde está la resolución. Va en la computadora que tiene el disco conectado; lo mirado queda cifrado en este navegador, y del disco no se cambia nada. La primera vez guarda en GitHub una llave para cifrar lo mirado: para eso hace falta el permiso de GitHub cargado en esta computadora.</p>
+        <p class="mini" id="discoPerfil" style="margin:0;max-width:880px"><b>Usalo solo en el perfil de Chrome «Relevamiento»</b>, y no abras en ese perfil otras páginas de github.io: todas comparten el permiso para leer la carpeta del disco.</p>
         <p class="ultimo" id="discoCarpeta"></p>
         <div class="acciones">
           <button id="btnDiscoCarpeta">Elegir la carpeta del disco</button>
@@ -2065,7 +2066,7 @@ function aplicarPerfil(){
     try{ await cargarDesdeServidor(true); if(!resumenSrv.aviso_datos) avisar('Datos actualizados.'); }catch(err){ avisar('No se pudieron traer los datos: ' + err.message, true); } cartelCargando(false); b.disabled = false; });
   $('btnSalir').addEventListener('click', async () => {
     if(WEB && window.PIERRI_WEB.ocupado()){ avisar('Esperá a que termine la carga que está en curso antes de cerrar la sesión.', true); return; }
-    if(WEB && window.PIERRI_WEB.disco && window.PIERRI_WEB.disco.trabajando()){ avisar('Pausá el disco antes de cerrar la sesión.', true); return; }
+    if(WEB && window.PIERRI_WEB.disco && window.PIERRI_WEB.disco.trabajando()){ avisar(window.PIERRI_WEB.disco.foto().estado === 'listando' ? 'Esperá a que termine de medir la carpeta del disco (puede tardar unos minutos); después pausalo y cerrá la sesión.' : 'Pausá el disco antes de cerrar la sesión.', true); return; }
     if(WEB && window.PIERRI_WEB.pendientes() && !(await guardarPendienteWeb()) && !confirm('Hay lectura que no se pudo guardar en GitHub (PDF leídos o lo leído con IA). Si salís, se pierde (los PDF siguen en tu computadora). ¿Salir igual?')) return;
     try{ await api('/api/logout', { method: 'POST' }); }catch(e){} location.reload(); });
   // Los botones que el perfil no puede usar se ocultan; el servidor igual los rechaza.
@@ -2120,13 +2121,16 @@ function faltaDisco(ms){
   if(min < 90) return `faltan unos ${min} minutos`;
   return `faltan unas ${(Math.round(ms / 36e5 * 2) / 2).toLocaleString('es-AR')} h`;
 }
-/** Todo el disco: el tiempo, con la velocidad que midió lo ya mirado (con un proceso). Sin nada mirado, lo dice la muestra. */
+/** Todo el disco: el tiempo, con la velocidad que midió la muestra rápida entera (f.alAzar) o, si no, lo ya mirado, que no es
+ *  una muestra al azar y se dice. Sin nada mirado, lo dice la muestra. */
 function tiempoTodoDisco(f){
   const falta = f.total != null ? Math.max(0, f.total - f.hechos) : null;
   if(falta === 0) return 'Todo el disco. ';
   if(!f.msArchivo || falta == null) return 'Todo el disco: cuánto tarda lo dice la muestra rápida; conviene correrla primero. ';
   const h = f.msArchivo * falta / 36e5;
-  return `Todo el disco: a la velocidad de lo ya mirado, lo que falta lleva ${h < 1 ? 'menos de una hora' : `unas ${(Math.round(h * 2) / 2).toLocaleString('es-AR')} h`} con un proceso (con «Rápido», menos, si el disco da abasto). `;
+  const con = f.procesosMedidos > 1 ? `con ${f.procesosMedidos} procesos a la vez, como se midió` : 'con un proceso (con «Rápido», menos, si el disco da abasto)';
+  const como = f.alAzar ? 'a la velocidad que midió la muestra rápida' : 'si el resto del disco fuera como lo ya mirado (no es una muestra al azar: puede tardar distinto)';
+  return `Todo el disco: ${como}, lo que falta lleva ${h < 1 ? 'menos de una hora' : `unas ${(Math.round(h * 2) / 2).toLocaleString('es-AR')} h`} ${con}. `;
 }
 const cuandoDisco = iso => { try{ return new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }catch(e){ return ''; } };
 function pintarDisco(f){
@@ -2142,13 +2146,14 @@ function pintarDisco(f){
       + (est === 'sin_llave' && YO && !YO.web_token ? ' <b>Falta el permiso de GitHub en esta computadora</b>: cargalo en Configuración antes de elegir la carpeta (la primera vez se guarda ahí la llave para cifrar lo mirado).' : '');
   $('discoListado').classList.toggle('oculto', !f.listado);
   if(f.listado) $('discoListado').textContent = `Listado de SIPO cargado: ${miles(f.listado.filas)} expedientes` + (f.listado.sin_expediente ? ` (${miles(f.listado.sin_expediente)} filas sin un expediente que se pueda leer)` : '') + '. Se cruza al armar el resumen, también con lo ya mirado.';
-  $('discoAlternativa').classList.toggle('oculto', !(discoAlt === true || (f.alternativa && discoAlt !== false)));
+  // Elegida de la otra manera en otra visita: «Seguir» no puede, hay que volver a elegirla así; el recuadro lo explica.
+  const listaVieja = f.carpeta && f.carpeta.tipo === 'lista' && !f.enEstaVisita;
+  $('discoAlternativa').classList.toggle('oculto', !(discoAlt === true || ((f.alternativa || listaVieja) && discoAlt !== false)));
   document.querySelectorAll('[data-disco-modo]').forEach(b => { b.classList.toggle('on', b.dataset.discoModo === f.modo); b.disabled = ocupado || otra; });
   document.querySelectorAll('[data-disco-vel]').forEach(b => { b.classList.toggle('on', b.dataset.discoVel === f.velocidad); b.disabled = ocupado || otra; });
   $('discoAyuda').textContent = (f.modo === 'muestra' ? 'Muestra rápida: 200 archivos, siempre los mismos; tarda unos minutos y mide la velocidad real. ' : tiempoTodoDisco(f))
     + (f.velocidad === 'rapido' ? `Rápido: ${f.procesosRapido} ${f.procesosRapido === 1 ? 'proceso' : 'procesos a la vez'}, para cuando nadie usa la computadora.` : 'Despacio: un proceso, para cuando se usa la computadora.')
     + (f.conPlanilla ? '' : ' Sin la planilla de trámites cargada: se mira igual. El cruce con la planilla se hace al armar el resumen: si la cargás después, tocá «Armar el resumen».');
-  const listaVieja = f.carpeta && f.carpeta.tipo === 'lista' && !f.enEstaVisita;
   $('btnDiscoCorrer').classList.toggle('oculto', corre);
   $('btnDiscoCorrer').disabled = ocupado || otra || !f.carpeta || listaVieja;
   // «Empezar» sin nada mirado; «Seguir» con algo pendiente; con todo mirado, en segundo plano, para buscar lo nuevo.
@@ -2195,7 +2200,7 @@ function pintarDisco(f){
     if(!r) $('discoResumen').innerHTML = '';
     else if(r.ok && window.PierriDisco.controlResumen(r.texto).ok)
       $('discoResumen').innerHTML = (vieja ? '<div class="msg" id="discoResumenViejo"><b>Este resumen es de antes</b>: tocá «Armar el resumen» para tener el de ahora.</div>' : '')
-        + `<div class="acciones" style="justify-content:space-between"><span class="mini">El resumen para pegar en el chat: solo cifras, sin datos de nadie · ${esc(cuandoDisco(r.en))} · ${r.modo === 'todo' ? 'todo el disco' : 'una parte del disco'}, ${miles(r.archivos)} PDF mirados${r.conPlanilla ? '' : ' · sin la planilla'}`
+        + `<div class="acciones" style="justify-content:space-between"><span class="mini">El resumen para pegar en el chat: solo cifras, sin datos de nadie · ${esc(cuandoDisco(r.en))} · ${r.modo === 'todo' ? 'todo el disco' : r.modo === 'muestra' ? 'la muestra rápida' : r.conMuestra ? 'una parte del disco; las horas y el costo salen de la muestra rápida' : 'una parte del disco (no es una muestra al azar)'}, ${miles(r.archivos)} PDF mirados${r.conPlanilla ? '' : ' · sin la planilla'}`
         + (f.persistente === false ? ' · si la computadora se queda sin lugar, el navegador puede borrar lo mirado: se vuelve a mirar, gratis' : '')
         + `</span><button class="sec" id="btnDiscoCopiar">Copiar</button></div><pre class="resumen-disco" id="discoResumenTexto">${esc(r.texto)}</pre>`;
     else $('discoResumen').innerHTML = `<div class="msg err">El resumen tenía algo con forma de dato personal (un expediente, un documento o una fecha) y por eso no se muestra ni se puede copiar: ${esc((r.problemas || []).join(' · ') || 'no pasó el control')}. Avisale a quien mantiene el sistema.</div>`;
@@ -2221,14 +2226,15 @@ $('btnDiscoPausar').addEventListener('click', () => accionDisco(d => d.pausar())
 $('btnDiscoResumen').addEventListener('click', () => accionDisco(d => d.armarResumen()));
 $('btnDiscoBorrar').addEventListener('click', () => {
   if(!confirm('¿Borrar el diagnóstico del disco de esta computadora? Se pierde lo mirado (se puede volver a mirar, gratis), la carpeta elegida, el listado de SIPO y el resumen. Del disco y de GitHub no se toca nada.')) return;
-  discoFirmaResumen = discoFirmaProblemas = ''; discoVerProblemas = false;
+  discoFirmaResumen = null; discoFirmaProblemas = ''; discoVerProblemas = false;
   accionDisco(d => d.borrar());
 });
 $('discoEstado').addEventListener('click', e => { if(e.target.id === 'discoVer'){ e.preventDefault(); discoVerProblemas = !discoVerProblemas; pintarDisco(ultimaFotoDisco); } });
 $('discoResumen').addEventListener('click', async e => {
   if(e.target.id !== 'btnDiscoCopiar') return;
   const r = ultimaFotoDisco && ultimaFotoDisco.resumen;
-  if(!r || !r.ok || !window.PierriDisco.controlResumen(r.texto).ok) return avisar('El resumen no pasó el control: no se copia.', true);
+  if(!r) return avisar('No hay resumen armado: tocá «Armar el resumen».', true);
+  if(!r.ok || !window.PierriDisco.controlResumen(r.texto).ok) return avisar('El resumen no pasó el control: no se copia.', true);
   try{ await navigator.clipboard.writeText(r.texto); avisar('Resumen copiado: pegalo en el chat.'); }
   catch(err){
     const sel = getSelection(), rango = document.createRange(); rango.selectNodeContents($('discoResumenTexto')); sel.removeAllRanges(); sel.addRange(rango);

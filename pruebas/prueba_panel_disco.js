@@ -25,7 +25,13 @@
  * pausar y seguir no repite nada; una desconexión (getFile tira NotFoundError) pausa sin marcar fallas; una segunda pestaña
  * avisa; un archivo que no contesta o que tarda queda «lento»; recargar a mitad de camino no pierde lo mirado y «Seguir»
  * retoma; en IndexedDB no hay nada sin cifrar salvo la referencia a la carpeta; a GitHub solo va la escritura de la
- * bóveda; no hay errores de JavaScript; y la pantalla se lee en claro, en oscuro, ancha y a 390 px.
+ * bóveda; no hay errores de JavaScript; y la pantalla se lee en claro, en oscuro, ancha y a 390 px. Y los cortes de la
+ * noche: un proceso que no arranca porque no bajó pdf.js (o su worker) no cuelga la corrida ni deja todo «dañado»; con
+ * otros procesos andando, uno que no arranca no la para; lo que estaba abierto cuando se cayó la página se vuelve a probar
+ * de a uno; un archivo que Chrome no entrega nunca no la traba; un disco que se cuelga mientras se lista la carpeta (al
+ * medir los archivos o al recorrer las subcarpetas) se corta a los 20 s; la carpeta elegida de la otra manera no da «se
+ * desconectó» por tres archivos ilegibles, tampoco en la primera corrida; dos toques seguidos no dicen «otra pestaña»; y
+ * una parte de «Todo el disco» no se resume ni se proyecta como si fuera la muestra.
  *
  * Uso (en la carpeta del sistema):
  *   node pruebas/prueba_panel_disco.js
@@ -187,11 +193,18 @@ const escribe = p => !['GET', 'HEAD', 'OPTIONS'].includes(p.metodo);
  *   - __demora: espera antes de pasarle cada archivo al proceso (para tener tiempo de pausar a mitad de camino);
  *   - __retener: los archivos siguientes no le llegan al proceso (la corrida queda quieta, para recargar en un punto fijo);
  *   - __tragar: una expresión de rutas que el proceso lee («leido») y después «no contesta» (para el archivo lento);
- *   - __desconectarTras: después de tantos registros, getFile tira NotFoundError hasta que se apague __desconectado.
+ *   - __desconectarTras: después de tantos registros, getFile tira NotFoundError hasta que se apague __desconectado;
+ *   - __demoraGetFile: espera antes de cada getFile (para ver el panel mientras mide la carpeta);
+ *   - __colgar: el nombre de un archivo cuyo getFile no vuelve nunca, una sola vez (un disco que no contesta);
+ *   - __caer: el próximo archivo no le llega al proceso, que «se cae» (el evento error del Worker), una sola vez;
+ *   - __ilegibles: rutas que el proceso «no puede leer del disco» (contesta { tipo: 'lectura', error: 'NotReadableError' });
+ *   - __abiertos y __alMandar: cuántos archivos tienen los procesos ahora, y cuántos otros había abiertos al mandar cada uno.
  */
 function ganchos() {
-  Object.assign(window, { __mandados: 0, __rutas: [], __registros: {}, __planillaDisco: null, __procesosCreados: 0, __tragados: 0,
-    __demora: 0, __retener: false, __tragar: null, __desconectarTras: null, __desconectado: false, __fallasGetFile: 0, __registrosCorrida: 0 });
+  Object.assign(window, { __mandados: 0, __rutas: [], __registros: {}, __planillaDisco: null, __procesosCreados: 0, __tragados: 0, __tragadas: [],
+    __demora: 0, __retener: false, __tragar: null, __desconectarTras: null, __desconectado: false, __fallasGetFile: 0, __registrosCorrida: 0,
+    __demoraGetFile: 0, __colgar: null, __colgados: 0, __caer: false, __caidas: 0, __ilegibles: null, __abiertos: 0, __alMandar: {}, __listos: 0,
+    __colgarListado: false, __colgarCarpetas: false });
   const W = window.Worker;
   if (W) {
     window.Worker = class extends W {
@@ -201,7 +214,10 @@ function ganchos() {
         // Antes que el onmessage de la página: el registro queda anotado y, si toca, el disco se «desconecta» antes de pedir el siguiente.
         this.addEventListener('message', e => {
           const m = e.data;
-          if (!m || m.de !== 'disco' || m.tipo !== 'registro') return;
+          if (!m || m.de !== 'disco') return;
+          if (m.tipo === 'listo') window.__listos++;
+          if (typeof m.id === 'number' && ['registro', 'lectura', 'error'].includes(m.tipo)) window.__abiertos = Math.max(0, window.__abiertos - 1);
+          if (m.tipo !== 'registro') return;
           window.__registros[m.registro.ruta] = m.registro;
           window.__registrosCorrida++;
           if (window.__desconectarTras != null && window.__registrosCorrida >= window.__desconectarTras) { window.__desconectado = true; window.__desconectarTras = null; }
@@ -211,8 +227,19 @@ function ganchos() {
         if (m && m.de === 'pagina' && m.tipo === 'preparar') window.__planillaDisco = m.planilla ? Array.from(m.planilla) : null;
         if (m && m.de === 'pagina' && m.tipo === 'archivo') {
           window.__mandados++; window.__rutas.push(m.ruta);
+          if (window.__caer) {
+            window.__caer = false; window.__caidas++;
+            setTimeout(() => this.dispatchEvent(new Event('error')), 0);
+            return undefined;
+          }
+          window.__alMandar[m.ruta] = Math.max(window.__alMandar[m.ruta] || 0, window.__abiertos);
+          window.__abiertos++;
+          if (window.__ilegibles && window.__ilegibles.includes(m.ruta)) {
+            setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { de: 'disco', tipo: 'lectura', id: m.id, error: 'NotReadableError' } })), 0);
+            return undefined;
+          }
           if (window.__retener || (window.__tragar && window.__tragar.test(m.ruta))) {
-            window.__tragados++;
+            window.__tragados++; window.__tragadas.push(m.ruta);
             // El que se traba en pdf.js ya leyó el archivo del disco: avisa «leido», como el proceso de verdad.
             if (!window.__retener) setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { de: 'disco', tipo: 'leido', id: m.id } })), 0);
             return undefined;
@@ -227,7 +254,22 @@ function ganchos() {
     const gf = FileSystemFileHandle.prototype.getFile;
     FileSystemFileHandle.prototype.getFile = function () {
       if (window.__desconectado) { window.__fallasGetFile++; return Promise.reject(new DOMException('El disco no está (prueba).', 'NotFoundError')); }
+      // Solo mientras mira (no al listar ni con los testigos): el archivo que le toca a un proceso.
+      if (window.__colgar && window.__colgar === this.name && window.PIERRI_WEB.disco.foto().estado === 'trabajando') { window.__colgar = null; window.__colgados++; return new Promise(() => {}); }
+      // El disco colgado mientras se lista la carpeta: ningún archivo vuelve.
+      if (window.__colgarListado && window.PIERRI_WEB.disco.foto().estado === 'listando') return new Promise(() => {});
+      if (window.__demoraGetFile) return new Promise(ok => setTimeout(ok, window.__demoraGetFile)).then(() => gf.call(this));
       return gf.call(this);
+    };
+  }
+  // Las subcarpetas colgadas mientras se lista: la raíz contesta (la carpeta se reconoce), las de adentro no vuelven nunca.
+  if (window.FileSystemDirectoryHandle) {
+    const valores = FileSystemDirectoryHandle.prototype.values;
+    FileSystemDirectoryHandle.prototype.values = function () {
+      if (window.__colgarCarpetas && this.name !== 'disco' && window.PIERRI_WEB.disco.foto().estado === 'listando') {
+        return { next: () => new Promise(() => {}), return: async () => ({ done: true }), [Symbol.asyncIterator]() { return this; } };
+      }
+      return valores.call(this);
     };
   }
   window.__discoCarpetaDePrueba = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('disco');
@@ -329,6 +371,19 @@ async function main() {
       if (!f.startsWith(raiz + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });
       return route.fulfill({ status: 200, headers: { 'content-type': TIPOS[path.extname(f).toLowerCase()] || 'application/octet-stream' }, body: fs.readFileSync(f) });
     });
+    // Un corte de red al abrir un proceso: el script del proceso (mientras CORTAR.worker), o los próximos pedidos de pdf.js
+    // o de su worker (CORTAR.pdf, CORTAR.pdfWorker: cuántos). Lo demás pasa a la ruta del sitio.
+    const CORTAR = { worker: false, pdf: 0, pdfWorker: 0, cortados: 0 };
+    await ctx.route(/\/(pierri_disco_worker\.js|vendor\/pdfjs\/pdf\.min\.js|vendor\/pdfjs\/pdf\.worker\.min\.js)(\?.*)?$/, route => {
+      const p = new URL(route.request().url()).pathname;
+      const k = /pierri_disco_worker\.js$/.test(p) ? 'worker' : /pdf\.worker\.min\.js$/.test(p) ? 'pdfWorker' : 'pdf';
+      if (k === 'worker' ? CORTAR.worker : CORTAR[k] > 0) {
+        if (k !== 'worker') CORTAR[k]--;
+        CORTAR.cortados++;
+        return route.abort('internetdisconnected');
+      }
+      return route.fallback();
+    });
     await ctx.route('https://api.github.com/**', G.ruta);
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(BASE).origin });
     await ctx.addInitScript(ganchos);
@@ -336,8 +391,9 @@ async function main() {
     const errores = [];
     const vigilar = (pg, quien) => {
       pg.on('pageerror', e => errores.push(`${quien}, página: ${e.message}`));
-      pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|ERR_ABORTED/.test(m.text())) errores.push(`${quien}, consola: ${m.text()}`); });
-      pg.on('worker', w => w.on('console', m => { if (m.type() === 'error') errores.push(`${quien}, proceso: ${m.text()}`); }));
+      // Los cortes de red que arma la prueba (CORTAR) dejan su renglón en la consola: no son errores del sitio.
+      pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|ERR_ABORTED|ERR_INTERNET_DISCONNECTED/.test(m.text())) errores.push(`${quien}, consola: ${m.text()}`); });
+      pg.on('worker', w => w.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(m.text())) errores.push(`${quien}, proceso: ${m.text()}`); }));
       pg.on('dialog', d => d.accept());   // «¿Borrar…?» y el aviso de salir con el disco trabajando
     };
     const foto = pg => pg.evaluate(() => window.PIERRI_WEB.disco.foto());
@@ -408,6 +464,8 @@ async function main() {
       await aCargar(pg);
       let f = await foto(pg);
       control('la caja «Disco» se ve con el administrador', await pg.$eval('#cajaDisco', e => !e.classList.contains('oculto') && e.offsetHeight > 0));
+      control('la caja dice que se use solo en el perfil de Chrome «Relevamiento», sin otras páginas de github.io',
+        await pg.$eval('#cajaDisco', e => /perfil de Chrome «Relevamiento»/.test(e.textContent) && /otras páginas de github\.io/.test(e.textContent)));
       control('antes de usarlo, sin llave del disco y sin escribir nada', f.estado === 'sin_llave' && !G.mensajes.includes('Llave del disco'), f.estado);
 
       // 5. Elegir la carpeta: crea la LLD (una escritura en GitHub, solo la bóveda) y lista.
@@ -439,7 +497,11 @@ async function main() {
       await pg.click('[data-disco-modo="muestra"]'); await pg.click('[data-disco-vel="despacio"]');
       await pg.evaluate(() => { window.__demora = 40; });
       control('antes de empezar, el botón dice «Empezar»', (await pg.$eval('#btnDiscoCorrer', b => b.textContent)) === 'Empezar');
-      await pg.click('#btnDiscoCorrer');
+      // Dos toques seguidos (el disco tarda en despertar): el segundo no dice «otra pestaña», y la corrida arranca igual.
+      await pg.evaluate(() => { document.getElementById('aviso').innerHTML = ''; const b = document.getElementById('btnDiscoCorrer'); b.click(); b.click(); });
+      await esperar(pg, () => /Esperá un momento|otra pestaña/.test(document.getElementById('aviso').textContent), null, 15000).catch(() => {});
+      const avisoDoble = await aviso(pg);
+      control('dos toques seguidos en «Empezar»: el segundo dice que espere, no que hay otra pestaña', /Esperá un momento/.test(avisoDoble) && !/otra pestaña/.test(avisoDoble), avisoDoble);
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().hechos >= 5);
       await pg2.click('#btnDiscoCorrer');
       await esperar(pg2, () => /otra pestaña trabajando con el disco/.test(document.getElementById('aviso').textContent), null, 20000).catch(() => {});
@@ -511,17 +573,46 @@ async function main() {
       control('desconexión: no marca ningún archivo como fallado', f.problemas === problemasMuestra && ![...REG.values()].some(r => r.estado === 'falla') && !f.listaProblemas.some(p => /leer del disco/.test(p.que)) && regsCorrida === 3,
         `${f.problemas} con problemas (antes ${problemasMuestra}) · ${regsCorrida} archivos guardados en esta corrida`);
       control('en pausa, el resumen de la muestra queda marcado como de antes', await pg.$eval('#discoResumen', e => !!e.querySelector('#discoResumenViejo')));
+      // El resumen de una parte de «Todo el disco» (la muestra más los primeros en el orden de las carpetas): no es la
+      // muestra rápida ni se proyecta como si lo fuera.
+      await pg.click('#btnDiscoResumen');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.resumen && f.resumen.firma === f.firma; }, null, 60000).catch(() => {});
+      f = await foto(pg);
+      const Tparcial = (f.resumen && f.resumen.texto) || '';
+      // Lo mirado es la muestra entera y 3 más: las horas y el costo salen de la muestra, que es al azar (P7 de la cuarta revisión).
+      control('pausado «Todo el disco», el resumen dice «una parte del disco», no «muestra rápida», y proyecta solo con la muestra entera',
+        f.resumen && f.resumen.ok && f.resumen.modo === 'parcial' && f.resumen.conMuestra === true
+          && Tparcial.includes(`una parte del disco, en el orden de las carpetas (no es una muestra al azar): ${MUESTRA + 3} archivos PDF de ${PDFS.length} · las proyecciones salen de la muestra rápida, mirada entera: ${MUESTRA} archivos al azar`)
+          && !/muestra rápida: /.test(Tparcial) && !/Sin proyectar al disco entero/.test(Tparcial) && !/Horas de lo mirado/.test(Tparcial)
+          && Tparcial.includes(`Horas proyectadas para ${PDFS.length} archivos (con la muestra rápida)`) && /Proyectado con la muestra rápida/.test(Tparcial)
+          && await pg.$eval('#discoResumen', e => /una parte del disco; las horas y el costo salen de la muestra rápida/.test(e.textContent)),
+        f.resumen ? `${f.resumen.modo} · ${Tparcial.split('\n')[1] || ''} · ${(Tparcial.match(/- Horas[^\n]*/) || [''])[0]}` : 'sin resumen');
+      // El tiempo de «Todo el disco» en el panel: con la muestra entera, el de la muestra; si no, lo dice. La función del
+      // Tablero no es global: la del sitio se prueba en Node con los dos casos, y la pantalla, con el de ahora.
+      const html = fs.readFileSync(path.join(sitio, 'index.html'), 'utf8'), iT = html.indexOf('function tiempoTodoDisco(');
+      const tiempoTodo = iT < 0 ? () => '' : new Function('return ' + html.slice(iT, html.indexOf('\n}\n', iT) + 2))();
+      const ayudas = [false, true].map(alAzar => tiempoTodo({ total: 1000, hechos: 100, msArchivo: 9000, procesosMedidos: 1, alAzar }));
+      const ayudaAhora = await pg.$eval('#discoAyuda', e => e.textContent);
+      control('el tiempo de todo el disco sale de la muestra entera; si no, dice que lo mirado no es una muestra al azar',
+        f.alAzar === true && /no es una muestra al azar/.test(ayudas[0]) && /midió la muestra rápida/.test(ayudas[1]) && !/no es una muestra/.test(ayudas[1])
+          && /^Todo el disco: a la velocidad que midió la muestra rápida, lo que falta lleva/.test(ayudaAhora),
+        `alAzar ${f.alAzar} · ${ayudaAhora.split('.')[0]} · sin la muestra: ${ayudas[0].split('.')[0]}`);
       // Se vuelve a conectar: «Seguir», rápido, hasta el final.
       await pg.evaluate(() => { window.__desconectado = false; });
       await pg.click('[data-disco-vel="rapido"]');
       f = await foto(pg);
       const procesos = f.procesosRapido;
+      const mandadosAntes = (await capturados(pg)).rutas.length;
       await pg.click('#btnDiscoCorrer');
       await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.hechos === n && f.resumen && f.resumen.modo === 'todo'; }, PDFS.length, 300000);
       f = await foto(pg);
       c = await juntar(pg);
-      control('reconectado, todo el disco en rápido termina', f.hechos === PDFS.length && !f.error && new RegExp(`procesos a la vez: ${procesos}\\b`).test(f.resumen.texto || ''),
-        `${f.hechos} de ${PDFS.length} · ${procesos} procesos`);
+      control('reconectado, todo el disco en rápido termina', f.hechos === PDFS.length && !f.error, `${f.hechos} de ${PDFS.length} · ${procesos} procesos`);
+      // Cada registro dice con cuántos procesos a la vez se midió; el resumen toma los más (los de la muestra, en Despacio).
+      const enRapido = c.rutas.slice(mandadosAntes).filter(r => REG.has(r));
+      control('los mirados en «Rápido» guardan cuántos procesos miraban a la vez, y el resumen mide con los más usados',
+        enRapido.length > 0 && enRapido.every(r => REG.get(r).procesos === procesos) && /procesos a la vez: 1\b/.test(f.resumen.texto || ''),
+        `${enRapido.filter(r => REG.get(r).procesos === procesos).length} de ${enRapido.length} con procesos ${procesos} · ${((f.resumen.texto || '').match(/procesos a la vez: \d+/) || [''])[0]}`);
 
       // 10. Cada archivo contra el manifiesto, y cada expediente.
       const PLANCMP = new Map();
@@ -703,14 +794,165 @@ async function main() {
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
       const quedan = await pg.evaluate(() => new Promise(ok => { const r = indexedDB.open('pierri_disco'); r.onsuccess = () => { const t = r.result.transaction('archivos'); const k = t.objectStore('archivos').count(); t.oncomplete = () => { ok(k.result); r.result.close(); }; }; }));
       control('borrar: no queda nada mirado', quedan === 0 && /Se borró/.test((await foto(pg)).mensaje));
+      control('borrar: el resumen de antes ya no se ve', await pg.$eval('#discoResumen', e => e.innerHTML.trim() === '' && !e.querySelector('#btnDiscoCopiar')));
+      // Mientras mide la carpeta no hay «Pausar»: «Salir» dice que espere, no que pause. (Cada archivo tarda un poco en medirse.)
+      await pg.evaluate(() => { window.__demoraGetFile = 300; document.getElementById('aviso').innerHTML = ''; });
       await pg.click('#btnDiscoCarpeta');
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listando', null, 30000).catch(() => {});
+      const salirListando = await pg.evaluate(() => { const e = window.PIERRI_WEB.disco.foto().estado; document.getElementById('btnSalir').click(); return e; });
+      const avisoSalir = await aviso(pg);
+      control('mientras mide la carpeta, «Salir» dice que espere a que termine, no que pause', salirListando === 'listando' && /Esperá a que termine de medir la carpeta del disco/.test(avisoSalir)
+        && await pg.$eval('#btnDiscoPausar', b => b.classList.contains('oculto') || b.offsetHeight === 0), `${salirListando} · ${avisoSalir}`);
+      await pg.evaluate(() => { window.__demoraGetFile = 0; });
       await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.archivos === n; }, DISCO.length + 2);
+      // El disco se cuelga mientras se lista la carpeta: Chrome no entrega ningún archivo (getFile no vuelve), o no deja
+      // recorrer las subcarpetas. Se corta enseguida con el aviso, sin esperar el plazo de cada archivo (serían horas).
+      for (const [cual, gancho] of [['al medir los archivos', '__colgarListado'], ['al recorrer las subcarpetas', '__colgarCarpetas']]) {
+        await pg.evaluate(g => { window[g] = true; document.getElementById('aviso').innerHTML = ''; }, gancho);
+        const t8 = Date.now();
+        await pg.click('#btnDiscoCarpeta');
+        await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listando', null, 30000).catch(() => {});
+        await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 70000).catch(() => {});
+        const f8 = await foto(pg), aviso8 = await aviso(pg), s8 = Math.round((Date.now() - t8) / 1000);
+        control(`si el disco se cuelga ${cual}, a los 20 s se corta con el aviso`, f8.estado === 'listo' && /^Se cortó la lectura de la carpeta: ¿se desconectó el disco\?/.test(aviso8)
+          && f8.archivos === DISCO.length + 2 && s8 < 70, `${f8.estado} · ${s8} s · ${aviso8 || 'sin aviso'}`);
+        await pg.evaluate(g => { window[g] = false; }, gancho);
+      }
       control('la LLD se creó una sola vez en toda la prueba', G.mensajes.filter(m => m === 'Llave del disco').length === 1 && [...G.commits.values()].filter(x => x.message === 'Llave del disco').length === 1);
 
       // 18. A GitHub solo fue la escritura de la bóveda: en lo del disco, los cuatro pedidos de ese commit y nada más.
       const escrituras = G.pedidos.slice(ghDisco, ghFinDisco).filter(escribe).concat(G.pedidos.slice(ghRotado).filter(escribe));
       control('a GitHub solo va la escritura de la bóveda', JSON.stringify(escrituras.map(p => p.metodo + ' ' + p.ruta.replace(/\/[0-9a-f]{40}$/, ''))) === JSON.stringify(['POST /git/blobs', 'POST /git/trees', 'POST /git/commits', 'PATCH /git/refs/heads/main']),
         escrituras.map(p => p.metodo + ' ' + p.ruta).join(', '));
+
+      // 21. La noche en «Rápido», sobre la carpeta recién elegida: la página se cae con varios archivos abiertos (los
+      // procesos se quedan con uno cada uno, sin contestar, y se recarga).
+      const ordenRutas = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }).compare;
+      await pg.click('[data-disco-modo="muestra"]'); await pg.click('[data-disco-vel="rapido"]');
+      const nRapido = (await foto(pg)).procesosRapido;
+      await pg.evaluate(() => Object.assign(window, { __demora: 0, __retener: false, __tragados: 0, __tragadas: [], __rutas: [], __mandados: 0 }));
+      await pg.click('#btnDiscoCorrer');
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().hechos >= 30);
+      await pg.evaluate(() => { window.__retener = true; });
+      await esperar(pg, n => window.__tragados >= n, nRapido);
+      const caidaA = await pg.evaluate(() => ({ retenidos: window.__tragadas.slice(), mandados: window.__rutas.slice() }));
+      await pg.reload();
+      await ingresar(pg, USUARIO, CLAVE2, false);
+      await aCargar(pg);
+      // 22. «Seguir»: mientras corre, un proceso se cae y los que lo reemplazan no arrancan (se cortó la red: el script
+      // del proceso no baja).
+      await pg.evaluate(() => Object.assign(window, { __abiertos: 0, __alMandar: {}, __rutas: [], __registros: {}, __mandados: 0, __listos: 0, __caidas: 0 }));
+      await pg.click('#btnDiscoCorrer');
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'trabajando', null, 60000);
+      // Con todos los procesos ya arrancados: el que se cae se reemplaza, y el reemplazo no baja.
+      await esperar(pg, n => window.__listos >= n, nRapido, 60000);
+      CORTAR.worker = true;
+      await pg.evaluate(() => { window.__caer = true; });
+      await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado !== 'trabajando' || (window.__caidas >= 1 && f.procesos === n); }, nRapido - 1, 60000).catch(() => {});
+      const procesosTrasCorte = (await foto(pg)).procesos;
+      CORTAR.worker = false;
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo'; }, null, 150000).catch(() => {});
+      f = await foto(pg);
+      c = await juntar(pg);
+      // Los registros de esta corrida (REG junta los de toda la prueba).
+      const regB = c.registros, alMandar = await pg.evaluate(() => Object.assign({}, window.__alMandar));
+      if (nRapido >= 2) {
+        control('un proceso que no arranca, con otros andando, no para la corrida: sigue con uno menos y termina',
+          procesosTrasCorte === nRapido - 1 && f.estado === 'listo' && !f.error && f.hechos === MUESTRA,
+          `${procesosTrasCorte} procesos después del corte (eran ${nRapido}) · ${f.hechos} de ${MUESTRA}${f.error ? ' · ' + f.error : ''}`);
+        control('lo que estaba abierto cuando se cayó la página se vuelve a probar de a uno, sin otro archivo abierto',
+          caidaA.retenidos.length === nRapido && caidaA.retenidos.every(r => alMandar[r] === 0 && regB[r] && regB[r].estado === 'ok'),
+          caidaA.retenidos.map(r => `${alMandar[r] == null ? 'sin mandar' : alMandar[r] + ' abiertos al mandarlo'}, ${regB[r] ? regB[r].estado : 'sin registro'}`).join(' · '));
+      } else control(`con ${nRapido} proceso en «Rápido» no se puede probar el corte con otros andando ni la caída con varios abiertos`, true);
+      // Lo que falta del disco, Despacio: Chrome no entrega nunca el primero (getFile no vuelve, como un disco colgado).
+      const listadosAhora = PDFS.concat(['aparte/largo.pdf', 'aparte/trabado.pdf']);
+      const enMuestra = new Set(D.elegirMuestra(listadosAhora, MUESTRA));
+      const colgada = listadosAhora.filter(r => !enMuestra.has(r)).sort(ordenRutas)[0];
+      await pg.click('[data-disco-modo="todo"]'); await pg.click('[data-disco-vel="despacio"]');
+      await pg.evaluate(nombre => Object.assign(window, { __colgar: nombre, __colgados: 0, __mandados: 0, __registros: {} }), colgada.split('/').pop());
+      const tColgada = Date.now();
+      await pg.click('#btnDiscoCorrer');
+      await esperar(pg, () => window.__mandados > 0, null, 60000).catch(() => {});
+      await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && (f.hechos === n || !!f.error); }, listadosAhora.length, 90000).catch(() => {});
+      f = await foto(pg);
+      c = await juntar(pg);
+      control('un archivo que Chrome no entrega nunca no traba la corrida: a los 20 s cuenta como no leído y se vuelve a probar al final',
+        (await pg.evaluate(() => window.__colgados)) === 1 && c.registros[colgada] && c.registros[colgada].estado === 'ok' && f.estado === 'listo' && !f.error && f.hechos === listadosAhora.length
+          && Date.now() - tColgada >= 20000,
+        `${colgada}: ${c.registros[colgada] ? c.registros[colgada].estado : 'sin registro en esta corrida'} · ${f.estado}, ${f.hechos} de ${listadosAhora.length} · ${Math.round((Date.now() - tColgada) / 1000)} s${f.error ? ' · ' + f.error : ''}`);
+      if (f.estado !== 'listo') { await pg.click('#btnDiscoPausar').catch(() => {}); await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 30000).catch(() => {}); }
+
+      // 23. La carpeta de los casos fijos, elegida de la otra manera, Todo el disco, Despacio. Al empezar no baja pdf.js
+      // tres veces: no arranca y se pausa con el aviso de la red.
+      await pg.click('#btnDiscoBorrar');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
+      await pg.evaluate(() => { window.__discoCarpetaDePrueba = null; window.showDirectoryPicker = undefined; });
+      await pg.click('#btnDiscoCarpeta');
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().alternativa === true);
+      const fijosLocal = listarLocal(path.join(dirPdf, 'fijos'), '', []);
+      const fijosPdf = fijosLocal.filter(esPdf).sort(ordenRutas);
+      await pg.setInputFiles('#discoInput', path.join(dirPdf, 'fijos'));
+      await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.carpeta && f.carpeta.tipo === 'lista' && f.pdfs === n; }, fijosPdf.length, 60000);
+      await pg.click('[data-disco-modo="todo"]'); await pg.click('[data-disco-vel="despacio"]');
+      await pg.evaluate(() => Object.assign(window, { __registros: {}, __rutas: [], __mandados: 0, __abiertos: 0 }));
+      CORTAR.pdf = 3;
+      await pg.click('#btnDiscoCorrer');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !!f.error; }, null, 30000).catch(() => {});
+      f = await foto(pg);
+      control('si el proceso no puede bajar pdf.js, no se cuelga: a la tercera se pausa y nombra la red',
+        f.estado === 'listo' && /^No arrancó el proceso que mira los PDF: ¿se cortó internet/.test(f.error) && f.hechos === 0 && CORTAR.pdf === 0,
+        `${f.estado} · ${f.hechos} de ${f.total} · ${f.error || 'sin aviso'}`);
+      if (f.estado !== 'listo') { await pg.click('#btnDiscoPausar').catch(() => {}); await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 30000).catch(() => {}); }
+      CORTAR.pdf = 0;
+      // La primera corrida con la carpeta elegida de la otra manera, sin nada mirado bien todavía: los tres primeros PDF no
+      // se dejan leer (el antivirus los está revisando). El disco contesta (los demás se leen): no es «Se desconectó».
+      await pg.evaluate(l => { window.__ilegibles = l; window.__mandados = 0; document.getElementById('aviso').innerHTML = ''; }, fijosPdf.slice(0, 3));
+      await pg.click('#btnDiscoCorrer');
+      // Con algo mandado, la corrida ya empezó y el aviso de antes (el de pdf.js) se borró.
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return window.__mandados >= 4 || (window.__mandados > 0 && f.estado === 'listo' && !!f.error); }, null, 60000).catch(() => {});
+      f = await foto(pg);
+      const mandados9 = await pg.evaluate(() => window.__mandados);
+      control('elegida de la otra manera, en la primera corrida, tres archivos ilegibles al empezar no dan «Se desconectó el disco»',
+        !f.error && mandados9 >= 4 && f.enEstaVisita && f.carpeta && f.carpeta.tipo === 'lista', `${f.estado} · ${mandados9} mandados · ${f.error || f.mensaje}`);
+      await pg.click('#btnDiscoPausar').catch(() => {});
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 60000).catch(() => {});
+      // «Seguir»: el primer proceso no baja el worker de pdf.js (el que pdf.js cargaría al abrir el primer PDF), y los tres
+      // últimos no se dejan leer del disco.
+      const ilegibles = fijosPdf.slice(-3);
+      await pg.evaluate(l => { window.__ilegibles = l; }, ilegibles);
+      CORTAR.pdfWorker = 1;
+      await pg.evaluate(() => { window.__mandados = 0; });
+      await pg.click('#btnDiscoCorrer');
+      // Con algo mandado, la corrida ya empezó y el aviso de antes se borró.
+      await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return window.__mandados > 0 && f.estado === 'listo' && (f.hechos === n || !!f.error); }, fijosPdf.length - 3, 90000).catch(() => {});
+      f = await foto(pg);
+      const regFijos = await pg.evaluate(() => window.__registros);
+      const fijosOk = MAN.archivos.filter(a => a.archivo.startsWith('fijos/') && a.apertura === 'ok').map(a => a.archivo.slice(6)).filter(r => !ilegibles.includes(r));
+      const noOk = fijosOk.filter(r => !regFijos[r] || regFijos[r].estado !== 'ok');
+      control('si el worker de pdf.js no baja, el proceso no arranca: los PDF que abren bien no quedan «dañados»',
+        CORTAR.pdfWorker === 0 && f.estado === 'listo' && !f.error && f.hechos === fijosPdf.length - 3 && fijosOk.length > 0 && !noOk.length,
+        `${f.hechos} de ${f.total} · ${noOk.length} de ${fijosOk.length} que abren bien sin «ok»${noOk.length ? ': ' + noOk.slice(0, 3).map(r => `${r} ${regFijos[r] ? regFijos[r].estado : 'sin registro'}`).join(', ') : ''}${f.error ? ' · ' + f.error : ''}`);
+      CORTAR.pdfWorker = 0;
+      // «Seguir» otra vez: solo quedan los tres que no se dejan leer. Que no se lea ninguno en esta corrida no es una
+      // desconexión: el disco contesta con uno ya mirado bien.
+      await pg.evaluate(() => { document.getElementById('aviso').innerHTML = ''; window.__mandados = 0; });
+      await pg.click('#btnDiscoCorrer');
+      // Termina con los tres probados dos veces (seis mandados), o se para antes con un aviso.
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && (!!f.error || window.__mandados >= 6); }, null, 60000).catch(() => {});
+      f = await foto(pg);
+      control('elegida de la otra manera, tres archivos que no se dejan leer no dan «Se desconectó el disco»',
+        f.estado === 'listo' && !f.error && f.carpeta && f.carpeta.tipo === 'lista' && f.enEstaVisita && f.hechos === fijosPdf.length - 3,
+        `${f.estado} · ${f.hechos} de ${f.total} · ${f.error || f.mensaje}`);
+      await pg.evaluate(() => { window.__ilegibles = null; });
+      // Otro día: elegida de la otra manera, «Seguir» no puede; el recuadro de la otra manera se ve solo.
+      await pg.reload();
+      await ingresar(pg, USUARIO, CLAVE2, false);
+      await aCargar(pg);
+      f = await foto(pg);
+      control('al volver otro día con la carpeta elegida de la otra manera, se ve el recuadro para elegirla así',
+        f.carpeta && f.carpeta.tipo === 'lista' && !f.enEstaVisita && await pg.$eval('#discoAlternativa', e => !e.classList.contains('oculto') && e.offsetHeight > 0)
+          && await pg.$eval('#btnDiscoCorrer', b => b.disabled),
+        `${f.carpeta && f.carpeta.tipo} · alternativa ${f.alternativa}`);
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));
       if (o.capturas) { try { fs.mkdirSync(o.capturas, { recursive: true }); await pg.screenshot({ path: path.join(o.capturas, 'falla.png'), fullPage: true }); } catch (x) { /* sin captura */ } }

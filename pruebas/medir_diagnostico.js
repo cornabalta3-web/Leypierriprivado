@@ -89,7 +89,8 @@ function listadoInventado(man, XLSX) {
 // ───────────────────────────── Lo que el manifiesto dice que tendría que salir ─────────────────────────────
 const CAMPOS = new Set(['v', 'ruta', 'nombre', 'tamano', 'fechaMod', 'huella', 'estado', 'ms', 'expediente', 'exp_de', 'exp_texto_distinto',
   'planilla', 'en_listado', 'en_muestra', 'version_pdf', 'perfil_error', 'error', 'paginas', 'paginas_error', 'paginas_leidas', 'productor',
-  'con_titulo', 'con_autor', 'con_asunto', 'clase', 'pp', 'resolucion', 'tramite', 'cedulas', 'ddjj', 'doc_fecha']);
+  'con_titulo', 'con_autor', 'con_asunto', 'clase', 'pp', 'resolucion', 'tramite', 'cedulas', 'ddjj', 'doc_fecha',
+  'procesos']);   // procesos: los que miraban a la vez (lo pone la web)
 const textosLargos = v => (typeof v === 'string' ? (v.length > 40 ? 1 : 0) : v && typeof v === 'object' ? Object.values(v).reduce((s, x) => s + textosLargos(x), 0) : 0);
 const ESTADO_DE_APERTURA = { ok: 'ok', danado: 'danado', con_clave: 'con_contrasena', vacio: 'vacio', no_pdf: 'no_pdf', truncado: 'danado' };
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -266,7 +267,7 @@ async function medir(carpeta, o) {
     const t = performance.now();
     const bytes = fs.readFileSync(f.abs);
     const msLeer = performance.now() - t;
-    const reg = await D.diagnosticarPdf({ bytes, ruta: f.ruta, tamano: f.tamano, fechaMod: Math.round(fs.statSync(f.abs).mtimeMs), msLeer }, deps);
+    const reg = await D.diagnosticarPdf({ bytes, ruta: f.ruta, tamano: f.tamano, fechaMod: Math.round(fs.statSync(f.abs).mtimeMs), msLeer, leerDesde: performance.timeOrigin + t }, deps);
     registros.push(reg);
     picoHeap = Math.max(picoHeap, process.memoryUsage().heapUsed);
     const fila = porArchivo.get(f.ruta);

@@ -36,7 +36,7 @@
    * La versión de las reglas del diagnóstico. Al retomar, un archivo con otra versión se vuelve a mirar. Hay que cambiarla
    * si cambia algo que mide este archivo o las reglas del modo expediente (pierri_tomos.js) o de lectura (pierri_texto.js).
    */
-  const VERSION_REGLAS = 'disco-2';
+  const VERSION_REGLAS = 'disco-3';
   // Umbrales a calibrar con el disco real [C]
   const EN_BLANCO_PROPORCION = 0.3;      // una página sin texto útil cuya imagen pesa menos que esto × la mediana del archivo
   const EN_BLANCO_MIN_PAGINAS = 4;       // con menos páginas con imagen, la mediana no dice nada
@@ -250,11 +250,18 @@
   // Con guiones bajos, solo la forma entera (0535_123456_2020), con el número de 5 a 7 cifras y un año: los nombres que
   // ponen los escáneres (IMG_2012_1105_1430, Scan_2012_0305_0001) no son expedientes.
   const RE_EXP_GUION_BAJO = /(?<!\d)(\d{3,4})_(\d{5,7})_((?:19|20)\d{2})(?!\d)/;
-  /** El expediente que trae un nombre: como lo lee canonExpediente, y también con guiones bajos (0535_123456_2020). */
+  // Con guiones, más estricta que canonExpediente: el guion entre la repartición y el número, nada de dígitos pegados
+  // adelante y un año 19xx o 20xx. Un documento seguido de un año (11222333-2009) o un escáner con fecha y hora
+  // (Scan 20120305-1430) no son expedientes. Y los digitales del SUAC (UE01-123456789-123).
+  const RE_EXP_NOMBRE = /(?<!\d)(\d{3,4})\s*-+\s*(\d{4,7})\s*[-/*]+\s*((?:19|20)\d{2})(?!\d)/;
+  const RE_EXP_DIGITAL = /\b[A-Za-z]{2,5}\d{2}-\d{9}-\d{3}\b/;
+  /** El expediente que trae un nombre: 0535-123456-2020, 0535_123456_2020 o un digital. S: pierri_sia.js (o nada). */
   function expedienteDeNombre(S, nombre) {
-    const s = String(nombre || '');
-    const m = S.canonExpediente(s) ? null : s.match(RE_EXP_GUION_BAJO);
-    return S.canonExpediente(s) || (m ? S.canonExpediente(`${m[1]}-${m[2]}/${m[3]}`) : null);
+    const s = String(nombre || ''), canon = S && S.canonExpediente ? S.canonExpediente : canonListado;
+    const m = s.match(RE_EXP_NOMBRE) || s.match(RE_EXP_GUION_BAJO);
+    if (m) return canon(`${m[1]}-${m[2]}/${m[3]}`);
+    const dig = s.match(RE_EXP_DIGITAL);
+    return dig ? canon(dig[0]) : null;
   }
   function expedienteDeRuta(S, ruta) {
     const carpetas = String(ruta || '').replace(/\\/g, '/').split('/').slice(0, -1).reverse();
@@ -296,7 +303,8 @@
   /**
    * El diagnóstico de un PDF del disco. Mira el archivo entero, una vez, y no manda nada a ningún lado.
    * @param {{bytes: Uint8Array|ArrayBuffer, ruta: string, nombre?: string, tamano?: number, fechaMod?: number, msLeer?: number}} entrada
-   *   ruta: relativa a la carpeta elegida, con «/» · msLeer: lo que tardó leer el archivo, si lo midió quien llama
+   *   ruta: relativa a la carpeta elegida, con «/» · msLeer: lo que tardó leer el archivo, si lo midió quien llama ·
+   *   leerDesde: cuándo empezó a leerlo, en ms desde 1970 (performance.timeOrigin + performance.now())
    * @param {object} deps
    *   pdfjsLib, PDFLib                  pdf.js 4.10.38 y pdf-lib (los del sitio, o los de node_modules)
    *   T, X, S                           pierri_tomos.js, pierri_texto.js y pierri_sia.js
@@ -319,7 +327,9 @@
       fechaMod: entrada.fechaMod != null ? entrada.fechaMod : null, huella: null, estado: null, ms,
       expediente: null, exp_de: null };
     if (entrada.msLeer != null) ms.leer = Math.round(entrada.msLeer);
-    const fin = estado => { reg.estado = estado; ms.total = Math.round(ahora() - t0 + (ms.leer || 0)); return reg; };
+    // Cuándo empezó a leerlo (ms desde 1970): con varios procesos, dice qué lecturas se pisaron (lecturasDisco).
+    if (entrada.msLeer != null && Number.isFinite(entrada.leerDesde)) ms.desde = Math.round(entrada.leerDesde);
+    const fin =estado => { reg.estado = estado; ms.total = Math.round(ahora() - t0 + (ms.leer || 0)); return reg; };
     try {
       let t = ahora();
       reg.huella = await huellaDe(bytes, d.digest);
@@ -351,7 +361,9 @@
         reg.error = nombreError(e);
         if (perfil) reg.paginas = perfil.paginas.length;
         completar(reg, d, S);
-        return fin(e && e.name === 'PasswordException' ? 'con_contrasena' : 'danado');
+        // Un Error a secas no viene del PDF (pdf.js manda los del archivo como InvalidPDFException y parecidas): es que
+        // no se pudo preparar pdf.js. Queda como falla, que «Seguir» vuelve a mirar, y no como dañado para siempre.
+        return fin(e && e.name === 'PasswordException' ? 'con_contrasena' : e && e.name === 'Error' ? 'falla' : 'danado');
       }
       ms.abrir = Math.round(ahora() - t);
       try {
@@ -461,6 +473,8 @@
         lectura: lect.suficiente && !(expLeido && reg.expediente && expLeido !== reg.expediente) ? 'completa' : 'incompleta' };
       if (expLeido && reg.expediente && expLeido !== reg.expediente) r.exp_distinto = true;
       if (corte.unidades.length > 1) r.candidatas = corte.unidades.length;
+      // Armada con la foja de RESUELVE y la anterior: puede faltar la primera (el VISTO, con la fecha).
+      if (u.dudosa) r.dudosa = true;
       const f = typeof d.planilla === 'function' && reg.expediente ? d.planilla(reg.expediente) : null;
       if (f && (f.numero_res || f.fecha_res)) {
         r.coincide_numero = f.numero_res ? numeroEnTexto(texto, f.numero_res, lect.extraido.resolucion && lect.extraido.resolucion.numero) : null;
@@ -673,14 +687,44 @@
   }
   /** El nombre de un archivo para comparar con el listado: sin carpetas, sin mayúsculas y sin la extensión. */
   const claveArchivo = a => String(a || '').replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.(pdf|tiff?)$/, '');
-  /** El listado como función para diagnosticarPdf: por nombre de archivo (sin mayúsculas, carpetas ni extensión) → expediente. */
+  /** La ruta en partes, sin mayúsculas y sin la extensión: «LOTE_A\\img0001.pdf» → ['lote_a', 'img0001']. */
+  const partesArchivo = a => String(a || '').replace(/\\/g, '/').toLowerCase().replace(/\.(pdf|tiff?)$/, '').split('/').filter(Boolean);
+  /**
+   * El listado como función para diagnosticarPdf: (nombre, ruta) → expediente. Busca por el final de la ruta más largo
+   * que esté en el listado (lote_02/scan0001 antes que scan0001), sin mayúsculas ni extensión. Una fila que trae otra
+   * carpeta justo arriba de lo que coincide no es ese archivo (LOTE_01\scan0001 no es LOTE_03/scan0001):
+   * fn.otraCarpeta(nombre, ruta) lo dice. Un nombre que el listado repite con expedientes distintos no se usa:
+   * fn.ambiguo(nombre, ruta) lo dice.
+   */
   function buscadorListado(listado) {
-    const porNombre = new Map(), exps = new Set();
+    const porFinal = new Map(), exps = new Set();
     for (const f of (listado && listado.filas) || []) {
       exps.add(f.expediente);
-      if (f.archivo) porNombre.set(claveArchivo(f.archivo), f.expediente);
+      if (!f.archivo) continue;
+      const p = partesArchivo(f.archivo);
+      for (let i = 0; i < p.length; i++) {
+        const k = p.slice(i).join('/');
+        if (!porFinal.has(k)) porFinal.set(k, []);
+        porFinal.get(k).push({ exp: f.expediente, entera: i === 0 });   // entera: la fila no trae nada arriba de k
+      }
     }
-    const fn = (nombre) => porNombre.get(claveArchivo(nombre)) || null;
+    const buscar = (nombre, ruta) => {
+      const p = partesArchivo(ruta || nombre);
+      let otra = false;
+      for (let i = 0; i < p.length; i++) {
+        const filas = porFinal.get(p.slice(i).join('/'));
+        if (!filas) continue;
+        // Con una carpeta del disco arriba de lo que coincide (i > 0), una fila con otra carpeta ahí no sirve: si fuera la
+        // misma, habría coincidido un final más largo.
+        const sirven = i === 0 ? filas : filas.filter(f => f.entera);
+        if (sirven.length) return { exps: new Set(sirven.map(f => f.exp)), otra: false };
+        otra = true;
+      }
+      return { exps: null, otra };
+    };
+    const fn = (nombre, ruta) => { const e = buscar(nombre, ruta).exps; return e && e.size === 1 ? [...e][0] : null; };
+    fn.ambiguo = (nombre, ruta) => { const e = buscar(nombre, ruta).exps; return !!e && e.size > 1; };
+    fn.otraCarpeta = (nombre, ruta) => { const b = buscar(nombre, ruta); return !b.exps && b.otra; };
     fn.tiene = e => exps.has(e);
     return fn;
   }
@@ -713,15 +757,21 @@
   const NOMBRE_COLUMNA = { expediente: 'expediente', archivo: 'archivo', paginas: 'páginas', resolucion: 'resolución o fallo' };
   /**
    * La planilla y el listado, cruzados al armar el resumen y no solo al mirar: si se cargaron después, lo ya mirado se
-   * cruza igual. De la planilla, el grupo; del listado, el expediente de los archivos que no lo traían en el nombre ni en
-   * la ruta. No cambia los registros: devuelve copias.
+   * cruza igual. De la planilla, el grupo; del nombre, la ruta o el listado, el expediente de los archivos que no lo
+   * tienen (los que la página anotó sola: lentos, caídas, fallas, lo que no se pudo leer del disco). No cambia los
+   * registros: devuelve copias.
    */
   function cruzarAlArmar(R, E) {
     const pl = E.planilla && typeof E.planilla.get === 'function' ? E.planilla : null;
     const ls = E.listado && Array.isArray(E.listado.filas) ? buscadorListado(E.listado) : null;
-    if (!pl && !ls) return R;
     return R.map(r => {
       const x = Object.assign({}, r);
+      if (!x.expediente) {
+        const nombre = x.nombre || String(x.ruta || '').replace(/\\/g, '/').split('/').pop();
+        const deNombre = expedienteDeNombre(null, nombre), deRuta = deNombre ? null : expedienteDeRuta(null, x.ruta);
+        if (deNombre) { x.expediente = deNombre; x.exp_de = 'nombre'; }
+        else if (deRuta) { x.expediente = deRuta; x.exp_de = 'ruta'; }
+      }
       if (ls && !x.expediente) { const e = ls(x.nombre, x.ruta); if (e) { x.expediente = e; x.exp_de = 'listado'; } }
       if (pl) { const f = x.expediente ? pl.get(x.expediente) : null; x.planilla = f ? { grupo: f.grupo || null, borde: !!f.borde, sin_fecha: !!f.sin_fecha } : null; }
       return x;
@@ -738,16 +788,74 @@
     paginas_bloque: 3, ventana_final: 8, ventana_principio: 6, ddjj_con_texto: 2, falla_ventana: 0.1, paginas_resto: 34.6, salida_resto: 1000 };
 
   /**
+   * Lo que tarda cada archivo y con cuántos procesos a la vez se midió. Cada registro mide su archivo mientras otros
+   * procesos miran otros (r.procesos; los registros viejos, sin el dato, cuentan con porDefecto): se toma el número de
+   * procesos más usado y el promedio de ms.total de los registros medidos con él. El tiempo de pared por archivo es
+   * ms / procesos.
+   * @param {object[]} medidos   registros con ms.total
+   * @returns {{ procesos: number, ms: number|null, cuantos: number }}
+   */
+  function tiempoPorArchivo(medidos, porDefecto) {
+    const pr = r => r.procesos || porDefecto || 1;
+    let procesos = porDefecto || 1, max = 0;
+    for (const [p, c] of contarPor(medidos || [], pr)) if (c > max || (c === max && p < procesos)) { procesos = p; max = c; }
+    const de = (medidos || []).filter(r => pr(r) === procesos);
+    return { procesos, ms: de.length ? de.reduce((s, r) => s + r.ms.total, 0) / de.length : null, cuantos: de.length };
+  }
+  /**
+   * La velocidad del disco en cada lectura medida (MB/s). Con varios procesos, el disco se reparte entre las lecturas que
+   * están en curso a la vez, pero no siempre se pisan: mientras uno lee, los otros suelen estar procesando. Por eso cada
+   * lectura (tamano / ms.leer) se multiplica por cuántas lecturas había en curso, en promedio, mientras duró: la unión de
+   * los intervalos [ms.desde, ms.desde + ms.leer]. Un registro sin ms.desde (la lectura sin su hora) cuenta solo.
+   * @param {object[]} regs   registros con tamano y ms.leer
+   * @returns {number[]}
+   */
+  function lecturasDisco(regs) {
+    const L = (regs || []).filter(r => r && r.ms && r.ms.leer > 0 && r.tamano > 0);
+    const conHora = L.filter(r => Number.isFinite(r.ms.desde));
+    // La integral de las lecturas en curso hasta cada instante (A), en los puntos donde empieza o termina una.
+    const ev = [];
+    for (const r of conHora) { ev.push([r.ms.desde, 1]); ev.push([r.ms.desde + r.ms.leer, -1]); }
+    ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const A = new Map();
+    let enCurso = 0, acum = 0, antes = ev.length ? ev[0][0] : 0;
+    for (const [t, d] of ev) { acum += enCurso * (t - antes); antes = t; enCurso += d; A.set(t, acum); }
+    return L.map(r => {
+      const mbps = r.tamano / 1e6 / (r.ms.leer / 1000);
+      if (!Number.isFinite(r.ms.desde)) return mbps;
+      const juntas = (A.get(r.ms.desde + r.ms.leer) - A.get(r.ms.desde)) / r.ms.leer;
+      return mbps * Math.max(1, juntas || 1);
+    });
+  }
+
+  /**
+   * El modo del resumen: 'todo' si se intentaron todos los PDF; 'muestra' si se intentó la muestra rápida entera
+   * (rutasMuestra) y nada más; si no, 'parcial': una parte del disco en el orden de las carpetas, que no es una muestra
+   * al azar. También la muestra cortada a mitad de camino: se mira en el orden de las carpetas, así que lo mirado son las
+   * primeras.
+   * @param {string[]} rutas   los PDF listados · intentado(ruta) → boolean · rutasMuestra: Set (o lista) de la muestra
+   */
+  function modoResumen(rutas, intentado, rutasMuestra) {
+    const m = rutasMuestra instanceof Set ? rutasMuestra : new Set(rutasMuestra || []);
+    let todo = (rutas || []).length > 0, soloMuestra = true, muestraEntera = true;
+    for (const r of rutas || []) {
+      if (!intentado(r)) { todo = false; if (m.has(r)) muestraEntera = false; }
+      else if (!m.has(r)) soloMuestra = false;
+    }
+    return todo ? 'todo' : soloMuestra && muestraEntera ? 'muestra' : 'parcial';
+  }
+  /**
    * El resumen del §6.4: solo conteos, etiquetas fijas, máscaras y familias de programas. Del listado, qué columnas se
    * reconocieron, nunca sus títulos (son texto del Excel, y el control no frena un nombre). Hay que pasarlo por
    * controlResumen antes de mostrarlo o copiarlo.
    * @param {object[]} registros   lo que devolvió diagnosticarPdf
    * @param {object} [extra]
-   *   modo: 'muestra' | 'todo' · totalArchivos: los PDF que tiene el disco (para proyectar) · archivos: [{ruta, tamano}]
+   *   modo: 'muestra' | 'parcial' | 'todo' (modoResumen) · totalArchivos: los PDF que tiene el disco (para proyectar) · archivos: [{ruta, tamano}]
    *   de todo el listado de la carpeta (también lo que no es PDF) · equipo: {navegador, version, nucleos, memoriaGB, raiz,
    *   wakeLock, procesos} · mbps: lecturas medidas (MB/s) · planilla: Map expediente → {grupo, borde, sin_fecha} con toda
    *   la planilla · listado: lo que devolvió leerListadoSipo · salteadas: subcarpetas que no se dejaron leer al listar ·
-   *   ventanaFinal (8) · ventanaPrincipio (6). La planilla y el
+   *   muestra: las rutas de la muestra rápida, si se intentó entera (con 'parcial', las horas y el costo se proyectan con
+   *   ella) · ventanaFinal (8) · ventanaPrincipio (6). La planilla y el
    *   listado se cruzan acá, también con lo mirado antes de cargarlos (cruzarAlArmar).
    * @returns {string}
    */
@@ -760,7 +868,19 @@
     const K = E.ventanaFinal || TOKENS.ventana_final, KP = E.ventanaPrincipio || TOKENS.ventana_principio;
     const total = E.totalArchivos || R.length;
     linea('RESUMEN DEL DIAGNÓSTICO DEL DISCO (solo cifras, sin datos de nadie)');
-    linea(`Reglas: ${VERSION_REGLAS} · ` + (E.modo === 'muestra' ? `muestra rápida: ${miles(R.length)} archivos PDF de ${miles(total)}` : `todo el disco: ${miles(R.length)} archivos PDF`));
+    // 'parcial': una parte del disco en el orden de las carpetas (una corrida de «Todo el disco» que se pausó o se cortó).
+    // No es una muestra al azar: no se proyecta al total con lo mirado. Si la muestra rápida está mirada entera (E.muestra,
+    // sus rutas), las horas y el punto 13 se proyectan con ella sola, como el panel; lo demás es de lo mirado.
+    const parcial = E.modo === 'parcial';
+    const enMuestra = parcial && E.muestra ? new Set(E.muestra) : null;
+    const RM = enMuestra ? R.filter(r => enMuestra.has(r.ruta)) : null;
+    const conMuestra = !!(RM && RM.length);
+    const sinProyectar = parcial && !conMuestra;
+    const RP = conMuestra ? RM : R;   // con qué se proyecta
+    linea(`Reglas: ${VERSION_REGLAS} · ` + (E.modo === 'muestra' ? `muestra rápida: ${miles(R.length)} archivos PDF de ${miles(total)}`
+      : parcial ? `una parte del disco, en el orden de las carpetas (no es una muestra al azar): ${miles(R.length)} archivos PDF de ${miles(total)}`
+        + (conMuestra ? ` · las proyecciones salen de la muestra rápida, mirada entera: ${miles(RM.length)} archivos al azar` : '')
+        : `todo el disco: ${miles(R.length)} archivos PDF`));
 
     // 1. Equipo
     titulo('1. Equipo');
@@ -768,21 +888,31 @@
     const nav = eq.navegador ? `${String(eq.navegador).replace(/[^\p{L} ]/gu, '').slice(0, 20)} ${String(eq.version || '').match(/^\d+/) || ''}`.trim() : 'sin dato';
     linea(`- ${nav} · núcleos: ${eq.nucleos ? miles(eq.nucleos) : 'sin dato'} · memoria: ${eq.memoriaGB ? dec(eq.memoriaGB, 0) + ' GB' : 'sin dato'}`
       + (eq.raiz != null ? ` · raíz del disco elegida: ${eq.raiz ? 'sí' : 'no'}` : '') + (eq.wakeLock != null ? ` · Wake Lock: ${eq.wakeLock ? 'sí' : 'no'}` : ''));
-    const mbps = (E.mbps && E.mbps.length ? E.mbps : ok.filter(r => r.ms && r.ms.leer > 0 && r.tamano).map(r => r.tamano / 1e6 / (r.ms.leer / 1000)));
+    // Cada registro mide su archivo mientras otros procesos miran otros (r.procesos), pero no siempre leen del disco a la
+    // vez: la velocidad del disco es la de cada lectura por cuántas lecturas había en curso mientras tanto (lecturasDisco).
+    const tp = tiempoPorArchivo(R.filter(r => r.estado !== 'no_pdf' && r.ms && r.ms.total != null), eq.procesos || 1);
+    const mbps = E.mbps && E.mbps.length ? E.mbps : lecturasDisco(ok);
     const mbMed = mediana(mbps);
     linea(`- Lectura del disco: mediana ${mbMed != null ? dec(mbMed, 1) + ' MB/s' : 'sin medir'} · percentil 10: ${mbps.length ? dec(percentil(mbps, 10), 1) + ' MB/s' : 'sin medir'}`);
     const tiempos = R.filter(r => r.estado !== 'no_pdf' && r.ms && r.ms.total != null).map(r => r.ms.total);
     // Para proyectar, el promedio y no la mediana: el tiempo total es una suma, y los expedientes de cientos de páginas
     // (la cola larga) pesan en ella aunque sean pocos.
-    const msMed = mediana(tiempos), msProm = tiempos.length ? tiempos.reduce((a, b) => a + b, 0) / tiempos.length : null, procesos = eq.procesos || 1;
+    const msMed = mediana(tiempos), procesos = tp.procesos;
     const tiemposExp = grupos.map(g => g.archivos.reduce((s, r) => s + (r.estado !== 'no_pdf' && r.ms && r.ms.total ? r.ms.total : 0), 0)).filter(x => x > 0);
     linea(`- Por archivo: mediana ${msMed != null ? miles(msMed) + ' ms' : 'sin medir'} · percentil 90: ${tiempos.length ? miles(percentil(tiempos, 90)) + ' ms' : 'sin medir'}`
-      + ` · promedio: ${msProm != null ? miles(msProm) + ' ms' : 'sin medir'}`
+      + ` · promedio: ${tiempos.length ? miles(tiempos.reduce((a, b) => a + b, 0) / tiempos.length) + ' ms' : 'sin medir'}`
       + ` · por expediente: mediana ${tiemposExp.length ? miles(mediana(tiemposExp)) + ' ms' : 'sin medir'} · percentil 90: ${tiemposExp.length ? miles(percentil(tiemposExp, 90)) + ' ms' : 'sin medir'} · procesos a la vez: ${miles(procesos)}`);
-    if (msProm != null) {
-      const bytesProm = R.reduce((s, r) => s + (r.tamano || 0), 0) / Math.max(1, R.length);
-      const hProceso = total * msProm / procesos / 3.6e6, hLectura = mbMed ? total * bytesProm / (mbMed * 1e6) / 3600 : 0;
-      linea(`- Horas proyectadas para ${miles(total)} archivos: ${dec(Math.max(hProceso, hLectura), 1)} h (procesar: ${dec(hProceso, 1)} h; leer el disco: ${mbMed ? dec(hLectura, 1) + ' h' : 'sin medir'})`);
+    // Una parte en el orden de las carpetas no se proyecta (como en el punto 13): las horas son las de lo mirado. Con la
+    // muestra rápida entera, se proyecta con ella.
+    const tpP = conMuestra ? tiempoPorArchivo(RM.filter(r => r.estado !== 'no_pdf' && r.ms && r.ms.total != null), eq.procesos || 1) : tp;
+    const mbP = conMuestra ? mediana(lecturasDisco(RM.filter(r => r.estado === 'ok'))) : mbMed;
+    if (tpP.ms != null) {
+      const cuantos = sinProyectar ? R.length : total;
+      const bytesProm = RP.reduce((s, r) => s + (r.tamano || 0), 0) / Math.max(1, RP.length);
+      const hProceso = cuantos * tpP.ms / tpP.procesos / 3.6e6, hLectura = mbP ? cuantos * bytesProm / (mbP * 1e6) / 3600 : 0;
+      linea(`- ${sinProyectar ? `Horas de lo mirado, ${miles(cuantos)} archivos (sin proyectar al disco entero: no es una muestra al azar)`
+        : `Horas proyectadas para ${miles(cuantos)} archivos` + (conMuestra ? ' (con la muestra rápida)' : '')}: `
+        + `${dec(Math.max(hProceso, hLectura), 1)} h (procesar: ${dec(hProceso, 1)} h; leer el disco: ${mbP ? dec(hLectura, 1) + ' h' : 'sin medir'})`);
     }
 
     // 2. Archivos
@@ -867,9 +997,9 @@
     linea(`- Grises: ${miles(col.get('gris') || 0)} · color: ${miles(col.get('color') || 0)} · sin dato: ${miles(col.get('sin dato') || 0)} · páginas en blanco probables: ${miles(todasPags.filter(p => p.enBlanco).length)}`);
 
     // 8. Cruce. Con la muestra, lo que no se miró no está «fuera del disco»: se cuenta solo lo mirado.
-    titulo('8. Cruce' + (E.modo === 'muestra' ? ' (solo lo mirado: es una parte del disco, lo que no se miró no cuenta)' : ''));
+    const muestra = E.modo === 'muestra' || parcial;
+    titulo('8. Cruce' + (muestra ? ' (solo lo mirado: es una parte del disco, lo que no se miró no cuenta)' : ''));
     const enDisco = new Set(grupos.filter(g => g.expediente).map(g => g.expediente));
-    const muestra = E.modo === 'muestra';
     if (E.planilla && typeof E.planilla.forEach === 'function') {
       const pl = E.planilla, gr = v => (v && v.grupo) || v || 'sin grupo';
       if (muestra) {
@@ -893,6 +1023,13 @@
       const conArch = LS.filas.filter(f => f.archivo);
       if (conArch.length && !muestra) linea(`- Nombres de archivo del listado que están en el disco: ${miles(conArch.filter(f => nombres.has(claveArchivo(f.archivo))).length)} de ${miles(conArch.length)}`);
       if (conArch.length && muestra) linea(`- Archivos mirados cuyo nombre está en el listado: ${miles(R.filter(r => LS.filas.some(f => f.archivo && claveArchivo(f.archivo) === claveArchivo(r.nombre))).length)} de ${miles(R.length)}`);
+      // Un nombre que el listado repite con expedientes distintos (scan0001.pdf en cada lote) no se toma del listado.
+      const BL = buscadorListado(LS);
+      const sinNombre = R.filter(r => r.exp_de !== 'nombre' && r.exp_de !== 'ruta');
+      const ambiguos = sinNombre.filter(r => BL.ambiguo(r.nombre, r.ruta)).length;
+      if (ambiguos) linea(`- Archivos cuyo nombre el listado repite con expedientes distintos (no se usó el listado): ${miles(ambiguos)}`);
+      const otraCarpeta = sinNombre.filter(r => BL.otraCarpeta(r.nombre, r.ruta)).length;
+      if (otraCarpeta) linea(`- Archivos cuyo nombre está en el listado, pero en otra carpeta (no se usó el listado): ${miles(otraCarpeta)}`);
       const pagsListado = new Map();
       for (const f of LS.filas) if (f.paginas) pagsListado.set(f.expediente, (pagsListado.get(f.expediente) || 0) + f.paginas);
       if (pagsListado.size) {
@@ -964,7 +1101,10 @@
 
     // 13. Costo y subida
     titulo('13. Costo y subida proyectados');
-    for (const l of proyeccion(grupos, E, K, KP, total / Math.max(1, R.length), kb.length ? mediana(kb) : 172.9)) linea(l);
+    if (sinProyectar) linea('- Sin proyectar al disco entero: lo mirado es una parte en el orden de las carpetas, no una muestra al azar. Las cifras son solo de lo mirado.');
+    if (conMuestra) linea(`- Proyectado con la muestra rápida (${miles(RM.length)} archivos al azar), no con lo mirado en el orden de las carpetas.`);
+    const kbP = conMuestra ? RM.filter(r => r.estado === 'ok' && r.paginas).map(r => r.tamano / 1024 / r.paginas) : kb;
+    for (const l of proyeccion(conMuestra ? porExpediente(RM) : grupos, E, K, KP, sinProyectar ? 1 : total / Math.max(1, RP.length), kbP.length ? mediana(kbP) : 172.9)) linea(l);
     return L.join('\n');
   }
 
@@ -1038,6 +1178,7 @@
 
   return { perfilarPdf, diagnosticarPdf, paginasDe, empaquetarPaginas, desempaquetarPaginas, porExpediente, situacion,
     resumenDiagnostico, controlResumen, leerListadoSipo, buscadorListado, elegirMuestra, mascaraNombre, fnv1a, familiaDe,
+    modoResumen, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
     fechaEnTexto, miles, dec, huellaDe, yaMirado,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_REGLAS,

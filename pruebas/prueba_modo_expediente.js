@@ -115,6 +115,138 @@ function casosDeLaRevision() {
   p[17] = 'Y CONSIDERANDO: Que se agregó la declaración jurada de posesión. ' + rel(2);
   p[18] = 'Por ello, EL DIRECTOR RESUELVE: ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores. ARTÍCULO 2°.- PROTOCOLÍCESE. ' + rel(1);
   espera(p, [[18, 19]], [true], [], 'una resolución sin el título arriba se encuentra igual (suelta con RESUELVE:)');
+
+  // Segunda revisión. Las fojas de una resolución inventada: la primera con el VISTO, considerandos y la parte dispositiva.
+  const P1 = (titulo, visto) => `${titulo} 4321 Córdoba, 3 de junio de 2012. ${visto} N° ${exp}, por el cual el Sr. PEDRO INVENTADO solicita la inscripción de la posesión. Y CONSIDERANDO: Que el peticionante declaró poseer el inmueble desde el 15/08/1990. ` + rel(2);
+  const CONS = 'Que el informe técnico da cuenta de la ocupación y de las mejoras, y que el área legal no formuló objeciones. ' + rel(2);
+  const FIN = art => `Por ello, EL DIRECTOR DE LA UNIDAD EJECUTORA RESUELVE: ARTÍCULO 1°.- ${art} ARTÍCULO 2°.- PROTOCOLÍCESE, notifíquese y archívese. ` + rel(1);
+  const ORDENA = FIN('ORDENAR la inscripción en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO.');
+  const INICIO = P1('RESOLUCIÓN N°', 'VISTO: El expediente');
+  // H4: una resolución de 5 fojas, y una de 3 escaneada a dos caras (dorsos en blanco), no se pierden.
+  p = fojas(45); p[37] = INICIO; p[38] = CONS; p[39] = CONS; p[40] = CONS; p[41] = ORDENA;
+  espera(p, [[38, 42]], [true], [], 'una resolución de cinco fojas se encuentra entera');
+  p = fojas(45); p[37] = INICIO; p[38] = ''; p[39] = CONS; p[40] = ''; p[41] = ORDENA; p[42] = '';
+  espera(p, [[38, 42]], [true], [], 'una resolución de tres fojas con los dorsos en blanco se encuentra entera');
+  // H5: una resolución de trámite que ORDENA una constatación no le gana a la final que DESESTIMA.
+  p = fojas(45); p[13] = P1('RESOLUCIÓN N°', 'VISTO: El expediente'); p[14] = FIN('ORDENAR la constatación del inmueble por personal técnico de esta Unidad.');
+  p[39] = INICIO; p[40] = FIN('DESESTIMAR la solicitud formulada por el Sr. PEDRO INVENTADO.');
+  espera(p, [[40, 41]], [false], [], 'la final que DESESTIMA le gana a la de trámite que ORDENA una constatación');
+  // …y una final con ORDENAR que no se reconoce como inscripción (el OCR rompió «Registro») sigue ganándole a la rectificatoria.
+  p = fojas(45); p[35] = INICIO; p[36] = FIN('ORDENAR la inscripción a favor del Sr. PEDRO INVENTADO en el Reg1stro de la Provincia.');
+  p[39] = INICIO; p[40] = FIN('RECTIFICAR el domicilio consignado en la Resolución N° 4321.');
+  espera(p, [[36, 37]], [false], [], 'la final con ORDENAR le gana a la rectificatoria posterior');
+  // H6: la hoja 2 que repite «RESOLUCIÓN N° …» arriba no parte la resolución.
+  p = fojas(45); p[39] = INICIO; p[40] = 'RESOLUCIÓN N° 4321 — HOJA 2 — ' + ORDENA;
+  espera(p, [[40, 41]], [true], [], 'la hoja 2 con «RESOLUCIÓN N° 4321 — HOJA 2» sigue la misma resolución');
+  p = fojas(45); p[38] = INICIO; p[39] = 'RESOLUCIÓN N° 4321 — HOJA 2 — ' + CONS; p[40] = 'RESOLUCIÓN N° 4321 — HOJA 3 — ' + ORDENA;
+  espera(p, [[39, 41]], [true], [], 'tres hojas con el encabezado repetido en la 2.ª y la 3.ª son una sola resolución');
+  // H7: «Y VISTOS:» y «VISTO: El Expte.» abren la resolución aunque el OCR rompa el título.
+  const dudosa = q => { const r = corte(q); return r.unidades.map(u => !!u.dudosa); };
+  p = fojas(45); p[38] = P1('RES0LUCIÓN N°', 'Y VISTOS: Estas actuaciones, expediente'); p[39] = CONS; p[40] = ORDENA;
+  espera(p, [[39, 41]], [true], [], '«Y VISTOS:» con el título roto abre la resolución en la primera foja');
+  controlar(igual(dudosa(p), [false]), '«Y VISTOS:» con el título roto no tendría que quedar dudosa');
+  p = fojas(45); p[38] = P1('RESOLUCIÓN N”', 'VISTO: El Expte.'); p[39] = CONS; p[40] = ORDENA;
+  espera(p, [[39, 41]], [true], [], '«VISTO: El Expte.» abre la resolución en la primera foja');
+
+  // Tercera revisión. La primera foja de la final, sin INICIO: el título no salió (un sello) y el OCR rompió el VISTO.
+  const ROTA = P1('', 'VlSTO: El expediente');
+  const TRAMITE = `RESOLUCIÓN N° 100 Córdoba, 2 de febrero de 2010. VISTO: El expediente N° ${exp}. Y CONSIDERANDO: Que hace falta verificar la ocupación. Por ello, EL DIRECTOR RESUELVE: ARTÍCULO 1°.- ORDENAR la constatación del inmueble por personal técnico. ARTÍCULO 2°.- Comuníquese y archívese. ` + rel(1);
+  const DICTAMEN = `ASESORÍA LETRADA — DICTAMEN N° 45/2012. Córdoba, 2 de mayo de 2012. VISTO: El expediente N° ${exp}. Esta Asesoría entiende que se reúnen los requisitos y aconseja ORDENAR la inscripción en el Registro Personal de Poseedores. Es nuestro dictamen. ` + rel(1);
+  const PROVIDENCIA = `PROVIDENCIA. Córdoba, 2 de mayo de 2012. VISTO: El expediente N° ${exp} y el estado de las actuaciones, pase al Señor Director para resolver. ` + rel(2);
+  // P1: un bloque con parte dispositiva desde la primera foja (una de trámite de una foja sin PROTOCOLÍCESE, un dictamen
+  // que «aconseja ORDENAR») se cierra a las 4 fojas, como siempre: no se traga a la final que viene después.
+  p = fojas(45); p[30] = TRAMITE; p[34] = ROTA; p[35] = ORDENA;
+  espera(p, [[35, 36]], [true], [], 'una de trámite de una foja no se traga a la final que empieza 4 fojas después');
+  controlar(igual(dudosa(p), [true]), 'la final sin INICIO después de una de trámite queda dudosa');
+  p = fojas(45); p[34] = DICTAMEN; p[38] = ROTA; p[39] = ORDENA;
+  espera(p, [[39, 40]], [true], [], 'un dictamen que «aconseja ORDENAR» no se traga a la final que empieza 4 fojas después');
+  // P2: la ventana larga es solo de un bloque que abrió el título «RESOLUCIÓN N°». Cerrado por largo, su última foja
+  // queda suelta: la foja con RESUELVE que sigue arma la dudosa con ella. Y el dorso en blanco no corta la cola.
+  p = fojas(45); p[35] = INICIO; for (let k = 36; k <= 40; k++) p[k] = CONS; p[41] = ORDENA;
+  espera(p, [[41, 42]], [true], [], 'una resolución de siete fojas con texto se encuentra (dudosa, con la foja anterior al RESUELVE)');
+  p = fojas(45); p[37] = INICIO; p[38] = ''; p[39] = CONS + ' Por ello, EL DIRECTOR DE LA UNIDAD EJECUTORA RESUELVE:'; p[40] = '';
+  p[41] = 'ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO. ARTÍCULO 2°.- PROTOCOLÍCESE, notifíquese y archívese. ' + rel(1);
+  espera(p, [[38, 42]], [true], [], 'con RESUELVE: al pie y el dorso en blanco, los artículos de la foja siguiente son de la misma');
+  p = fojas(45); p[36] = PROVIDENCIA; p[39] = ROTA; p[40] = ORDENA;
+  espera(p, [[40, 41]], [true], [], 'una providencia con VISTO 3 fojas antes no tapa a la final sin INICIO');
+  p = fojas(45); p[30] = PROVIDENCIA;
+  p[34] = `Sr. PEDRO INVENTADO. Expte. ${exp}. Hago saber a Ud. que se ha dictado la Resolución N° 4321, que en su parte resolutiva dice: «ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores. ARTÍCULO 2°.- PROTOCOLÍCESE.» Queda Ud. debidamente notificado. ` + rel(1);
+  espera(p, [], [], [[35, 35]], 'una cédula sin título 4 fojas después de una providencia es una cédula, no la resolución');
+  // P3: el título «RESOLUCIÓN N°» abre la resolución aunque haya un bloque abierto por el VISTO de una providencia.
+  p = fojas(45); p[36] = PROVIDENCIA; p[38] = P1('RESOLUCIÓN N°', 'VlSTO: El expediente'); p[39] = ORDENA;
+  espera(p, [[39, 40]], [true], [], 'la resolución con el VISTO roto no se pega a la providencia de 2 fojas antes');
+  p = fojas(45); p[33] = PROVIDENCIA; p[36] = P1('RESOLUCIÓN N°', 'VISTO: Las actuaciones del expediente'); p[37] = CONS; p[38] = CONS; p[39] = ORDENA;
+  espera(p, [[37, 40]], [true], [], 'la resolución de cuatro fojas después de una providencia se encuentra entera');
+  // P4: la final que ordena la inscripción con otra fórmula, o con el verbo en minúsculas, le gana a la de trámite y al recurso.
+  const RECURSO = P1('RESOLUCIÓN N° 5100 —', 'VISTO: El expediente');
+  const DESESTIMA_RECURSO = FIN('DESESTIMAR el recurso de reconsideración interpuesto por la Sra. ANA INVENTADA contra la Resolución N° 4321.');
+  p = fojas(45); p[29] = INICIO; p[30] = FIN('ORDENAR la inscripción a favor del Sr. PEDRO INVENTADO en el R.P.P.'); p[39] = RECURSO; p[40] = DESESTIMA_RECURSO;
+  espera(p, [[30, 31]], [true], [], '«ORDENAR la inscripción… en el R.P.P.» le gana al recurso desestimado después');
+  p[30] = FIN('ORDENAR que se tome razón en el Registro de la posesión del Sr. PEDRO INVENTADO, en los términos de la Ley 9150, mediante la anotación correspondiente.');
+  espera(p, [[30, 31]], [true], [], '«ORDENAR que se tome razón en el Registro de la posesión» le gana al recurso desestimado después');
+  const FIN_MINUSCULAS = art => `Por ello, EL DIRECTOR DE LA UNIDAD EJECUTORA RESUELVE: Artículo 1°.- ${art} Artículo 2°.- Protocolícese, notifíquese y archívese. ` + rel(1);
+  p = fojas(45); p[13] = TRAMITE.replace(' ARTÍCULO 2°.- Comuníquese', ' ARTÍCULO 2°.- PROTOCOLÍCESE'); p[39] = INICIO;
+  p[40] = FIN_MINUSCULAS('Ordenar la inscripción en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO.');
+  espera(p, [[40, 41]], [true], [], 'la final con «Artículo 1°.- Ordenar la inscripción» le gana a la de trámite que ORDENA una constatación');
+  p[40] = FIN_MINUSCULAS('Desestimar la solicitud formulada por el Sr. PEDRO INVENTADO.');
+  espera(p, [[40, 41]], [false], [], 'la final con «Artículo 1°.- Desestimar» le gana a la de trámite que ORDENA una constatación');
+  const M = T.MARCAS, mk = t => T.marcasPagina(t);
+  controlar(!(mk('Por ello, EL DIRECTOR RESUELVE: ARTÍCULO 1°.- DESESTIMAR el pedido de ordenar la inscripción en el Registro Personal de Poseedores. ' + rel(2)) & M.ORDENA),
+    '«DESESTIMAR el pedido de ordenar la inscripción» no ordena la inscripción');
+  controlar(!(mk('Y CONSIDERANDO: Que por Resolución N° 100 se dispuso: «Artículo 1°.- Ordenar la inscripción en el Registro Personal de Poseedores». ' + rel(2)) & M.ORDENA),
+    '«Artículo 1°.- Ordenar la inscripción» citado en un considerando, sin RESUELVE: antes, no ordena');
+
+  // Cuarta revisión.
+  const HOJA = k => `RESOLUCIÓN N° 4321 — HOJA ${k} — `;
+  const AL_PIE = ' Por ello, EL DIRECTOR DE LA UNIDAD EJECUTORA RESUELVE:';
+  const ARTS = 'ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO. ARTÍCULO 2°.- PROTOCOLÍCESE, notifíquese y archívese. ' + rel(1);
+  // P1: el encabezado repetido sigue la misma resolución también después de RESUELVE: al pie de una hoja.
+  p = fojas(45); p[39] = INICIO + AL_PIE; p[40] = HOJA(2) + ARTS;
+  espera(p, [[40, 41]], [true], [], 'RESUELVE: al pie de la hoja 1 y la hoja 2 con el encabezado repetido son una sola resolución');
+  p = fojas(45); p[38] = INICIO; p[39] = HOJA(2) + CONS + AL_PIE; p[40] = HOJA(3) + ARTS;
+  espera(p, [[39, 41]], [true], [], 'RESUELVE: al pie de la hoja 2 y la hoja 3 con el encabezado repetido son una sola resolución');
+  p = fojas(45); p[37] = INICIO + AL_PIE; p[38] = ''; p[39] = HOJA(2) + ARTS; p[40] = '';
+  espera(p, [[38, 40]], [true], [], 'RESUELVE: al pie, el dorso en blanco y la hoja 2 con el encabezado son una sola resolución');
+  p = fojas(45); p[37] = INICIO + AL_PIE;
+  p[38] = HOJA(2) + 'ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO. ' + rel(2);
+  p[39] = HOJA(3) + 'ARTÍCULO 2°.- PROTOCOLÍCESE, notifíquese y archívese. ' + rel(2);
+  espera(p, [[38, 40]], [true], [], 'los artículos en dos hojas con el encabezado repetido siguen la misma resolución');
+  // P2: que tome razón el área técnica o el Área de Registro «de la posesión» no es la inscripción.
+  p = fojas(45); p[13] = P1('RESOLUCIÓN N° 100 —', 'VISTO: El expediente');
+  p[14] = FIN('ORDENAR la constatación del inmueble por personal técnico, y que tome razón el Área Técnica de la posesión invocada.');
+  p[39] = INICIO; p[40] = FIN('DESESTIMAR la solicitud formulada por el Sr. PEDRO INVENTADO.');
+  espera(p, [[40, 41]], [false], [], 'la de trámite con «tome razón el Área Técnica de la posesión» no le gana a la final que DESESTIMA');
+  p = fojas(45); p[39] = INICIO;
+  p[40] = FIN('DESESTIMAR la solicitud formulada por el Sr. PEDRO INVENTADO, y ORDENAR que el Área de Registro tome razón de lo resuelto en el legajo de la posesión.');
+  espera(p, [[40, 41]], [false], [], 'la que DESESTIMA y ordena que el Área de Registro «tome razón de lo resuelto» no ordena la inscripción');
+  // P3: un dictamen que «aconseja ORDENAR» 3 fojas antes de la final sin INICIO no se lleva la primera foja de la final.
+  p = fojas(45); p[35] = DICTAMEN; p[38] = ROTA; p[39] = ORDENA;
+  espera(p, [[39, 40]], [true], [], 'un dictamen que «aconseja ORDENAR» 3 fojas antes no se traga la primera foja de la final');
+  // P4: el título con el número sin leer (sellado) o roto por el OCR es el de una resolución, también para el largo.
+  const SELLO = P1('RESOLUCIÓN N°', 'VISTO: El expediente').replace(' 4321 ', ' ');
+  p = fojas(45); p[36] = SELLO; for (let k = 37; k <= 39; k++) p[k] = CONS; p[40] = ORDENA;
+  espera(p, [[37, 41]], [true], [], 'una resolución de cinco fojas con el número del título sin leer se encuentra entera');
+  p = fojas(45); p[35] = SELLO; for (let k = 36; k <= 39; k++) p[k] = CONS; p[40] = ORDENA;
+  espera(p, [[36, 41]], [true], [], 'una resolución de seis fojas con el número del título sin leer se encuentra entera');
+  p = fojas(45); p[38] = P1('RES0LUCIÓN N°', 'VISTO: El expediente'); p[39] = HOJA(2) + CONS; p[40] = HOJA(3) + ORDENA;
+  espera(p, [[39, 41]], [true], [], 'con el título roto en la primera foja, las hojas con el encabezado repetido son de la misma');
+  // P5: el título y el VISTO en minúsculas, y los dos rotos por el OCR, abren la resolución en su primera foja.
+  p = fojas(45); p[38] = P1('Resolución N°', 'Visto el Expediente'); p[39] = CONS; p[40] = ORDENA;
+  espera(p, [[39, 41]], [true], [], '«Resolución N° 4321» en minúsculas abre la resolución en la primera foja');
+  controlar(igual(dudosa(p), [false]), '«Resolución N° 4321» en minúsculas no tendría que quedar dudosa');
+  p[38] = P1('', 'Visto el Expediente');
+  espera(p, [[39, 41]], [true], [], '«Visto el Expediente N° …» sin los dos puntos abre la resolución en la primera foja');
+  p[38] = P1('RES0LUCIÓN N°', 'VlSTO: El expediente');
+  espera(p, [[39, 41]], [true], [], 'con el título y el VISTO rotos por el OCR, el título abre la resolución en la primera foja');
+  controlar(!(mk('Atento a lo dispuesto por Resolución N° 100, pase al área técnica para su informe. ' + rel(2)) & M.INICIO),
+    '«por Resolución N° 100» en minúsculas no abre una resolución');
+  // P6: una cédula sin título que empieza con la fórmula de notificación y transcribe el VISTO es una cédula.
+  const NOTIFICA = `Queda Ud. debidamente notificado de lo resuelto: VISTO: El Expte. N° ${exp}, y CONSIDERANDO: … RESUELVE: ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO. ARTÍCULO 2°.- PROTOCOLÍCESE. ` + rel(1);
+  p = fojas(45); p[38] = INICIO; p[39] = ORDENA; p[42] = NOTIFICA;
+  espera(p, [[39, 40]], [true], [[43, 43]], 'una cédula «Queda Ud. notificado de lo resuelto: VISTO: El Expte. …» no le gana a la resolución');
+  p = fojas(45);
+  p[42] = `Señor PEDRO INVENTADO. Expte. ${exp}. Por la presente se le hace saber que la Unidad Ejecutora ha dictado la resolución que se transcribe: «Y VISTOS: estas actuaciones, expediente N° ${exp}, … RESUELVE: ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores. ARTÍCULO 2°.- PROTOCOLÍCESE.» Queda Ud. debidamente notificado. ` + rel(1);
+  espera(p, [], [], [[43, 43]], 'sin resolución, una cédula sin título «se le hace saber… Y VISTOS:» es una cédula');
 }
 
 // ───────────────────────────── Los expedientes inventados ─────────────────────────────

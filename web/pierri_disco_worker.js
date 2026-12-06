@@ -21,7 +21,8 @@
  *   { tipo: 'listado', id, bytes }       → { tipo: 'listado', id, listado }       el listado de SIPO, leído acá y no en la
  *                                                                                  página (como las planillas de Excel)
  *   { tipo: 'resumen', id, registros, extra } → { tipo: 'resumen', id, texto }
- *   Si algo falla fuera del PDF: { tipo: 'error', id, error }.
+ *   Si algo falla fuera del PDF: { tipo: 'error', id, error }. Si falla 'preparar' (no se pudo bajar pdf.js), con
+ *   id: 'preparar': la página lo trata como un proceso que no arrancó.
  */
 'use strict';
 // pierri_sia.js toma PierriCore al cargarse (en la página vive adentro del Tablero). El diagnóstico usa de pierri_sia.js
@@ -58,7 +59,8 @@ async function diagnosticar(m) {
   if (PLANILLA) deps.planilla = e => PLANILLA.get(e) || null;
   if (LISTADO) deps.listado = self.PierriDisco.buscadorListado(LISTADO);
   if (LIMITE) deps.limiteMs = LIMITE;
-  const registro = await self.PierriDisco.diagnosticarPdf({ bytes, ruta: m.ruta, tamano: m.tamano, fechaMod: m.fechaMod, msLeer }, deps);
+  // leerDesde, en la hora de todos los procesos (timeOrigin): el resumen mira qué lecturas se pisaron.
+  const registro = await self.PierriDisco.diagnosticarPdf({ bytes, ruta: m.ruta, tamano: m.tamano, fechaMod: m.fechaMod, msLeer, leerDesde: performance.timeOrigin + t }, deps);
   responder({ tipo: 'registro', id: m.id, registro });
 }
 
@@ -70,7 +72,10 @@ self.addEventListener('message', async e => {
       PLANILLA = m.planilla instanceof Map ? m.planilla : null;
       LISTADO = m.listado && Array.isArray(m.listado.filas) ? m.listado : null;
       LIMITE = Number(m.limiteMs) || null;
-      await pdfjs();
+      // También el worker de pdf.js, que pdf.js cargaría al abrir el primer PDF: si esa descarga falla una vez, pdf.js se
+      // la guarda y todo lo que mire este proceso saldría «dañado». Cargado acá, un corte de red es un arranque fallido.
+      const lib = await pdfjs();
+      if (!self.pdfjsWorker) self.pdfjsWorker = await import(lib.GlobalWorkerOptions.workerSrc);
       responder({ tipo: 'listo' });
     } else if (m.tipo === 'archivo') await diagnosticar(m);
     else if (m.tipo === 'listado') {
@@ -81,6 +86,6 @@ self.addEventListener('message', async e => {
     }
   } catch (err) {
     // Solo el nombre del error: el mensaje podría traer un pedazo del archivo.
-    responder({ tipo: 'error', id: m.id, error: nombreError(err) });
+    responder({ tipo: 'error', id: m.tipo === 'preparar' ? 'preparar' : m.id, error: nombreError(err) });
   }
 });

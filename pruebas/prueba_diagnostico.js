@@ -264,7 +264,8 @@ async function pdfs() {
   controlar(conRuta.expediente === '0535-777777/2020' && conRuta.exp_de === 'ruta' && conRuta.exp_texto_distinto === true, 'el expediente de la carpeta, y el aviso de que la carátula dice otro');
   const conGuion = await D.diagnosticarPdf({ bytes, ruta: '0535_123456_2020.pdf' }, deps);
   controlar(conGuion.exp_de === 'nombre' && conGuion.expediente === '0535-123456/2020' && !conGuion.exp_texto_distinto, 'el nombre con guiones bajos');
-  for (const n of ['IMG_2012_1105_1430.pdf', 'Scan_2012_0305_0001.pdf']) {
+  // (H9: un documento seguido de un año y un escáner con fecha y hora tampoco.)
+  for (const n of ['IMG_2012_1105_1430.pdf', 'Scan_2012_0305_0001.pdf', 'INVENTADO PEDRO 11222333-2009.pdf', 'Scan 20120305-1430.pdf']) {
     const r = await D.diagnosticarPdf({ bytes, ruta: n }, deps);
     controlar(r.exp_de === 'texto' && r.expediente === '0535-123456/2020', `el nombre de un escáner (${n}) no es un expediente (${r.exp_de}, ${r.expediente})`);
   }
@@ -290,12 +291,182 @@ async function pdfs() {
   controlar(igual(conPl.planilla, { grupo: 'sin_resolucion', borde: true, sin_fecha: false }) && conPl.en_listado === true, 'de la planilla quedan el grupo y el borde; del listado, si está');
 }
 
+// ───────────────────────────── Segunda revisión ─────────────────────────────
+/** Un pdf.js de mentira: cada página devuelve el texto que se le da. Sin pdf-lib. */
+function pdfjsFalso(paginas, abrir) {
+  return { getDocument: () => ({ promise: abrir ? abrir() : Promise.resolve({ numPages: paginas.length,
+    getMetadata: async () => ({ info: {} }),
+    getPage: async i => ({ view: [0, 0, 595, 842], rotate: 0, cleanup() {},
+      getTextContent: async () => ({ items: paginas[i - 1] ? [{ str: paginas[i - 1] }] : [] }) }),
+    destroy: async () => {} }) }) };
+}
+async function segundaRevision() {
+  const E = '0535-207782/2008';
+  const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentación que antecede. '
+    + 'Remítase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
+  const pags = Array.from({ length: 43 }, (_, k) => `Expte. ${E} — foja ${k + 1} — ` + REL + REL);
+  // H7: el título sin leer (un sello) y el VISTO roto por el OCR: el bloque «dudoso» (la foja de RESUELVE y la anterior)
+  // lo dice el registro.
+  pags[39] = `4321 Córdoba, 3 de junio de 2012. VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripción. ` + REL;
+  pags[40] = 'Que el informe técnico da cuenta de la ocupación y de las mejoras, y que el área legal no formuló objeciones. ' + REL;
+  pags[41] = 'Por ello, EL DIRECTOR RESUELVE: ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO. ARTÍCULO 2°.- PROTOCOLÍCESE. ' + REL;
+  const bytes = Buffer.from('%PDF-1.4\n% inventado\n');
+  const deps = { pdfjsLib: pdfjsFalso(pags), PDFLib: null, T, X, S };
+  const dud = await D.diagnosticarPdf({ bytes, ruta: `documento_${E.replace('/', '-')}_ab.pdf` }, deps);
+  controlar(dud.resolucion && dud.resolucion.desde === 40 && dud.resolucion.dudosa === true, `H7: la resolución armada con la foja de RESUELVE y la anterior queda marcada «dudosa» en el registro (${JSON.stringify(dud.resolucion)})`);
+  // H11: si pdf.js no se pudo preparar (un Error a secas, no uno del PDF), el archivo queda como falla, que se vuelve a mirar.
+  const sinPdfjs = await D.diagnosticarPdf({ bytes, ruta: 'a.pdf' }, Object.assign({}, deps, { pdfjsLib: pdfjsFalso([], () => Promise.reject(new Error('Setting up fake worker failed'))) }));
+  controlar(sinPdfjs.estado === 'falla' && !D.yaMirado(sinPdfjs, { tamano: sinPdfjs.tamano }), `H11: sin pdf.js preparado, el archivo queda como falla y no como dañado (${sinPdfjs.estado})`);
+  const invalido = Object.assign(new Error('x'), { name: 'InvalidPDFException' });
+  const danado = await D.diagnosticarPdf({ bytes, ruta: 'b.pdf' }, Object.assign({}, deps, { pdfjsLib: pdfjsFalso([], () => Promise.reject(invalido)) }));
+  controlar(danado.estado === 'danado', 'H11: un PDF que pdf.js no reconoce sigue quedando dañado');
+
+  // H8: el listado repite el nombre en cada lote: se busca por la ruta; un nombre repetido sin carpetas no se usa.
+  const ls = { total: 3, sin_expediente: 0, columnas: [], filas: ['A', 'B', 'C'].map((l, i) => ({ expediente: `0535-30000${i + 1}/2009`, archivo: `LOTE_${l}\\img0001.pdf`, paginas: null })) };
+  const b = D.buscadorListado(ls);
+  controlar(b('img0001.pdf', 'LOTE_B/img0001.pdf') === '0535-300002/2009' && b('img0001.pdf', 'E/SIPO/lote_c/IMG0001.PDF') === '0535-300003/2009',
+    'H8: con el nombre repetido en cada lote, el listado se busca por la carpeta');
+  const solos = { total: 2, sin_expediente: 0, columnas: [], filas: [{ expediente: '0535-300001/2009', archivo: 'scan0001.pdf' }, { expediente: '0535-300002/2009', archivo: 'scan0001.pdf' }] };
+  const b2 = D.buscadorListado(solos);
+  controlar(b2('scan0001.pdf', 'x/scan0001.pdf') === null && b2.ambiguo && b2.ambiguo('scan0001.pdf', 'x/scan0001.pdf'), 'H8: un nombre que el listado repite con expedientes distintos no se usa');
+  const regLote = l => ({ v: D.VERSION_REGLAS, ruta: `LOTE_${l}/img0001.pdf`, nombre: 'img0001.pdf', tamano: 1000, estado: 'ok', ms: { total: 10 }, paginas: 3, expediente: null, exp_de: null });
+  const resLote = D.resumenDiagnostico(['A', 'B', 'C'].map(regLote), { modo: 'todo', listado: ls });
+  controlar(/Expedientes con 1 archivo: 3 · con 2: 0 · con 3 o más: 0/.test(resLote) && /en el disco 3 · no están en el disco 0/.test(resLote), 'H8: tres lotes con el mismo nombre son tres expedientes en el resumen');
+  const resAmb = D.resumenDiagnostico([Object.assign(regLote('A'), { ruta: 'x/scan0001.pdf', nombre: 'scan0001.pdf' })], { modo: 'todo', listado: solos });
+  controlar(/no se usó el listado\): 1/.test(resAmb), 'H8: el resumen cuenta los nombres que el listado repite');
+
+  // H10 y H20: una parte de «Todo el disco» en el orden de las carpetas no es la muestra rápida: no se proyecta.
+  const rutas = ['a', 'b', 'c', 'd', 'e'], m = new Set(['a', 'c']);
+  const modo = s => (typeof D.modoResumen === 'function' ? D.modoResumen(rutas, r => s.includes(r), m) : null);
+  controlar(modo('abcde') === 'todo' && modo('ac') === 'muestra' && modo('a') === 'parcial' && modo('ab') === 'parcial' && modo('acb') === 'parcial', 'H10: el modo del resumen: todo, la muestra entera o una parte del disco');
+  const parte = Array.from({ length: 200 }, (_, i) => ({ v: D.VERSION_REGLAS, ruta: `2005/${i}.pdf`, nombre: `${i}.pdf`, tamano: 1000, estado: 'ok', ms: { total: 40 }, paginas: 10, clase: 'SIN_TEXTO' }));
+  const rp = D.resumenDiagnostico(parte, { modo: 'parcial', totalArchivos: 35000 });
+  controlar(rp.includes('una parte del disco, en el orden de las carpetas (no es una muestra al azar): 200 archivos PDF de 35.000') && !rp.includes('muestra rápida')
+    && !rp.includes('proyectado a') && rp.includes('Sin proyectar al disco entero') && rp.includes('8. Cruce (solo lo mirado') && /a la IA: 200 \(/.test(rp) && D.controlResumen(rp).ok,
+    'H20: una parte del disco se dice así, no se proyecta al total y pasa el control');
+
+  // H16: lo que la página anotó sola (lento, caída, falla, no se pudo leer) toma el expediente del nombre o de la carpeta.
+  const minimos = [{ ruta: '0535_190002_2009.pdf' }, { ruta: 'caja7/0535-190009-2009/escaneo.pdf' }, { ruta: 'caja7/sin numero.pdf' }]
+    .map(x => ({ v: D.VERSION_REGLAS, ruta: x.ruta, nombre: x.ruta.split('/').pop(), tamano: 10, estado: 'falla', lectura: true, expediente: null, exp_de: null, ms: {} }));
+  const rm = D.resumenDiagnostico(minimos, { modo: 'todo' });
+  controlar(/Archivos sin expediente en el nombre: 2 · el expediente salió de la ruta: 1, del listado: 0, de la carátula: 0, de ningún lado: 1/.test(rm),
+    'H16: los archivos que no se pudieron mirar toman el expediente del nombre o de la carpeta en el resumen');
+  const pl16 = new Map([['0535-190002/2009', { grupo: 'con_resolucion' }], ['0535-190009/2009', { grupo: 'con_resolucion' }]]);
+  controlar(/Planilla, con resolución: en el disco 2 · no están en el disco 0/.test(D.resumenDiagnostico(minimos, { modo: 'todo', planilla: pl16 })), 'H16: y el cruce con la planilla los cuenta en el disco');
+
+  // H21: con «Rápido», cada archivo se midió mientras otros 6 leían: la velocidad del disco es la de los 7 juntos.
+  const MB = 7.4e6, disco = 30e6, n = 7, msLeer = MB / (disco / n) * 1000;
+  // Los siete de cada tanda leen a la vez (ms.desde igual): el disco se reparte entre los siete.
+  const rapido = Array.from({ length: 70 }, (_, i) => ({ v: D.VERSION_REGLAS, ruta: `r/${i}.pdf`, nombre: `${i}.pdf`, tamano: MB, estado: 'ok', procesos: n,
+    ms: { leer: Math.round(msLeer), total: Math.round(msLeer + 500), desde: 1.7e12 + Math.floor(i / n) * 10000 }, paginas: 40 }));
+  const r21 = D.resumenDiagnostico(rapido, { modo: 'muestra', totalArchivos: 35000, equipo: { procesos: 1 } });
+  const hProc = 35000 * Math.round(msLeer + 500) / n / 3.6e6;
+  controlar(/Lectura del disco: mediana 30,0 MB\/s/.test(r21) && /procesos a la vez: 7\b/.test(r21) && r21.includes(`Horas proyectadas para 35.000 archivos: ${D.dec(hProc, 1)} h`),
+    `H21: la velocidad del disco y las horas, con los procesos con que se midió (${(r21.match(/Lectura del disco[^\n]*/) || [''])[0]} · ${(r21.match(/Horas proyectadas[^\n]*/) || [''])[0]})`);
+  const mezcla = rapido.slice(0, 30).concat(rapido.slice(0, 10).map(r => Object.assign({}, r, { procesos: 1, ms: { total: 100 } })));
+  const tpa = typeof D.tiempoPorArchivo === 'function' ? D.tiempoPorArchivo(mezcla, 1) : {};
+  controlar(tpa.procesos === 7 && tpa.cuantos === 30 && tpa.ms === Math.round(msLeer + 500), 'H21: el tiempo por archivo, con el número de procesos más usado');
+}
+
+// ───────────────────────────── La tercera revisión ─────────────────────────────
+function terceraRevision() {
+  // P10: la muestra rápida pausada a mitad de camino se miró en el orden de las carpetas: no es la muestra, es una parte.
+  const rutas = [];
+  for (let a = 2000; a < 2020; a++) for (let k = 0; k < 50; k++) rutas.push(`${a}/0535-${String(a * 100 + k).padStart(6, '0')}-${a}.pdf`);
+  const muestra = new Set(D.elegirMuestra(rutas, 200)), enOrden = rutas.filter(r => muestra.has(r));
+  const primeros = new Set(enOrden.slice(0, 61));
+  controlar(D.modoResumen(rutas, r => primeros.has(r), muestra) === 'parcial' && D.modoResumen(rutas, r => muestra.has(r), muestra) === 'muestra',
+    'P10: la muestra cortada a la mitad es una parte del disco; entera, es la muestra');
+
+  // P5: con una parte del disco, el punto 1 no proyecta las horas al disco entero (lo dice el punto 13).
+  const parte = Array.from({ length: 60 }, (_, i) => ({ v: D.VERSION_REGLAS, ruta: `200${5 + (i >= 30)}/${i}.pdf`, nombre: `${i}.pdf`, tamano: 30e6, estado: 'ok',
+    ms: { leer: 300, total: 9000 }, paginas: 120, clase: 'SIN_TEXTO' }));
+  const rp = D.resumenDiagnostico(parte, { modo: 'parcial', totalArchivos: 330 });
+  const rm = D.resumenDiagnostico(parte, { modo: 'muestra', totalArchivos: 330 });
+  controlar(!/Horas proyectadas/.test(rp) && /Horas de lo mirado, 60 archivos \(sin proyectar al disco entero[^)]*\): 0,2 h/.test(rp) && D.controlResumen(rp).ok
+    && /Horas proyectadas para 330 archivos: 0,8 h/.test(rm),
+    `P5: una parte del disco da las horas de lo mirado, no las del disco entero (${(rp.match(/- Horas[^\n]*/) || [''])[0]})`);
+
+  // P6: siete procesos que casi nunca leen a la vez: el disco va a 100 MB/s y no a 700. Un disco que se reparte entre las
+  // lecturas en curso, archivos de 7 MB y pdf.js que tarda entre 0,45 y 2,55 s por archivo (como la simulación de la revisión).
+  let semilla = 7; const rnd = () => ((semilla = (semilla * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const simular = (nProc, P, archivos) => {
+    const porMs = 100e6 / 1000, regs = [];
+    const w = Array.from({ length: nProc }, () => ({ fase: 'leer', resta: 7e6, ini: 0 }));
+    let hechos = 0, iniciados = nProc;
+    for (let t = 0; hechos < archivos; t++) {
+      const leyendo = w.filter(x => x.fase === 'leer').length;
+      for (const x of w) {
+        if (x.fase === 'leer') { x.resta -= porMs / leyendo; if (x.resta <= 0) { x.leer = t + 1 - x.ini; x.fase = 'cpu'; x.P = P * (0.3 + 1.4 * rnd()); x.fin = t + 1 + x.P; } }
+        else if (x.fase === 'cpu' && t + 1 >= x.fin) {
+          regs.push({ leer: x.leer, total: x.leer + x.P, desde: x.ini }); hechos++;
+          if (iniciados < archivos) { iniciados++; Object.assign(x, { fase: 'leer', resta: 7e6, ini: t + 1 }); } else x.fase = 'fin';
+        }
+      }
+    }
+    return regs.map((x, i) => ({ v: D.VERSION_REGLAS, ruta: `r/${i}.pdf`, nombre: `${i}.pdf`, tamano: 7e6, estado: 'ok', procesos: nProc, paginas: 43,
+      ms: { leer: Math.round(x.leer), total: Math.round(x.total), desde: 1.7e12 + x.desde } }));
+  };
+  for (const P of [300, 1500]) {
+    const r6 = D.resumenDiagnostico(simular(7, P, 300), { modo: 'muestra', totalArchivos: 35007, equipo: { procesos: 7 } });
+    const v = Number(((r6.match(/Lectura del disco: mediana ([\d.,]+) MB\/s/) || [])[1] || 'NaN').replace(/\./g, '').replace(',', '.'));
+    controlar(v >= 90 && v <= 115, `P6: con 7 procesos que no siempre leen a la vez, la velocidad es la del disco (100 MB/s; P=${P} ms: ${(r6.match(/Lectura del disco[^\n]*/) || [''])[0]})`);
+  }
+
+  // P7: el listado trae carpetas, pero no todas las del disco: un archivo de una carpeta que no figura no toma el
+  // expediente de la otra carpeta por el nombre solo, y el resumen lo cuenta.
+  const lsP7 = { total: 2, sin_expediente: 0, columnas: [], filas: [
+    { expediente: '0535-300001/2009', archivo: 'LOTE_01\\scan0001.pdf', paginas: 43 },
+    { expediente: '0535-300002/2009', archivo: 'LOTE_01\\scan0002.pdf', paginas: 43 }] };
+  const b7 = D.buscadorListado(lsP7);
+  controlar(b7('scan0001.pdf', 'LOTE_01/scan0001.pdf') === '0535-300001/2009' && b7('scan0001.pdf', 'SIPO/LOTE_01/scan0001.pdf') === '0535-300001/2009'
+    && b7('scan0001.pdf', 'scan0001.pdf') === '0535-300001/2009'
+    && b7('scan0001.pdf', 'LOTE_03/scan0001.pdf') === null && b7('scan0002.pdf', 'RE-ESCANEOS/scan0002.pdf') === null
+    && !!b7.otraCarpeta && b7.otraCarpeta('scan0001.pdf', 'LOTE_03/scan0001.pdf') && !b7.otraCarpeta('scan0001.pdf', 'LOTE_01/scan0001.pdf'),
+    'P7: el nombre de un archivo de otra carpeta no toma el expediente del listado');
+  const sinsolos = { total: 1, sin_expediente: 0, columnas: [], filas: [{ expediente: '0535-300001/2009', archivo: 'scan0001.pdf' }] };
+  controlar(D.buscadorListado(sinsolos)('scan0001.pdf', 'x/scan0001.pdf') === '0535-300001/2009', 'P7: un listado sin carpetas se sigue buscando por el nombre');
+  const reg7 = r => ({ v: D.VERSION_REGLAS, ruta: r, nombre: r.split('/').pop(), tamano: 1000, estado: 'ok', ms: { total: 10 }, paginas: 43, expediente: null, exp_de: null });
+  const res7 = D.resumenDiagnostico(['LOTE_01/scan0001.pdf', 'LOTE_01/scan0002.pdf', 'LOTE_03/scan0001.pdf', 'RE-ESCANEOS/scan0002.pdf'].map(reg7), { modo: 'todo', listado: lsP7 });
+  controlar(/Expedientes con 1 archivo: 2 · con 2: 0/.test(res7) && /pero en otra carpeta \(no se usó el listado\): 2/.test(res7) && D.controlResumen(res7).ok,
+    'P7: el resumen no junta los dos lotes y cuenta los de otra carpeta');
+}
+
+// ───────────────────────────── La cuarta revisión ─────────────────────────────
+function cuartaRevision() {
+  // P7: la muestra rápida mirada entera y después «Todo el disco» cortado: las horas y el costo se proyectan con la
+  // muestra, que es al azar, y no con lo mirado en el orden de las carpetas (los años viejos tardan menos que los nuevos).
+  const rutas = [];
+  for (let a = 2000; a < 2020; a++) for (let k = 0; k < 50; k++) rutas.push(`${a}/${String(k).padStart(5, '0')}.pdf`);
+  const muestra = new Set(D.elegirMuestra(rutas, 200));
+  const primeros = new Set(rutas.slice(0, 300));
+  const reg = r => ({ v: D.VERSION_REGLAS, ruta: r, nombre: r.split('/').pop(), tamano: 1e6, estado: 'ok', paginas: 10, clase: 'SIN_TEXTO',
+    ms: { total: Number(r.slice(0, 4)) < 2006 ? 1000 : 9000 } });
+  const mirados = rutas.filter(r => primeros.has(r) || muestra.has(r)).map(reg);
+  const enM = mirados.filter(r => muestra.has(r.ruta));
+  const hEsperadas = 1000 * enM.reduce((s, r) => s + r.ms.total, 0) / enM.length / 3.6e6;
+  const modo = D.modoResumen(rutas, r => primeros.has(r) || muestra.has(r), muestra);
+  const rp = D.resumenDiagnostico(mirados, { modo, muestra: [...muestra], totalArchivos: 1000, equipo: { procesos: 1 } });
+  const rm = D.resumenDiagnostico(enM, { modo: 'muestra', totalArchivos: 1000, equipo: { procesos: 1 } });
+  const costo = t => (t.match(/- Costo de la IA[^\n]*/) || [''])[0];
+  controlar(modo === 'parcial' && rp.includes(`archivos PDF de 1.000 · las proyecciones salen de la muestra rápida, mirada entera: ${enM.length} archivos al azar`)
+    && rp.includes(`Horas proyectadas para 1.000 archivos (con la muestra rápida): ${D.dec(hEsperadas, 1)} h`) && !/Sin proyectar al disco entero/.test(rp)
+    && rp.includes('Proyectado con la muestra rápida') && /proyectado a/.test(rp) && costo(rp) !== '' && costo(rp) === costo(rm) && D.controlResumen(rp).ok,
+    `P7: una parte de «Todo el disco» con la muestra entera se proyecta con la muestra (${(rp.match(/- Horas[^\n]*/) || [''])[0]} · ${costo(rp)} · la muestra sola: ${costo(rm)})`);
+  // Sin la muestra entera, como antes: no se proyecta.
+  const rs = D.resumenDiagnostico(mirados, { modo, muestra: null, totalArchivos: 1000, equipo: { procesos: 1 } });
+  controlar(/Horas de lo mirado/.test(rs) && /Sin proyectar al disco entero/.test(rs) && !/Proyectado con la muestra/.test(rs), 'P7: sin la muestra entera, una parte del disco no se proyecta');
+}
+
 (async () => {
   control();
   listado();
   revision();
   await piezas();
   await pdfs();
+  await segundaRevision();
+  terceraRevision();
+  cuartaRevision();
   if (fallas.length) { console.log(`FALLARON ${fallas.length} de ${bien + fallas.length}:\n  ` + fallas.join('\n  ')); process.exit(1); }
   console.log(`Bien: ${bien} comprobaciones del diagnóstico del disco.`);
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
