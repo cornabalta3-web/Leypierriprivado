@@ -23,6 +23,7 @@
 :root{
   /* La interfaz */
   --marca:#00457F; --marca2:#003462; --acento:#00457F; --texto-medio:#304D6F;
+  --foco:#00457F;   /* el anillo del foco; en oscuro, celeste (la marca oscura no llega a 3:1 sobre la tarjeta) */
   --nav:#1B2C3E; --nav2:#213246; --nav-texto:#C8D3E0; --nav-texto2:#9FB0C3; --nav-activo:rgba(108,174,229,.16); --nav-filete:#6CAEE5;
   --fondo:#F5F5F5; --blanco:#FFFFFF; --suave:#FAFAF9; --linea:#E6E2E0; --linea2:#D3CECB;
   --texto:#1B2C3E; --texto2:#5B6478; --texto3:#8A94A6;
@@ -63,7 +64,8 @@
   --borde:#C39343; --borde-osc:#8A6424; --borde-relleno:#C39343; --borde-tinte:#3A2F1C; --borde-texto:#E2BD7A;
   --no-cuenta:#5A5552;
   --cert:#8A94A6; --cert-osc:#5D6B82; --cert-tinte:#262F42;
-  --prop-1:#8CC4F2; --prop-2:#3A7EC2; --prop-3:#5E5856; --prop-4:#AE4A5F; --prop-5:#F08C9D;
+  --prop-1:#8CC4F2; --prop-2:#2A67A6; --prop-3:#8A8380; --prop-4:#A93E58; --prop-5:#F08C9D;
+  --foco:#6CAEE5;
   color-scheme:dark;
 }
 @media (prefers-color-scheme: dark){
@@ -80,7 +82,8 @@
     --borde:#C39343; --borde-osc:#8A6424; --borde-relleno:#C39343; --borde-tinte:#3A2F1C; --borde-texto:#E2BD7A;
     --no-cuenta:#5A5552;
     --cert:#8A94A6; --cert-osc:#5D6B82; --cert-tinte:#262F42;
-    --prop-1:#8CC4F2; --prop-2:#3A7EC2; --prop-3:#5E5856; --prop-4:#AE4A5F; --prop-5:#F08C9D;
+    --prop-1:#8CC4F2; --prop-2:#2A67A6; --prop-3:#8A8380; --prop-4:#A93E58; --prop-5:#F08C9D;
+    --foco:#6CAEE5;
     color-scheme:dark;
   }
 }
@@ -103,7 +106,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .ic{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .ic svg{flex:none}
 input,select{font:inherit;font-size:14px;padding:9px 12px;border:1px solid var(--linea2);border-radius:var(--r2);background:var(--blanco);color:var(--texto)}
-input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--marca);outline-offset:1px}
+input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--foco);outline-offset:1px}
 input:disabled,select:disabled{background:var(--suave);color:var(--texto2);cursor:not-allowed;opacity:1}
 .oculto{display:none!important}
 .cargando-datos{display:flex;align-items:center;gap:16px;margin:48px auto;max-width:520px;padding:24px 28px;background:var(--blanco);border:1px solid var(--linea);border-radius:var(--r);box-shadow:0 1px 2px rgba(27,44,62,.04)}
@@ -227,7 +230,7 @@ details.que-es{font-size:12.5px} details.que-es>summary{cursor:pointer;color:var
 .interruptor a[aria-current="page"]{background:var(--marca);color:#fff;font-weight:600}
 .barra.rayada>div{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.42) 0 3px,transparent 3px 7px)}
 .cifra-media{font-family:var(--letra);font-size:44px;font-weight:800;line-height:1;letter-spacing:-.02em}
-.tarjeta.clicable:focus-visible{outline:2px solid var(--marca);outline-offset:1px}
+.tarjeta.clicable:focus-visible{outline:2px solid var(--foco);outline-offset:1px}
 .tarjeta.est{border-style:dashed;border-color:var(--linea2)}
 #siaProgreso:empty,#invProgreso:empty,#padronProgreso:empty,#usuariosProgreso:empty{display:none}
 /* Lo que hace el botón además de cargar ("reemplaza al anterior"), en letra más liviana. */
@@ -342,6 +345,8 @@ button.boton-ver{cursor:pointer}
 .escalera .esc{padding:2px 9px;border-radius:99px;border:1px solid var(--linea2);color:var(--texto2)}
 .escalera .esc.est{border:1.5px dashed var(--cert);color:var(--texto-medio)}
 .escalera .esc.hecho{background:var(--cert-osc);border-color:var(--cert-osc);color:#fff}
+/* Leído: lleno del color de leído y sin tilde (la tilde y el oscuro son solo de controlado, como en las marcas). */
+.escalera .esc.hecho.lei{background:var(--cert);border-color:var(--cert);color:var(--blanco)}
 .escalera .esc.duda{border-color:var(--ambar);color:var(--ambar);background:var(--ambar2)}
 .detalle .sabe .no-coincide{color:var(--rojo)}
 .dos-lecturas{border-collapse:collapse;margin:6px 0 2px;font-size:12px;color:var(--texto);width:auto}
@@ -413,12 +418,16 @@ body.mapa-completo{overflow:hidden}
   nav .pie-btn,nav .tema{width:42px;height:42px;min-height:42px;padding:0;justify-content:center;border-radius:10px}
   nav .pie-btn .txt,nav .tema .txt{display:none}
   main{padding:16px 16px calc(84px + env(safe-area-inset-bottom))}
+  /* Lo que toma el foco con Tab no queda debajo de las pestañas: el navegador lo sube hasta acá. */
+  html{scroll-padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .vista{gap:18px}
   .cab h1{font-size:22px}
   #mapa{height:380px}
   .col-sec{display:none}
 }
 .leaflet-container{font-family:var(--letra)}
+.leaflet-control-zoom a{font-family:var(--letra)}
+.leaflet-control-attribution a{color:#00457F}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--blanco);color:var(--texto)}
 .leaflet-container a.leaflet-popup-close-button{color:var(--texto2)}
 .leaflet-popup-content a{color:var(--acento)}
@@ -429,7 +438,7 @@ body.mapa-completo{overflow:hidden}
 /* ¿Está cumpliendo? — la cadena del relevamiento y tres preguntas: avance, calidad, resultado */
 .fila-m{display:flex;justify-content:space-between;gap:10px;font-size:13px;border-bottom:1px solid var(--linea);padding-bottom:6px}
 .fila-m:last-child{border-bottom:0} .fila-m b{font-variant-numeric:tabular-nums;white-space:nowrap}
-.fila-m.clicable{margin:0 -6px;padding:5px 6px 6px;border-radius:6px} .fila-m.clicable:hover{background:var(--suave);box-shadow:none;border-color:var(--linea)} .fila-m.clicable:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
+.fila-m.clicable{margin:0 -6px;padding:5px 6px 6px;border-radius:6px} .fila-m.clicable:hover{background:var(--suave);box-shadow:none;border-color:var(--linea)} .fila-m.clicable:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 .fila-m.clicable>span:first-child{color:var(--acento)}
 /* "Ver más cifras": lo que no es la cifra principal ni una tarea queda plegado al pie del Resumen. */
 .mas-cuerpo{display:flex;flex-direction:column;gap:14px;padding-top:8px}
@@ -456,7 +465,7 @@ body.mapa-completo{overflow:hidden}
 .rs-cifra{display:flex;flex-direction:column;gap:2px;min-width:0;color:inherit;text-decoration:none;border-radius:var(--r3);padding:6px 10px;margin:-6px -10px}
 a.rs-cifra:hover{background:var(--suave)}
 a.rs-cifra:hover .rs-n{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px;text-decoration-color:var(--c,var(--linea2))}
-a.rs-cifra:focus-visible{outline:2px solid var(--marca);outline-offset:0}
+a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-rot{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;font-weight:600;color:var(--texto-medio)}
 .rs-rot .tag{font-weight:600}
 .rs-cuadro{width:12px;height:12px;border-radius:3px;flex:none;background:var(--c)}
@@ -490,10 +499,11 @@ a.rs-cifra:focus-visible{outline:2px solid var(--marca);outline-offset:0}
 .rs-mapa .rs-deps-mapa path{fill:var(--fondo);stroke:var(--linea2);stroke-width:.7;stroke-linejoin:round}
 .rs-mapa circle{fill:var(--p);stroke:var(--blanco);stroke-width:1.2;cursor:pointer}
 .rs-mapa circle:hover{stroke:var(--texto);stroke-width:2}
+.rs-mapa circle:focus{outline:none} .rs-mapa circle:focus-visible{stroke:var(--foco);stroke-width:3}
 /* Por departamento: nombre, la barra 100 % (elegible, no elegible, sin fecha; rayado lo estimado), el % de elegibles y el total. */
 .rs-dep{display:grid;grid-template-columns:minmax(96px,160px) minmax(0,1fr) 44px 58px;align-items:center;gap:10px;font-size:14px;color:inherit;text-decoration:none;padding:6px 8px;margin:0 -8px;border-radius:8px}
 a.rs-dep:hover{background:var(--suave)}
-a.rs-dep:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
+a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 .rs-dep-cab{font-size:12px;color:var(--texto2);padding-top:0;padding-bottom:0}
 .rs-dep-cab span:nth-child(n+3),.rs-dep b,.rs-dep-t{text-align:right}
 .rs-dep-filas{display:flex;flex-direction:column}
@@ -561,13 +571,13 @@ a.rs-dep:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
 #v-expedientes .interruptor a{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:0 14px;border-radius:7px;font-size:13.5px;font-weight:600;color:var(--texto2)}
 #v-expedientes .interruptor a:hover{color:var(--texto);background:var(--suave)}
 #v-expedientes .interruptor a[aria-current="page"]{background:var(--info2);color:var(--info);font-weight:700}
-#v-expedientes .interruptor a:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
+#v-expedientes .interruptor a:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 /* La aclaración va en su propio renglón, a todo el ancho (el botón del Excel queda arriba, junto al título). */
 #v-expedientes>.cab{align-items:center;row-gap:8px}
 #v-expedientes>.cab>#expAclara{flex:1 1 100%;max-width:none}
 #expAclara:empty{display:none}
 /* La barra de filtros: el buscador con su lupa y «Más filtros»; abajo, Resultado y las etiquetas de lo que está puesto.
-   Lo demás (Próximo paso, Lugar, Resolución, Registro, año, sin ubicar) va plegado en #filtrosCuerpo, a cualquier ancho. */
+   Lo demás (Próximo paso, Lugar, Resolución, Registro, año, no está en el mapa) va plegado en #filtrosCuerpo, a cualquier ancho. */
 #v-expedientes .barra-f>.cuerpo{padding:16px 18px;gap:12px}
 #v-expedientes .busca-fila{gap:10px}
 #v-expedientes .busca{position:relative;flex:1;min-width:0;display:flex}
@@ -637,7 +647,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
 #filas details.sabe>summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--texto);min-height:32px;display:list-item;padding:4px 0}
 #filas details.sabe>summary::marker{color:var(--texto2)}
 #filas details.sabe[open]>summary{margin-bottom:6px}
-#filas details.sabe>summary:focus-visible{outline:2px solid var(--marca);outline-offset:2px;border-radius:4px}
+#filas details.sabe>summary:focus-visible{outline:2px solid var(--foco);outline-offset:2px;border-radius:4px}
 /* El mapa: alto, casi toda la pantalla (bajando un poco, el mapa y su leyenda la llenan); «Por lugar» al lado, del mismo
    alto y con su propio desplazamiento; la leyenda en una línea (se parte sola si la ventana es angosta). */
 #v-mapa .bajada-mapa{margin:0 0 10px}
@@ -714,7 +724,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
 .sp-n{font-size:64px;line-height:1.05;font-weight:800;letter-spacing:-.02em;color:var(--texto);text-decoration:none;border-radius:var(--r3)}
 .sp-tarjeta a.sp-n{color:var(--texto)}
 a.sp-n:hover{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:8px;text-decoration-color:var(--eleg)}
-a.sp-n:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
+a.sp-n:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 .sp-de{font-size:17px;font-weight:600;color:var(--texto2)}
 .sp-barra{display:flex;gap:12px;height:28px}
 .sp-barra:empty{display:none}
@@ -725,7 +735,7 @@ a.sp-n:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
 .sp-parte{display:flex;flex-direction:column;gap:3px;padding:14px 16px;border:1.5px dashed var(--linea2);border-radius:var(--r3);color:inherit;text-decoration:none;min-width:0}
 .sp-tarjeta a.sp-parte{color:inherit}
 a.sp-parte:hover{border-color:var(--acento);background:var(--suave)}
-a.sp-parte:focus-visible{outline:2px solid var(--marca);outline-offset:1px}
+a.sp-parte:focus-visible{outline:2px solid var(--foco);outline-offset:1px}
 .sp-pn{display:flex;align-items:center;gap:8px;font-size:26px;font-weight:800;line-height:1.15;letter-spacing:-.01em;color:var(--texto)}
 .sp-pt{font-size:14px;font-weight:600;line-height:1.3;color:var(--texto)}
 .sp-px{font-size:12.5px;line-height:1.4;color:var(--texto2)}
@@ -820,7 +830,7 @@ ol.sp-pedir{list-style:none;margin:0;padding:0;display:flex;flex-direction:colum
 #v-cargar .zona strong{display:block;font-size:15px;font-weight:700;margin:0;color:var(--texto)}
 #v-cargar .zona #cargarSub{font-size:13px;color:var(--texto2)}
 #v-cargar .zona:hover,#v-cargar .zona.sobre{border-color:var(--acento);background:var(--info2)}
-#v-cargar .zona:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
+#v-cargar .zona:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 /* El cruce del Padrón y las cifras del inventario: un cuadro por cifra; los del Padrón se tocan y abren la lista. */
 .estados-padron{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:10px}
 @media (max-width:420px){.estados-padron{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -828,14 +838,14 @@ ol.sp-pedir{list-style:none;margin:0;padding:0;display:flex;flex-direction:colum
 .ep>b{font-size:22px;font-weight:800;line-height:1.15;letter-spacing:-.01em}
 .ep>span{font-size:12.5px;color:var(--texto2);line-height:1.35}
 .ep .ep-det{font-size:12px;margin-top:4px}
-.ep.clicable:focus-visible{outline:2px solid var(--marca);outline-offset:1px}
+.ep.clicable:focus-visible{outline:2px solid var(--foco);outline-offset:1px}
 /* Los plegados («¿Qué quiere decir…?», «Ver el detalle», «Con cuidado»): una flecha chica en lugar del triángulo. */
 details.que-es{font-size:13px}
 details.que-es>summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:8px;color:var(--acento);font-weight:600;border-radius:6px}
 details.que-es>summary::-webkit-details-marker{display:none}
 details.que-es>summary::before{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;flex:none}
 details.que-es[open]>summary::before{transform:rotate(45deg) translate(-1px,-1px)}
-details.que-es>summary:focus-visible{outline:2px solid var(--marca);outline-offset:2px}
+details.que-es>summary:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 .que-es-cuerpo{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-width:860px;line-height:1.5}
 #invDetalle .inv-cuerpo{display:flex;flex-direction:column;gap:14px;margin-top:14px}
 #invTarjetas{grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:10px}
@@ -1087,7 +1097,7 @@ details.con-cuidado .acciones{margin-top:12px}
     <div id="siaProgreso" class="mini"></div>
     <div class="panel sp-vacia oculto" id="siaVacia"><div class="cuerpo">
       <h2>Todavía no se cargó la planilla</h2>
-      <p>La planilla de trámites (SIA), un expediente por fila. Con la fecha de ingreso menos la antigüedad declarada al iniciar el trámite, <b>estima</b> si cada expediente es elegible o no elegible, sin abrir un PDF. Cuando se lee la resolución, manda la lectura.</p>
+      <p>La planilla de trámites (SIA), un expediente por fila. Con la fecha de ingreso menos la antigüedad declarada al iniciar el trámite, <b>estima</b> si cada expediente es elegible o no elegible por la antigüedad de la posesión, según el criterio en uso, sin abrir un PDF. Cuando se lee la resolución, manda la lectura.</p>
       <div class="acciones" id="siaVaciaAcc"><button id="btnSIAVacia">Cargar planilla (.xlsx)</button><span class="mini">Se lee en esta computadora y se guarda cifrada; la ven todos los usuarios.</span></div>
       <p class="mini oculto" id="siaVaciaConsulta">La carga el administrador: cuando esté, acá se ve qué estima y cuánto acierta.</p>
     </div></div>
@@ -1167,7 +1177,7 @@ details.con-cuidado .acciones{margin-top:12px}
             <div class="grupo"><label for="fInsc">Registro</label><select id="fInsc"><option value="">Cualquiera</option><option value="INSCRIPTA">Inscripta</option><option value="TRABADA">Provisoria u observada</option><option value="NO_FIGURA_EN_PADRON">No figura en el Padrón</option><option value="AMBIGUO">Ambigua</option><option value="SIN_RESOLUCION">Sin resolución según la planilla</option><option value="SIN">Sin cruzar</option></select></div>
             <div class="grupo"><label for="fAnioD">Resolución: desde</label><select id="fAnioD"><option value="">—</option></select></div>
             <div class="grupo"><label for="fAnioH">hasta</label><select id="fAnioH"><option value="">—</option></select></div>
-            <label class="casilla" for="fSinUbicar"><input type="checkbox" id="fSinUbicar"> Sin ubicar en el mapa</label>
+            <label class="casilla" for="fSinUbicar"><input type="checkbox" id="fSinUbicar"> No está en el mapa</label>
           </div>
         </div>
       </div>
@@ -1222,7 +1232,7 @@ details.con-cuidado .acciones{margin-top:12px}
       <div class="cuerpo">
         <div class="controles">
           <div class="grupo" style="flex:1;min-width:240px"><label for="tokenWeb">Permiso de GitHub (token, empieza con github_pat_)</label><input id="tokenWeb" type="password" autocomplete="off"></div>
-          <button id="btnToken">Guardar en esta computadora</button><button id="btnOlvidarToken" class="sec">Olvidar</button>
+          <button id="btnToken" class="sec">Guardar en esta computadora</button><button id="btnOlvidarToken" class="sec">Olvidar</button>
         </div>
         <p class="mini" style="margin:0">Sirve para guardar cambios y queda solo en esta computadora. Si vence o se filtra, revocalo en GitHub y cargá uno nuevo.</p>
       </div>
@@ -1249,7 +1259,7 @@ details.con-cuidado .acciones{margin-top:12px}
         <div class="grupo" style="flex:1;min-width:240px"><label for="apiKey">Clave de API de Anthropic</label><input id="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
         <div class="grupo"><label for="modelo">Versión de la IA</label><select id="modelo"><option value="claude-haiku-4-5-20251001">Haiku 4.5</option><option value="claude-sonnet-4-6">Sonnet 4.6</option></select></div>
       </div>
-      <div class="acciones"><button id="btnGuardarConfig">Guardar</button><button id="btnCompletar" class="sec">Leer con IA las que quedaron sin leer</button><button id="btnControlarIAConf" class="sec oculto">Controlar con IA</button></div>
+      <div class="acciones"><button id="btnGuardarConfig" class="sec">Guardar</button><button id="btnCompletar" class="sec">Leer con IA las que quedaron sin leer</button><button id="btnControlarIAConf" class="sec oculto">Controlar con IA</button></div>
       <p class="mini oculto" id="subControlIA" style="margin:0 0 8px"></p>
       <div class="acciones oculto" id="filaInstr"><button class="sec" id="btnInstr">Cargar instrucciones de la IA</button><span class="mini" id="subInstr"></span></div>
       <input id="fileInstr" type="file" accept=".json,application/json" class="oculto">
@@ -2653,11 +2663,15 @@ function aplicarPerfil(){
    ['btnReleer', 'cargar'], ['btnVaciar', 'administrar'], ['btnGuardarConfig', 'administrar']].forEach(([id, p]) => {
     const b = $(id); if(b && !puede[p]) b.classList.add('sin-permiso');
   });
-  // Consulta ve tres entradas (Resumen, Expedientes, Planilla de trámites). Configuración se puede abrir igual por su
-  // dirección, para ver el criterio en uso, pero no está en el menú: no tiene nada para hacer ahí.
+  // Consulta ve cuatro entradas (Resumen, Mapa, Expedientes y, en la web, Planilla de trámites). Configuración se puede
+  // abrir igual por su dirección, para ver el criterio en uso, pero no está en el menú: no tiene nada para hacer ahí.
   if(!puede.cargar){ document.querySelectorAll('nav a.item[data-vista="cargar"], nav a.item[data-vista="config"]').forEach(c => c.classList.add('sin-permiso'));
     document.querySelectorAll('[data-ir="cargar"]').forEach(b => b.classList.add('sin-permiso')); }
   document.querySelectorAll('.solo-admin').forEach(e => e.classList.toggle('oculto', !puede.administrar));
+  // La clave de la IA y su versión las guarda solo quien administra: los demás no ven los campos. Quien solo consulta no
+  // tiene nada que hacer en «Lectura con IA».
+  $('apiKey').closest('.controles').classList.toggle('sin-permiso', !puede.administrar);
+  $('panelApp').classList.toggle('sin-permiso', !puede.cargar);
   if(WEB_VIEJA) avisar('El navegador tiene guardada una versión anterior del programa. Apretá Ctrl+F5 para recargar la página completa.', true);
   if(WEB){
     // Lo que en la web todavía no existe: volver a leer todo y vaciar la base. El modelo es del administrador.
@@ -2739,7 +2753,9 @@ function pintarDisco(f){
   // «Empezar» sin nada mirado; «Seguir» con algo pendiente; con todo mirado, en segundo plano, para buscar lo nuevo.
   const completo = f.total != null && f.total > 0 && f.hechos >= f.total;
   $('btnDiscoCorrer').textContent = !f.hechos ? 'Empezar' : completo ? 'Mirar lo que cambió' : 'Seguir';
-  $('btnDiscoCorrer').classList.toggle('sec', completo);
+  // Un solo botón lleno: «Elegir la carpeta» hasta que haya una; después, «Empezar» o «Seguir».
+  $('btnDiscoCorrer').classList.toggle('sec', completo || !f.carpeta);
+  $('btnDiscoCarpeta').classList.toggle('sec', !!f.carpeta);
   $('btnDiscoPausar').classList.toggle('oculto', !corre);
   $('btnDiscoPausar').disabled = est === 'pausando';
   $('btnDiscoPausar').textContent = est === 'pausando' ? 'Pausando…' : 'Pausar';
@@ -2939,14 +2955,15 @@ if(SERVIDOR){
     // Una carga por vez: los dos botones (el del mapa y el de la planilla) quedan apagados mientras corre.
     if(cargando || (WEB && window.PIERRI_WEB.ocupado())){ avisar('Esperá a que termine la carga que está en curso.', true); return; }
     cargando = true;
-    const rotulo = boton.textContent, botones = [$('btnCatastro'), $('btnSIAUbicar')]; botones.forEach(b => b.disabled = true);
+    // El texto va en el <span> cuando el botón lleva ícono (el de la planilla): así el ícono no se pierde.
+    const txt = boton.querySelector('span') || boton, rotulo = txt.textContent, botones = [$('btnCatastro'), $('btnSIAUbicar')]; botones.forEach(b => b.disabled = true);
     let ubicadas = 0, consultadas = 0, fallas = null, r = {};
     try{
       for(let vuelta = 0; vuelta < 200; vuelta++){
         r = await api('/api/catastro', { method: 'POST' });
         ubicadas += r.ubicadas || 0; consultadas += r.consultadas || 0; fallas = r.fallas || null;   // vale lo de la última tanda: las fallas se reintentan en la siguiente
         if(!r.pendientes || !r.consultadas) break;
-        boton.textContent = `Catastro: ${consultadas.toLocaleString('es-AR')} consultadas, faltan ${r.pendientes.toLocaleString('es-AR')}…`;
+        txt.textContent = `Catastro: ${consultadas.toLocaleString('es-AR')} consultadas, faltan ${r.pendientes.toLocaleString('es-AR')}…`;
       }
       // En la web, si no había nada para consultar se dice, y cuándo se vuelven a probar las que Catastro no encontró.
       const nada = !consultadas && r.consultadas === 0 && !r.pendientes, n = r.no_encontradas || 0;
@@ -2959,7 +2976,7 @@ if(SERVIDOR){
       avisar('Catastro: ' + err.message + (err.consultadas ? ' Lo consultado en esta tanda quedó en esta pestaña: volvé a tocar y se guarda sin volver a consultarlo.' : consultadas ? ' Lo consultado hasta acá quedó guardado: volvé a tocar y sigue donde quedó.' : ''), true);
       if(consultadas) await cargarDesdeServidor().catch(() => {});
     } finally {
-      cargando = false; boton.textContent = rotulo; botones.forEach(b => b.disabled = false);
+      cargando = false; txt.textContent = rotulo; botones.forEach(b => b.disabled = false);
       $('btnSIAUbicar').disabled = !(resumenSrv.planilla && resumenSrv.planilla.cargada);
     }
   }
@@ -3346,7 +3363,7 @@ function etiquetasPuestas(){
   if($('fSec').value) et.push(['fSec', 'Sección: ' + sel('fSec')]);
   if($('fInsc').value) et.push(['fInsc', 'Registro: ' + sel('fInsc').toLowerCase()]);
   if($('fAnioD').value || $('fAnioH').value) et.push(['anios', 'Resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…')]);
-  if($('fSinUbicar').checked) et.push(['fSinUbicar', 'Sin ubicar en el mapa']);
+  if($('fSinUbicar').checked) et.push(['fSinUbicar', 'No está en el mapa']);
   if(localidadSel) et.push(['loc', localidadSel]);
   return et;
 }
@@ -3359,7 +3376,7 @@ function pintarEtiquetas(){
   // «Más filtros» dice cuántos hay puestos adentro (lo que se elige en el recuadro plegado).
   const n = et.filter(([g]) => !['origen', 'lect', 'ctrl', 'loc'].includes(g)).length;
   $('nFiltros').textContent = n ? String(n) : ''; $('nFiltros').classList.toggle('oculto', !n);
-  $('btnFiltros').title = n ? `${n === 1 ? 'Hay 1 filtro puesto' : `Hay ${n} filtros puestos`} acá adentro` : 'Próximo paso, lugar, resolución, Registro, año y sin ubicar';
+  $('btnFiltros').title = n ? `${n === 1 ? 'Hay 1 filtro puesto' : `Hay ${n} filtros puestos`} acá adentro` : 'Próximo paso, lugar, resolución, Registro, año y lo que no está en el mapa';
 }
 $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[data-quitar]'); if(!b) return; const q = b.dataset.quitar;
   // Sacar el departamento saca también la localidad y la sección (como al elegir un lugar en "Por lugar").
@@ -3411,7 +3428,7 @@ IDS_FILTRO.concat('fSinUbicar').forEach(id => $(id).addEventListener('change', (
 // "Resolución" (con o sin) es el mismo filtro que ponen las cifras del Resumen y de la planilla (F.res).
 $('fRes').addEventListener('change', () => { F.res = $('fRes').value || null; filtrar(); });
 $('fLimpiar').addEventListener('click', () => limpiarFiltros());
-// "Más filtros" abre y cierra el recuadro con Próximo paso, Lugar, Resolución, Registro, año y sin ubicar; el buscador y
+// "Más filtros" abre y cierra el recuadro con Próximo paso, Lugar, Resolución, Registro, año y «No está en el mapa»; el buscador y
 // Resultado quedan afuera, siempre a la vista. Lo puesto adentro se ve igual, como etiqueta con ×.
 $('btnFiltros').addEventListener('click', () => { const c = $('filtrosCuerpo'), abierto = c.classList.toggle('abierto'); $('btnFiltros').setAttribute('aria-expanded', abierto ? 'true' : 'false'); });
 /** Llena los desplegables con los valores que realmente existen en los datos cargados. */
@@ -3421,7 +3438,9 @@ function poblarFiltros(){
     sel.innerHTML = `<option value="">${etiqueta}</option>` + valores.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     if(valores.includes(previo)) sel.value = previo;
   };
-  const R = registros.map(r => r.derivado).filter(evaluable);
+  // Lo evaluable y todo lo que cuenta el Resumen (una lectura sin tipo pero con fecha, por ejemplo): un punto o un
+  // departamento del Resumen siempre encuentra su opción, y el redibujo no la borra.
+  const R = registros.map(r => r.derivado).filter(d => { if(evaluable(d)) return true; const g = grupoResultado(d); return !!g && g !== 'NO_APLICA'; });
   opciones('fDep', [...new Set(R.map(dep))].sort(), 'Todos');
   const depSel = $('fDep').value;
   opciones('fLoc', [...new Set(R.filter(d => !depSel || dep(d) === depSel).map(loc))].sort(), 'Todas');
@@ -3465,7 +3484,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv){
   if(!ignorarPaso && F.paso && F.paso !== 'PASO_' + proximoPaso(r)) return false;   // sin paso propio (null): en ninguno
   if(F.res === 'CON_RESOLUCION' && !conResolucion(d)) return false;
   if(F.res === 'SIN_RESOLUCION' && conResolucion(d)) return false;
-  // "Sin ubicar en el mapa": lo que el mapa no dibuja (sin parcela de Catastro ni coordenadas de la lectura).
+  // "No está en el mapa": lo que el mapa no dibuja (sin parcela de Catastro ni coordenadas de la lectura).
   if(fv.sinUbic && enElMapa(r)) return false;
   if(fv.dep && dep(d) !== fv.dep) return false;
   if(fv.loc && loc(d) !== fv.loc) return false;
@@ -3849,16 +3868,20 @@ let depsTodos = false;   // «Ver los 26»: queda abierto aunque se vuelva a dib
 function contarResumen(){
   const vacio3 = () => ({ controlado: 0, leido: 0, estimado: 0 });
   const o = { T: { ELEGIBLE: vacio3(), NO_ELEGIBLE: vacio3(), SIN_DATO: vacio3() }, noAplica: 0, cerrados: 0, leidas: 0, total: 0, nPlan: 0,
-    borde: { eleg: 0, no: 0, est: 0, lei: 0, ctrl: 0 }, pasos: {}, locs: new Map(), deps: new Map(), sinLoc: 0, sinDep: 0, RL: [], DP: [] };
+    borde: { eleg: 0, no: 0, est: 0, lei: 0, ctrl: 0 }, pasos: {}, locs: new Map(), deps: new Map(), fuera: new Map(), sinLoc: 0, sinDep: 0, RL: [], DP: [] };
   PASOS.forEach(p => o.pasos[p] = 0);
   for(const r of registros){
     const d = r.derivado, est = deLaPlanilla(r);
-    if(est){ o.DP.push(d); o.nPlan++; if(cerrado(d)) o.cerrados++; } else { o.RL.push(d); o.leidas++; }
+    // Resolución leída: no un PDF que todavía no se pudo leer, ni una cédula (que no es una resolución).
+    const res = !est && r.fuente !== 'texto_incompleto' && (!d.tipo_documento || String(d.tipo_documento).startsWith('RESOLUCION'));
+    if(est){ o.DP.push(d); o.nPlan++; if(cerrado(d)) o.cerrados++; } else { o.RL.push(d); if(res) o.leidas++; }
     if(!d.sigue_estimada) o.total++;
     const p = proximoPaso(r); if(p) o.pasos[p]++;
     const g = grupoResultado(d);
+    // Lo que no se cuenta igual está en el mapa grande con su departamento: la fila del departamento lo dice.
+    if(!g || g === 'NO_APLICA'){ const kf = dep(d); o.fuera.set(kf, (o.fuera.get(kf) || 0) + 1); }
     if(!g) continue;
-    if(g === 'NO_APLICA'){ if(!est) o.noAplica++; continue; }
+    if(g === 'NO_APLICA'){ if(res) o.noAplica++; continue; }
     const ce = certeza(r); o.T[g][ce]++;
     const eleg = g === 'ELEGIBLE';
     if(cl(d).endsWith('_BORDE')){ const b = o.borde; if(ce === 'controlado') b.ctrl++; else { b[eleg ? 'eleg' : 'no']++; b[est ? 'est' : 'lei']++; } }
@@ -3882,9 +3905,9 @@ function pintarMetricas(){
   const cfg = config();
   $('resumenVacio').classList.toggle('oculto', !vacio); $('resumenCuerpo').classList.toggle('oculto', vacio); $('resAcciones').classList.toggle('oculto', vacio);
   pintarEscenario(o.RL, o.DP, N, vacio);
-  // La bajada, en una línea: cuántos expedientes (los anulados o archivados, aparte), cuántas resoluciones leídas y el criterio.
+  // La bajada, en una línea: cuántos expedientes (y cuántos anulados o archivados no se cuentan), cuántas resoluciones leídas y el criterio.
   $('avisoCorte').textContent = vacio ? '' : [!SERVIDOR && origenNombre ? 'archivo ' + origenNombre : null,
-    nPlan ? plural(o.total - o.cerrados, 'expediente', 'expedientes') + (o.cerrados ? ` (${plural(o.cerrados, 'anulado o archivado', 'anulados o archivados')}, aparte)` : '') : null,
+    nPlan ? plural(o.total - o.cerrados, 'expediente', 'expedientes') + (o.cerrados ? ` (${plural(o.cerrados, 'anulado o archivado', 'anulados o archivados')}, no se ${o.cerrados === 1 ? 'cuenta' : 'cuentan'})` : '') : null,
     plural(o.leidas, 'resolución leída', 'resoluciones leídas'),
     cfg.regla === 'CORTE_FIJO' ? `corte: posesión anterior al ${isoATexto(cfg.fechaCorte)}` : 'criterio: diez años de posesión al día de hoy'].filter(Boolean).join(' · ');
   // Sin nada cargado, el Resumen dice por dónde empezar en vez de mostrar ceros (un solo botón principal).
@@ -3920,7 +3943,8 @@ function pintarRespuesta(o, M, nPlan){
   }
   const estE = T.ELEGIBLE.estimado;
   const cifra = ([k, nombre, c], grande) => { const n = tot(k);
-    return `<a href="#" class="rs-cifra${grande ? ' rs-grande' : ''}" data-lista="${k}" title="${miles(n)} de ${miles(M)} (${pct(n, M)} %). Ver cuáles son en Expedientes">`
+    // El cartel dice de qué está hecha la cifra: lo estimado nunca pasa por firme, tampoco en No elegibles y Sin fecha.
+    return `<a href="#" class="rs-cifra${grande ? ' rs-grande' : ''}" data-lista="${k}" title="${miles(n)} de ${miles(M)} (${pct(n, M)} %)${n ? ': ' + partesCerteza(T[k]) : ''}. Ver cuáles son en Expedientes">`
       + `<span class="rs-rot"><i class="rs-cuadro rs-c-${c}" aria-hidden="true"></i>${nombre}${grande && estE ? ' <span class="tag p-est" title="La cifra suma lo estimado con la planilla de trámites: de esos no se leyó la resolución">incluye estimados</span>' : ''}</span>`
       + `<span class="rs-n">${miles(n)}</span><span class="rs-pct">${pct(n, M)} %</span></a>`; };
   const tramo = (n, cls, titulo) => n ? `<i class="rs-t ${cls}" style="flex:${n} 1 0" title="${titulo}: ${miles(n)}">${cls === 'ctrl' && n / M >= 0.05 ? '✓' : ''}</i>` : '';
@@ -3941,15 +3965,21 @@ function pintarDondeResumen(o){
   const F2 = formaProvincia(), pts = [], porNombre = new Map(); let sinUbicar = o.sinLoc, hayEst = false;
   // La misma localidad puede llegar con dos departamentos (uno de la cuenta y otro de la tabla de localidades): si los dos
   // puntos quedan a menos de unos 8 km, es un solo punto, con el departamento del grupo más grande. Dos localidades que se
-  // llaman igual en departamentos distintos quedan lejos y siguen separadas.
+  // llaman igual en departamentos distintos quedan lejos y siguen separadas, y cada una abre solo lo de su departamento.
+  const gruposDe = new Map(); for(const l of o.locs.values()) gruposDe.set(l.nombre, (gruposDe.get(l.nombre) || 0) + 1);
   for(const l of [...o.locs.values()].sort((a, b) => b.n - a.n)){
     const la = l.aLat != null ? l.aLat : l.sN ? l.sLat / l.sN : null, lo = l.aLat != null ? l.aLon : l.sN ? l.sLon / l.sN : null;
     const xy = F2 && la != null ? F2.proyectar(la, lo) : null;
     if(!xy){ sinUbicar += l.n; continue; }
     if(l.est) hayEst = true;
     const mismos = porNombre.get(l.nombre) || [], cerca = mismos.find(x => Math.hypot(x.la - la, x.lo - lo) < 0.08);
-    if(cerca){ cerca.l.n += l.n; cerca.l.eleg += l.eleg; cerca.l.est += l.est; continue; }
-    const pt = { l: Object.assign({}, l), xy, la, lo }; mismos.push(pt); porNombre.set(l.nombre, mismos); pts.push(pt);
+    if(cerca){ cerca.l.n += l.n; cerca.l.eleg += l.eleg; cerca.l.est += l.est; cerca.partes.push({ l, xy }); if(cerca.l.dep !== l.dep) cerca.mezcla = true; continue; }
+    const pt = { l: Object.assign({}, l), xy, la, lo, partes: [{ l, xy }] }; mismos.push(pt); porNombre.set(l.nombre, mismos); pts.push(pt);
+  }
+  // Un punto que juntó departamentos se abre solo con la localidad (sin departamento): vale si es lo único con ese nombre.
+  // Si el nombre está también en otro lado, se vuelve a separar en un punto por departamento, que abre solo lo suyo.
+  for(const pt of pts.filter(x => x.mezcla && x.partes.length < gruposDe.get(x.l.nombre))){
+    pts.splice(pts.indexOf(pt), 1, ...pt.partes.map(({ l, xy }) => ({ l: Object.assign({}, l), xy })));
   }
   const hay = pts.length > 0;
   $('rsDonde').classList.toggle('oculto', !hay); document.querySelector('#v-resumen .rs-fila').classList.toggle('sin-mapa', !hay);
@@ -3957,21 +3987,27 @@ function pintarDondeResumen(o){
   if(hay){ $('rsIzq').append($('rsDonde')); $('rsDer').prepend($('rsDeps')); } else { $('rsIzq').append($('rsDeps')); $('rsDonde').innerHTML = ''; return; }
   const max = Math.max(...pts.map(x => x.l.n));
   pts.sort((a, b) => b.l.n - a.l.n);
-  const circulos = pts.map(({ l, xy: [x, y] }) => { const p = l.eleg / l.n, r = Math.max(2.6, 18 * Math.sqrt(l.n / max));
-    return `<circle class="rs-p${claseProp(p)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" data-loc="${esc(l.nombre)}"><title>${esc(l.nombre)} (${esc(depLindo(l.dep))}): ${plural(l.n, 'expediente', 'expedientes')}, ${Math.round(p * 100)} % elegibles${l.est ? ` (${miles(l.est)} estimados con la planilla)` : ''}</title></circle>`; }).join('');
-  $('rsDonde').innerHTML = `<div class="rs-cab"><h2 id="hDonde">Dónde</h2><a href="#mapa" data-ir="mapa">Abrir el mapa grande</a></div>
+  // El color sale del mismo % redondeado que dice el cartel (69,8 % dice «70 %» y va en «70 % o más»). Con el teclado se
+  // entra al mapa con Tab una sola vez (el punto más grande) y se pasa de una localidad a otra con las flechas; Enter abre.
+  // El departamento va en el punto salvo que haya juntado dos departamentos cercanos: así abre lo mismo que cuenta.
+  const circulos = pts.map(({ l, xy: [x, y], mezcla }, i) => { const p = l.eleg / l.n, pr = Math.round(p * 100), r = Math.max(2.6, 18 * Math.sqrt(l.n / max));
+    const dice = `${l.nombre} (${depLindo(l.dep)}): ${plural(l.n, 'expediente', 'expedientes')}, ${pr} % elegibles${l.est ? ` (${miles(l.est)} estimados con la planilla)` : ''}`;
+    return `<circle class="rs-p${claseProp(pr / 100)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" data-loc="${esc(l.nombre)}" data-dep="${mezcla ? '' : esc(l.dep)}" tabindex="${i ? -1 : 0}" role="button" aria-label="${esc(dice)}. Abre sus elegibles en el mapa grande"><title>${esc(dice)}</title></circle>`; }).join('');
+  $('rsDonde').innerHTML = `<div class="rs-cab"><h2 id="hDonde">Dónde</h2><a href="#mapa" data-accion="mapa-grande">Abrir el mapa grande</a></div>
     <div class="rs-ley-mapa"><b>Elegibles en cada localidad${hayEst ? ' (incluye estimados)' : ''}:</b>${CLASES_PROP.map(([, t], i) => `<span><i class="rs-p${i + 1}" aria-hidden="true"></i>${t}</span>`).join('')}</div>
-    <svg class="rs-mapa" viewBox="0 0 ${F2.W} ${F2.H}" role="img" aria-label="Mapa de la provincia: ${plural(pts.length, 'localidad', 'localidades')} con expedientes; el tamaño del punto es cuántos expedientes y el color, la proporción de elegibles">
-      <g class="rs-deps-mapa">${F2.caminos.map(c => `<path d="${c.d}"><title>${esc(c.nombre)}</title></path>`).join('')}</g>${circulos}</svg>
-    <p class="rs-nota">El tamaño del punto: cuántos expedientes.${sinUbicar ? ` ${plural(sinUbicar, 'expediente sin ubicar', 'expedientes sin ubicar')}.` : ''}</p>`;
+    <svg class="rs-mapa" viewBox="0 0 ${F2.W} ${F2.H}" role="group" aria-label="Mapa de la provincia: ${plural(pts.length, 'localidad', 'localidades')} con expedientes; el tamaño del punto es cuántos expedientes y el color, la proporción de elegibles. Con las flechas se pasa de una localidad a otra">
+      <g class="rs-deps-mapa" aria-hidden="true">${F2.caminos.map(c => `<path d="${c.d}"><title>${esc(c.nombre)}</title></path>`).join('')}</g>${circulos}</svg>
+    <p class="rs-nota rs-foco oculto" aria-hidden="true"></p>
+    <p class="rs-nota">El tamaño del punto: cuántos expedientes.${sinUbicar ? ` <span title="Cada punto es una localidad: estos no tienen localidad, o su localidad no tiene coordenadas. Los que tienen parcela se ven en el mapa grande.">${plural(sinUbicar, 'expediente', 'expedientes')} sin localidad en este mapa</span>.` : ''}</p>`;
 }
 /** POR DEPARTAMENTO: los 8 con más expedientes (5 en el teléfono), cada uno con su barra 100 % (lleno: leído; rayado: estimado). */
 function pintarDepartamentosResumen(o){
   const lista = [...o.deps.values()].sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre)), n = lista.length;
   const barra = x => RES_RESUMEN.map(([k, , c]) => { const [f, e] = x[k]; return f + e ? `<span class="rs-g rs-c-${c}" style="flex:${f + e} 1 0">${f ? `<i class="lei" style="flex:${f} 1 0"></i>` : ''}${e ? `<i class="est" style="flex:${e} 1 0"></i>` : ''}</span>` : ''; }).join('');
   const fila = (x, i) => { const nom = depLindo(x.nombre), e = x.ELEGIBLE[0] + x.ELEGIBLE[1], no = x.NO_ELEGIBLE[0] + x.NO_ELEGIBLE[1], s = x.SIN_DATO[0] + x.SIN_DATO[1];
-    const est = x.ELEGIBLE[1] + x.NO_ELEGIBLE[1] + x.SIN_DATO[1];
-    return `<a href="#" class="rs-dep${i >= 8 ? ' rs-extra' : ''}${i >= 5 ? ' rs-extra-movil' : ''}" data-dep="${esc(x.nombre)}" title="Ver ${esc(nom)} en el mapa: ${plural(e, 'elegible', 'elegibles')}, ${plural(no, 'no elegible', 'no elegibles')} y ${miles(s)} sin fecha${est ? ` (${plural(est, 'estimado', 'estimados')} con la planilla)` : ''}">`
+    const est = x.ELEGIBLE[1] + x.NO_ELEGIBLE[1] + x.SIN_DATO[1], f = o.fuera.get(x.nombre) || 0;
+    const fuera = f ? `. El mapa trae también ${plural(f, 'expediente que no se cuenta', 'expedientes que no se cuentan')}: anulados, archivados o que no ordenan la inscripción` : '';
+    return `<a href="#" class="rs-dep${i >= 8 ? ' rs-extra' : ''}${i >= 5 ? ' rs-extra-movil' : ''}" data-dep="${esc(x.nombre)}" title="Ver ${esc(nom)} en el mapa: ${plural(e, 'elegible', 'elegibles')}, ${plural(no, 'no elegible', 'no elegibles')} y ${miles(s)} sin fecha${est ? ` (${plural(est, 'estimado', 'estimados')} con la planilla)` : ''}${fuera}">`
       + `<span class="rs-dep-n">${esc(nom)}</span><span class="rs-dbarra" aria-hidden="true">${barra(x)}</span><b>${Math.round(e / x.n * 100)} %</b><span class="rs-dep-t">${miles(x.n)}</span></a>`; };
   const ver = n > 5 ? `<a href="#" data-accion="deps-todos" class="${n <= 8 ? 'rs-solo-movil' : ''}" aria-expanded="${depsTodos}">${depsTodos ? 'Ver menos' : `Ver los ${n}`}</a>` : '';
   $('rsDeps').classList.toggle('todos', depsTodos);
@@ -3985,15 +4021,20 @@ function pintarDepartamentosResumen(o){
  */
 function pintarBorde(b, margen){
   const n = b.eleg + b.no, hace = puedeCargar(), meses = `${margen} ${margen === 1 ? 'mes' : 'meses'}`, c = $('rsBorde');
+  // El borde va de N meses antes a N meses después de la fecha límite, las dos puntas incluidas. Con el plazo móvil no hay
+  // corte: la fecha límite es la de hoy hace diez años.
+  const cfg = config(), fijo = cfg.regla === 'CORTE_FIJO', fl = fijo ? '' : `la fecha límite (${isoATexto(P.evaluarElegibilidad(null, cfg).fechaLimite)})`;
+  const cerca = margen ? `a ${meses} o menos ${fijo ? 'del corte' : 'de ' + fl}` : `justo en ${fijo ? 'la fecha del corte' : fl}`;
   c.classList.toggle('lleno', hace && n > 0); c.classList.toggle('claro', !(hace && n > 0));
-  if(!n){ c.innerHTML = `<h2 id="hBorde">Lo que todavía puede cambiar</h2><p class="rs-bsub">Nada cerca del corte sin confirmar.</p>${b.ctrl ? `<p class="rs-blinea">${plural(b.ctrl, 'expediente en el borde ya está controlado', 'expedientes en el borde ya están controlados')}.</p>` : ''}`; return; }
-  const que = b.est && !b.lei ? `${b.est === 1 ? 'estimado' : 'estimados'} a menos de ${meses} del corte` : b.lei && !b.est ? `${b.lei === 1 ? 'leído' : 'leídos'} sin controlar, a menos de ${meses} del corte` : `a menos de ${meses} del corte, sin controlar`;
+  if(!n){ c.innerHTML = `<h2 id="hBorde">Lo que todavía puede cambiar</h2><p class="rs-bsub">Nada cerca ${fijo ? 'del corte' : 'de la fecha límite'} sin confirmar.</p>${b.ctrl ? `<p class="rs-blinea">${plural(b.ctrl, 'expediente en el borde ya está controlado', 'expedientes en el borde ya están controlados')}.</p>` : ''}`; return; }
+  const que = b.est && !b.lei ? `${b.est === 1 ? 'estimado' : 'estimados'} ${cerca}` : b.lei && !b.est ? `${b.lei === 1 ? 'leído' : 'leídos'} sin controlar, ${cerca}` : `${cerca}, sin controlar`;
   const porque = b.est && !b.lei ? 'La resolución dice de qué lado caen.' : b.lei && !b.est ? 'Controlarlos contra el PDF lo confirma.'
     : `${b.est === 1 ? 'Del estimado' : `De los ${miles(b.est)} estimados`}, lo dice la resolución; ${b.lei === 1 ? 'el leído se confirma' : `los ${miles(b.lei)} leídos se confirman`} contra el PDF.`;
-  const titulo = b.ctrl ? `La lista «En el borde» trae también ${plural(b.ctrl, 'el que ya está controlado', 'los que ya están controlados')}` : 'Abre la lista con el filtro «En el borde»';
+  // «En el borde» no tiene un filtro que saque los controlados y deje lo estimado: la lista los trae, y se dice a la vista.
+  const tambien = b.ctrl ? `<p class="rs-blinea rs-btambien">La lista trae también ${b.ctrl === 1 ? 'el que ya está controlado' : `los ${miles(b.ctrl)} ya controlados`}.</p>` : '';
   c.innerHTML = `<h2 id="hBorde">Lo que todavía puede cambiar</h2><span class="rs-bn">${miles(n)}</span><p class="rs-bsub">${que}</p>
     <p class="rs-blinea">${[b.eleg && plural(b.eleg, 'elegible', 'elegibles'), b.no && plural(b.no, 'no elegible', 'no elegibles')].filter(Boolean).join(' y ')}. ${porque}</p>
-    ${hace ? `<button data-lista="BORDE" title="${titulo}">Ver cuáles</button>` : `<a href="#" data-lista="BORDE" title="${titulo}">Ver cuáles ›</a>`}`;
+    ${hace ? '<button data-lista="BORDE">Ver cuáles</button>' : '<a href="#" data-lista="BORDE">Ver cuáles ›</a>'}${tambien}`;
 }
 /**
  * ACIERTO DE LA PLANILLA: la cifra de la muestra al azar (la que vale) y, debajo y siempre junta, la de todo lo leído.
@@ -4005,7 +4046,7 @@ function pintarAcierto(nPlan){
   if(!(nPlan && v)){ c.innerHTML = ''; return; }
   const a = aciertoPlanilla(v), pocas = '; todavía son pocas para sacar conclusiones';
   const grande = a.muestraDe > 30 ? `${Math.round(a.muestraSi / a.muestraDe * 100)} %` : a.muestraDe ? `${miles(a.muestraSi)} de ${miles(a.muestraDe)}` : '';
-  const frase = a.muestraDe > 30 ? `acierta la planilla, en las ${miles(a.muestraDe)} resoluciones leídas de la muestra al azar`
+  const frase = a.muestraDe > 30 ? `acierta la planilla, en las ${miles(a.muestraDe)} comparadas de la muestra al azar`
     : a.muestraDe ? `aciertos de la planilla en la muestra al azar${a.muestraDe < 30 ? pocas : ''}` : 'En la muestra al azar todavía no se puede medir cuánto acierta la planilla.';
   const todo = a.todoDe ? `${a.cifraTodo}${a.todoDe < 30 ? pocas : ''}` : 'todavía no se puede medir';
   c.innerHTML = `${grande ? `<span class="rs-an">${grande}</span>` : ''}<div class="rs-atxt"><p id="hAcierto">${frase}</p>
@@ -4030,18 +4071,36 @@ $('v-resumen').addEventListener('click', e => {
   const t = e.target.closest('[data-lista],[data-loc],[data-dep],[data-ir],[data-accion]'); if(!t) return;
   e.preventDefault();
   if(t.dataset.lista) abrirLista(t.dataset.lista);
-  else if(t.dataset.loc) verElegiblesEnMapa(t.dataset.loc);
+  else if(t.dataset.loc) verElegiblesEnMapa(t.dataset.loc, t.dataset.dep);
   else if(t.dataset.dep) verDepartamentoEnMapa(t.dataset.dep);
   else if(t.dataset.ir) ir(t.dataset.ir);
+  else if(t.dataset.accion === 'mapa-grande'){ guardados = null; vaciarFiltros(); pagina = 0; pintarFiltrado(); ir('mapa'); }   // toda la provincia
   else if(t.dataset.accion === 'deps-todos'){ depsTodos = !depsTodos; $('rsDeps').classList.toggle('todos', depsTodos);
     t.textContent = depsTodos ? 'Ver menos' : `Ver los ${$('rsDeps').querySelectorAll('a.rs-dep').length}`; t.setAttribute('aria-expanded', String(depsTodos)); }
 });
+// Los puntos del mapa del Resumen con el teclado: las flechas pasan de uno a otro (Tab entra y sale una sola vez), Enter o
+// espacio abren; el que tiene el foco dice abajo qué es (el cartel del mouse no aparece con el teclado).
+$('v-resumen').addEventListener('keydown', e => {
+  const c = e.target.closest && e.target.closest('#rsDonde circle[data-loc]'); if(!c) return;
+  if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); verElegiblesEnMapa(c.dataset.loc, c.dataset.dep); return; }
+  const todos = [...c.parentNode.querySelectorAll('circle[data-loc]')], i = todos.indexOf(c);
+  const j = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: todos.length - 1 }[e.key];
+  if(j == null || !todos[j]) return;
+  e.preventDefault(); c.setAttribute('tabindex', '-1'); todos[j].setAttribute('tabindex', '0'); todos[j].focus();
+});
+$('v-resumen').addEventListener('focusin', e => { const c = e.target.closest && e.target.closest('#rsDonde circle[data-loc]'), f = document.querySelector('#rsDonde .rs-foco'); if(!f) return;
+  f.classList.toggle('oculto', !c); if(c) f.textContent = c.querySelector('title').textContent + ' · Enter abre sus elegibles en el mapa grande'; });
+$('v-resumen').addEventListener('focusout', e => { const f = document.querySelector('#rsDonde .rs-foco'); if(f && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('#rsDonde circle'))) f.classList.add('oculto'); });
 // «Bajar todo en Excel»: todos los expedientes, sin los filtros de Expedientes.
 $('resExcel').addEventListener('click', () => descargar('\ufeff' + planillaExcel(ordenar(registros)), 'expedientes_ley_pierri_todos.csv', 'text/csv;charset=utf-8'));
-/** Abre el mapa con las elegibles (de una localidad, o de todas), sin los filtros que había. */
-function verElegiblesEnMapa(localidad){
+/**
+ * Abre el mapa con las elegibles (de una localidad, o de todas), sin los filtros que había. Con el departamento, solo la
+ * localidad de ese departamento: hay localidades que se llaman igual en departamentos distintos.
+ */
+function verElegiblesEnMapa(localidad, departamento){
   guardados = null; vaciarFiltros(); ponerFiltro('ELEGIBLE');
-  if(localidad){ const s = $('fLoc'); if(![...s.options].some(o => o.value === localidad)) s.add(new Option(localidad, localidad)); s.value = localidad; }
+  const poner = (id, v) => { const s = $(id); if(![...s.options].some(o => o.value === v)) s.add(new Option(v, v)); s.value = v; };
+  if(localidad){ if(departamento) poner('fDep', departamento); poner('fLoc', localidad); }
   marcarChips(); pagina = 0; pintarFiltrado(); ir('mapa');
 }
 /** Configuración: el otro escenario en una línea (con el otro criterio, cuántos serían elegibles). */
@@ -4137,9 +4196,10 @@ function pintarTabla(){
     const d = r.derivado, c = cl(d), est = deLaPlanilla(r), pe = r.planilla_estimaba;
     const marcas = (d.senales || []).filter(s => !/COMPARTID|NOMBRE_SEGUN_OCR/.test(s)).map(senal).concat(r.inventario && (r.inventario.cuenta_coincide === false || r.inventario.resolucion_coincide === false) ? ['difiere del inventario'] : []).join(' · ');
     const lugar = esc([d.geo && d.geo.dep_nombre, mz(d)].filter(Boolean).join(' · '));
-    // Lo que no está en el mapa dice solo «sin ubicar»: la ficha dice por qué (y el enlace la abre y lo marca).
+    // Lo que no está en el mapa lo dice así («sin ubicar» es solo lo que no tiene coordenadas): la ficha dice por qué (y
+    // el enlace la abre y lo marca).
     const verMapa = enElMapa(r) ? `<a href="#" class="ver-mapa" data-ver-mapa="${esc(r.hash)}" title="Ver este expediente en el mapa">Ver en el mapa</a>`
-      : `<a href="#" class="ver-mapa sin-ubicar" data-ver-mapa="${esc(r.hash)}" title="No está en el mapa: la ficha dice por qué">sin ubicar</a>`;
+      : `<a href="#" class="ver-mapa sin-ubicar" data-ver-mapa="${esc(r.hash)}" title="La ficha dice por qué">no está en el mapa</a>`;
     return `<tr class="fila ${d.revision && d.revision.revisado ? 'rev' : ''}" data-i="${registros.indexOf(r)}">
       <td class="exp"><span class="nro">${esc(d.expediente || '—')}</span><div class="mini">${esc(d.resolucion_numero ? d.resolucion_numero + '/' + (d.resolucion_anio || '') : '')}</div><div class="mini solo-movil">${esc(d.rogante_principal || '')}${marcas ? '<br>' + esc(marcas) : ''}</div><div class="mini sin-col-lugar">${esc([loc(d), d.geo && d.geo.dep_nombre].filter(Boolean).join(' · '))} · ${verMapa}</div></td>
       <td class="col-rog">${esc(d.rogante_principal || '—')}${d.cantidad_rogantes > 1 ? ` <span class="mini">+${d.cantidad_rogantes - 1}</span>` : ''}${marcas ? `<div class="mini">${esc(marcas)}</div>` : ''}</td>
@@ -4270,7 +4330,7 @@ function escalera(r){
   const pasos = [];
   if(hayPlanilla()) pasos.push(est || r.planilla_estimaba ? paso('Estimado', 'est') : paso('Estimado', '', r.en_planilla ? 'la planilla no traía con qué' : 'no figura en la planilla'));
   pasos.push(est ? paso('Leído', '', r.leida_aparte ? 'el PDF cargado no dice la posesión' : 'falta') : r.fuente === 'texto_incompleto' ? paso('Leído', '', 'falta (el texto del PDF no alcanzó)')
-    : paso(r.fuente === 'modelo' ? 'Leído con IA' : 'Leído automáticamente', 'hecho'));
+    : paso(r.fuente === 'modelo' ? 'Leído con IA' : 'Leído automáticamente', 'hecho lei'));   // lleno sin tilde, como la marca de leído
   pasos.push(est ? paso('Controlado', '', 'falta') : k === 'controlado' ? paso(rev.vale ? 'Controlado (elegida la lectura ' + (rev.vale === 'ia' ? 'de la IA)' : 'por texto)') : rev.revisado ? 'Controlado a mano' : 'Controlado con IA', 'hecho')
     : dudaIA(r) ? paso('Controlado', 'duda', 'con dudas: la IA leyó otra cosa') : rev.dudas ? paso('Controlado', 'duda', 'con dudas') : paso('Controlado', '', 'falta'));
   return `<div class="escalera" aria-label="Certeza">${pasos.join('<span aria-hidden="true">→</span>')}</div>`;
@@ -4515,7 +4575,7 @@ function pintarPlanilla(){
   // UBICACIÓN: lo de la parcela se dibuja en el mapa; lo ubicado por la localidad, no (se cuenta en "Por lugar"). Las
   // tres cifras suman lo que no tiene la resolución leída, con los anulados o archivados.
   const parcela = n.conLat - n.aprox, sinUbicar = n.total - n.conLat;
-  $('siaCatastroCuerpo').innerHTML = `<p class="sp-ubic-n"><span class="sp-de2">${n.total === 1 ? 'El que no tiene' : `Los ${miles(n.total)} que no tienen`} la resolución leída:</span> <b>${miles(parcela)}</b> por la parcela de Catastro · <span title="Las que no traen cuenta se ubican por la localidad, si la planilla la trae"><b>${miles(n.aprox)}</b> por la localidad (aproximado, no se dibuja)</span> · <b>${miles(sinUbicar)}</b> sin ubicar</p>
+  $('siaCatastroCuerpo').innerHTML = `<p class="sp-ubic-n"><span class="sp-de2">${n.total === 1 ? 'El que no tiene' : `Los ${miles(n.total)} que no tienen`} la resolución leída:</span> <b>${miles(parcela)}</b> por la parcela de Catastro · <span title="Las que no traen cuenta se ubican por la localidad, si la planilla la trae"><b>${miles(n.aprox)}</b> por la localidad (aproximado: el mapa grande no lo dibuja)</span> · <b>${miles(sinUbicar)}</b> sin ubicar</p>
     <p class="sp-nota">${n.sinConsultar ? `${plural(n.sinConsultar, 'tiene', 'tienen')} cuenta y todavía no se ${n.sinConsultar === 1 ? 'consultó' : 'consultaron'} en Catastro.` : 'Todas las cuentas ya se consultaron en Catastro.'}${n.noEncontro ? ` Catastro no encontró la parcela de ${miles(n.noEncontro)}: se vuelven a probar pasados 30 días.` : ''}</p>`;
   // EL REGISTRO: se cuenta solo lo que tiene resolución según la planilla (un trámite sin resolución no tiene nada que
   // inscribir), sin los anulados o archivados. El cruce es por nombre.
@@ -4783,7 +4843,7 @@ function pintarRanking(){
   const lista = [...m.values()].sort((a, b) => b.eleg - a.eleg || b.total - a.total), max = Math.max(1, ...lista.map(x => x.eleg)), w = x => (x / max * 100).toFixed(2);
   const comp = x => conEst ? [x.est ? plural(x.est, 'estimado', 'estimados') : '', x.eleg - x.est ? plural(x.eleg - x.est, 'leído', 'leídos') : ''].filter(Boolean).join(' · ') : '';
   const cifra = x => porFiltro ? `${miles(x.eleg)}<small>${porFiltro[x.eleg === 1 ? 0 : 1]}</small>` : `${miles(x.eleg)}<small>${x.eleg === 1 ? 'elegible' : 'elegibles'} de ${miles(x.total)}</small>`;
-  const sinP = x => x.sin ? `<small class="sin-parcela" title="sin parcela de Catastro: no se ${x.sin === 1 ? 'dibuja' : 'dibujan'} en el mapa, pero se ${x.sin === 1 ? 'cuenta' : 'cuentan'} acá">${miles(x.sin)} sin ubicar</small>` : '';
+  const sinP = x => x.sin ? `<small class="sin-parcela" title="sin parcela de Catastro: no se ${x.sin === 1 ? 'dibuja' : 'dibujan'} en el mapa, pero se ${x.sin === 1 ? 'cuenta' : 'cuentan'} acá">${miles(x.sin)} sin parcela</small>` : '';
   const item = x => `<div class="item" data-nivel="${nivel}" data-lugar="${esc(x.nombre)}" role="button" tabindex="0" title="Ponerlo en el filtro Lugar"><span>${esc(x.nombre)}<small>${esc([x.dep, comp(x)].filter(Boolean).join(' · '))}</small>${sinP(x)}</span><div class="barra"><i class="est" style="width:${w(x.est)}%"></i><i style="width:${w(x.eleg - x.est)}%"></i></div><span class="cifra">${cifra(x)}</span></div>`;
   // Lo que no entra en la lista se suma en un renglón: así lo que dice el panel suma lo que se ve.
   const resto = lista.slice(CUANTOS), otros = resto.length ? resto.reduce((o, x) => { o.eleg += x.eleg; o.total += x.total; o.sin += x.sin; return o; }, { eleg: 0, total: 0, sin: 0 }) : null;
@@ -5102,10 +5162,14 @@ function pintarMapa(){
   }
   // La línea del mapa: cuántos pasan los filtros, de qué están hechos, cuántos se dibujan y cuántos no tienen parcela.
   // Los filtros puestos no se repiten acá: se ven como etiquetas con × en la barra.
+  // Lo que no se cuenta (anulados, archivados, lo que no ordena la inscripción) se dice aparte: un departamento del Resumen
+  // cuenta solo lo evaluable, y el mapa lo trae todo.
   const nEst = vista.filter(deLaPlanilla).length, filtrada = vista.length !== registros.length, nMapa = vista.length - nSin;
+  const nFuera = vista.reduce((a, r) => { const g = grupoResultado(r.derivado); return a + (!g || g === 'NO_APLICA' ? 1 : 0); }, 0);
   $('subMapa').innerHTML = `<b>${miles(vista.length)}</b>${filtrada ? ` de ${miles(registros.length)}` : ''} ${(filtrada ? registros.length : vista.length) === 1 ? 'expediente' : 'expedientes'}`
     + (registros.some(deLaPlanilla) ? ` (${plural(nEst, 'estimado', 'estimados')} con la planilla)` : '')
-    + ` · <b>${miles(nMapa)} en el mapa</b>` + (nSin ? ` · <span title="sin parcela de Catastro: no se ${nSin === 1 ? 'dibuja' : 'dibujan'}">${miles(nSin)} sin ubicar</span>, ${nSin === 1 ? 'cuenta' : 'cuentan'} en «Por lugar»` : '');
+    + (nFuera ? ` · <span title="anulados, archivados o que no ordenan la inscripción: no entran en las cifras del Resumen (en el mapa van huecos)">${plural(nFuera, 'no se cuenta', 'no se cuentan')}</span>` : '')
+    + ` · <b>${miles(nMapa)} en el mapa</b>` + (nSin ? ` · <span title="sin parcela de Catastro: no se ${nSin === 1 ? 'dibuja' : 'dibujan'}">${miles(nSin)} sin parcela</span>, ${nSin === 1 ? 'cuenta' : 'cuentan'} en «Por lugar»` : '');
   $('expKml').lastElementChild.textContent = `Bajar para Google Maps (${miles(nMapa)})`; $('expKml').disabled = !nMapa;
   // "Ver en el mapa": se centra en ese expediente y se abre su globo. Si no, vuelve el acercamiento guardado, o se encuadra todo.
   const pend = pendienteMapa; pendienteMapa = null;

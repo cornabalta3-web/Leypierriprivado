@@ -14,15 +14,23 @@
  * Qué controla, con el administrador, Revisión y Consulta; con y sin planilla; vacío; en claro y oscuro; a 1360 y 390 px:
  *   - las tres cifras (elegibles, no elegibles, sin fecha) coinciden con un recuento hecho acá con clasificar y certeza,
  *     y la barra suma lo mismo, partida en controlado, leído y estimado;
- *   - el borde sin controlar cuenta lo que dice (elegibles y no elegibles);
+ *   - el borde sin controlar cuenta lo que dice (elegibles y no elegibles) y dice a la vista que la lista trae también
+ *     los ya controlados; el cartel de cada cifra dice cuántos son estimados;
  *   - cada cifra que se toca (las tres, el borde y los pasos del pie) abre Expedientes con esa misma cuenta;
- *   - el mapa tiene un punto por localidad ubicada, con su cartel, y lo demás dice «sin ubicar»; tocar un punto abre el
- *     mapa grande con esa localidad; los departamentos suman lo mismo que la respuesta, con el nombre bien escrito, y
- *     «Ver los N» muestra todos; tocar uno abre el mapa con ese departamento;
+ *   - el mapa tiene un punto por localidad ubicada (uno por departamento si el nombre se repite), con su cartel y el color
+ *     del % que dice, y lo demás dice «sin localidad en este mapa»; cada punto abre el mapa grande con las elegibles de
+ *     esa localidad y de su departamento, también con el teclado (flechas y Enter); los departamentos suman lo mismo que
+ *     la respuesta, con el nombre bien escrito, y «Ver los N» muestra todos; tocar uno abre el mapa con ese departamento
+ *     (lo que no se cuenta, dicho aparte); «Abrir el mapa grande» abre toda la provincia;
  *   - el acierto de la planilla sigue la regla de 30 (porcentaje, «x de y», «pocas», «no se puede medir»), con la
  *     muestra y todo lo leído juntos;
- *   - el encabezado dice cuántos expedientes, cuántos anulados o archivados aparte, las leídas y el corte;
+ *   - el encabezado dice cuántos expedientes, cuántos anulados o archivados no se cuentan, las resoluciones leídas (no
+ *     los PDF sin leer ni las cédulas) y el corte; el borde dice su margen bien (también con 0 y con el plazo móvil);
  *   - sin coordenadas no hay mapa; sin nada que se cuente, «—»; vacío, un solo botón principal (ninguno para Consulta);
+ *   - lo demás de la primera revisión del rediseño: «Leído» en la ficha sin la tilde de controlado; «no está en el mapa»
+ *     en la lista y «sin parcela» en el mapa grande; la aclaración del criterio en la Planilla sin cargar; el ícono de
+ *     «Ubicar en Catastro»; un solo botón lleno en Configuración, y sin la clave de la IA para quien no administra; el
+ *     foco que no queda debajo de las pestañas; el anillo celeste en oscuro; la letra del zoom del mapa grande;
  *   - sin errores de JavaScript y sin correrse de costado.
  *
  * Uso (en la carpeta del sistema):
@@ -126,17 +134,29 @@ function registrosInventados(conPlanilla, conCoord) {
   for (let i = 0; i < 9; i++) L.push(leida('SIN_DATO', c));
   for (let i = 0; i < 6; i++) L.push(leida('SIN_DATO', Object.assign({ r: { fuente: 'texto_incompleto' }, d: { tipo_documento: null } }, c)));
   for (let i = 0; i < 4; i++) L.push(leida('ELEGIBLE', Object.assign({ d: { tipo_documento: 'CEDULA_NOTIFICACION' } }, c)));
+  for (let i = 0; i < 3; i++) L.push(leida('NO_ELEGIBLE', Object.assign({ d: { tipo_documento: 'RESOLUCION_DESESTIMA' } }, c)));
+  // Al final, con su lugar fijo (no cambian el azar de lo de arriba): dos localidades inventadas que se llaman igual, en
+  // departamentos lejanos, y un pueblo cuyas únicas lecturas no tienen tipo pero sí fecha (el Resumen las cuenta).
+  const fijo = (localidad, dep_nombre, lat, lon) => conCoord ? { localidad, dep_nombre, lat, lon, ubicacion_aproximada: 'localidad' } : { localidad, dep_nombre };
+  for (let i = 0; i < 10; i++) L.push(leida(i < 7 ? 'ELEGIBLE' : 'NO_ELEGIBLE', { d: { geo: fijo('PUEBLO GEMELO', 'TULUMBA', -30.4, -63.9) } }));
+  for (let i = 0; i < 6; i++) L.push(leida(i < 1 ? 'ELEGIBLE' : 'NO_ELEGIBLE', { d: { geo: fijo('PUEBLO GEMELO', 'GENERAL ROCA', -34.6, -64.3) } }));
+  // Al lado del de Tulumba, con otro departamento: se juntaría, pero el nombre está también lejos y queda aparte.
+  for (let i = 0; i < 2; i++) L.push(leida('ELEGIBLE', { d: { geo: fijo('PUEBLO GEMELO', 'RIO SECO', -30.42, -63.92) } }));
+  // Uno solo con ese nombre, que llega con dos departamentos a 1 km: un solo punto, que abre los dos.
+  for (let i = 0; i < 5; i++) L.push(leida(i < 4 ? 'ELEGIBLE' : 'NO_ELEGIBLE', { d: { geo: fijo('PUEBLO UNICO', 'TOTORAL', -30.7, -64.0) } }));
+  for (let i = 0; i < 2; i++) L.push(leida('ELEGIBLE', { d: { geo: fijo('PUEBLO UNICO', 'COLON', -30.71, -64.01) } }));
+  for (let i = 0; i < 4; i++) L.push(leida('ELEGIBLE', { d: { tipo_documento: null, geo: fijo('PUEBLO SIN TIPO', 'SOBREMONTE', -29.75, -64.05) } }));
   return L;
 }
 /** La validación de la planilla (compararConLeidas), con la muestra al azar de tantas comparadas. */
 const validacion = (mc, mi) => ({ comparadas: 52, coinciden: 44, sin_comparar: 3, diferencia_mediana_anios: 1, muestra: { expedientes: 9, leidas: mc, comparadas: mc, coinciden: mi } });
 function datos(o) {
   if (o.vacio) return { registros: [], resumen: {}, config: { regla: 'CORTE_FIJO', fechaCorte: '2006-01-01', margenBordeMeses: 12 } };
-  const regs = o.soloCedulas ? [leida('ELEGIBLE', { d: { tipo_documento: 'CEDULA_NOTIFICACION' } })] : registrosInventados(o.conPlanilla, o.conCoord !== false);
+  const regs = o.soloCedulas ? [leida('ELEGIBLE', { d: { tipo_documento: 'CEDULA_NOTIFICACION' } }), leida('ELEGIBLE', { d: { tipo_documento: 'RESOLUCION_DESESTIMA' } })] : registrosInventados(o.conPlanilla, o.conCoord !== false);
   const resumen = { padron: { archivo: 'padron_inventado.xls', filas: 90 } };
   if (o.conPlanilla) resumen.planilla = { cargada: true, archivo: 'planilla_inventada.xlsx', cargado_en: '2026-12-01T10:00:00Z', expedientes: regs.filter(r => r.fuente === 'planilla').length + 20,
     con_lectura: 20, validacion: o.validacion || validacion(94, 86) };
-  return { registros: regs, resumen, config: { regla: o.regla || 'CORTE_FIJO', fechaCorte: '2006-01-01', margenBordeMeses: 12, fijado: '2026-11-01' } };
+  return { registros: regs, resumen, config: { regla: o.regla || 'CORTE_FIJO', fechaCorte: '2006-01-01', margenBordeMeses: o.margen != null ? o.margen : 12, fijado: '2026-11-01' } };
 }
 const PERM = { admin: { ver: true, revisar: true, cargar: true, administrar: true }, editor: { ver: true, revisar: true, cargar: true, administrar: false },
   veedor: { ver: true, revisar: false, cargar: false, administrar: false } };
@@ -180,12 +200,13 @@ function recuento(pg, D) {
       const d = r.derivado, c = P.clasificar(d), est = r.fuente === 'planilla';
       if (!d.sigue_estimada) o.total++;
       if (est && d.tramite_cerrado) o.cerr++;
-      if (!est) o.leidas++;
-      if (c === 'NO_APLICA') { if (!est) o.noAplica++; continue; }
+      const res = !est && r.fuente !== 'texto_incompleto' && (!d.tipo_documento || /^RESOLUCION/.test(d.tipo_documento));
+      if (res) o.leidas++;
+      if (c === 'NO_APLICA') { if (res) o.noAplica++; continue; }
       if (d.sigue_estimada && c === 'REVISAR') continue;
       const k = /^ELEGIBLE/.test(c) ? 'ELEGIBLE' : /^NO_ELEGIBLE/.test(c) ? 'NO_ELEGIBLE' : 'SIN_DATO', ce = PP.certeza(r);
       o.T[k][ce]++; o.M++;
-      const g = d.geo || {}; if (g.localidad && g.lat != null) ubicadas.add(g.localidad);
+      const g = d.geo || {}; if (g.localidad && g.lat != null) ubicadas.add(g.localidad + '|' + g.dep_nombre);
       if (/_BORDE$/.test(c)) { o.borde.todos++; if (ce === 'controlado') o.borde.ctrl++; else o.borde[k === 'ELEGIBLE' ? 'eleg' : 'no']++; }
     }
     o.ubicadas = ubicadas.size;
@@ -204,11 +225,14 @@ function leerResumen(pg) {
       vacio: vis(q('#resumenVacio')), vacioTexto: q('#resumenVacioCuerpo').innerText,
       botonesVacio: qa('#resumenVacioCuerpo button').map(b => (b.classList.contains('sec') ? 'sec:' : 'principal:') + b.textContent),
       cifras: { ELEGIBLE: cifra('ELEGIBLE'), NO_ELEGIBLE: cifra('NO_ELEGIBLE'), SIN_DATO: cifra('SIN_DATO') },
+      titulos: Object.fromEntries(['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].map(k => [k, (q(`#protagonista a[data-lista="${k}"]`) || {}).title || ''])),
       respuesta: q('#protagonista').innerText, grupos, barraAria: barra ? barra.getAttribute('aria-label') : '',
       incluyeEst: !!q('#protagonista .tag.p-est'),
-      mapa: vis(q('#rsDonde')), puntos: qa('#rsDonde circle').map(c => ({ loc: c.dataset.loc, t: c.querySelector('title').textContent, r: Number(c.getAttribute('r')) })),
+      mapa: vis(q('#rsDonde')), svgRol: (q('#rsDonde svg') || { getAttribute: () => null }).getAttribute('role'),
+      puntos: qa('#rsDonde circle').map(c => ({ loc: c.dataset.loc, dep: c.dataset.dep, t: c.querySelector('title').textContent, r: Number(c.getAttribute('r')), clase: c.getAttribute('class'),
+        tab: c.getAttribute('tabindex'), rol: c.getAttribute('role'), aria: c.getAttribute('aria-label') || '' })),
       dondeTexto: q('#rsDonde').innerText, izquierda: [...q('#rsIzq').children].filter(vis).map(e => e.id).join(','),
-      deps: qa('#rsDeps a.rs-dep').map(a => ({ dep: a.dataset.dep, nombre: a.querySelector('.rs-dep-n').textContent, n: a.querySelector('.rs-dep-t').textContent, ve: vis(a) })),
+      deps: qa('#rsDeps a.rs-dep').map(a => ({ dep: a.dataset.dep, nombre: a.querySelector('.rs-dep-n').textContent, n: a.querySelector('.rs-dep-t').textContent, ve: vis(a), titulo: a.title })),
       depsTexto: q('#rsDeps').innerText, verTodos: (q('#rsDeps [data-accion="deps-todos"]') || {}).textContent || null,
       borde: { clase: q('#rsBorde').className, texto: q('#rsBorde').innerText, cifra: (q('#rsBorde .rs-bn') || {}).textContent || null, boton: !!q('#rsBorde button[data-lista="BORDE"]'), enlace: !!q('#rsBorde a[data-lista="BORDE"]') },
       acierto: vis(q('#rsAcierto')) ? q('#rsAcierto').innerText : null,
@@ -255,10 +279,12 @@ async function main() {
       const E = await recuento(pg, D), V = await leerResumen(pg);
       const tot = k => E.T[k].controlado + E.T[k].leido + E.T[k].estimado;
       control('el título es «¿Son elegibles?»', V.titulo === '¿Son elegibles?', V.titulo);
-      control('el encabezado dice expedientes, anulados o archivados aparte, leídas y el corte',
-        V.aviso === `${(E.total - E.cerr).toLocaleString('es-AR')} expedientes (${E.cerr} anulados o archivados, aparte) · ${E.leidas} resoluciones leídas · corte: posesión anterior al 01/01/2006`, V.aviso);
+      control('el encabezado dice expedientes, cuántos anulados o archivados no se cuentan, las resoluciones leídas y el corte',
+        V.aviso === `${(E.total - E.cerr).toLocaleString('es-AR')} expedientes (${E.cerr} anulados o archivados, no se cuentan) · ${E.leidas} resoluciones leídas · corte: posesión anterior al 01/01/2006`, V.aviso);
       for (const k of ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO']) control(`la cifra ${k} coincide con el recuento`, num(V.cifras[k]) === tot(k), `${V.cifras[k]} / ${tot(k)}`);
       control('«incluye estimados» junto a Elegibles', V.incluyeEst);
+      control('el cartel de No elegibles y de Sin fecha dice cuántos son estimados', ['NO_ELEGIBLE', 'SIN_DATO'].every(k => new RegExp(`${E.T[k].estimado.toLocaleString('es-AR').replace('.', '\\.')} estimados con la planilla`).test(V.titulos[k])),
+        V.titulos.NO_ELEGIBLE + ' | ' + V.titulos.SIN_DATO);
       const sumaBarra = V.grupos.reduce((a, g) => a + g.total, 0);
       control('la barra suma los evaluables', sumaBarra === E.M, `${sumaBarra} / ${E.M}`);
       const porCert = V.grupos.every((g, i) => { const k = ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'][i], x = E.T[k];
@@ -272,7 +298,8 @@ async function main() {
       // El borde sin controlar
       const nB = E.borde.eleg + E.borde.no;
       control('el borde sin controlar cuenta lo que dice', num(V.borde.cifra) === nB && new RegExp(`${E.borde.eleg} elegibles y ${E.borde.no} no elegibles`).test(V.borde.texto), `${V.borde.cifra} / ${nB} · ${V.borde.texto.replace(/\n/g, ' | ')}`);
-      control('el borde: para quien carga, tarjeta llena con botón', /lleno/.test(V.borde.clase) && V.borde.boton && /a menos de 12 meses del corte/.test(V.borde.texto));
+      control('el borde: para quien carga, tarjeta llena con botón', /lleno/.test(V.borde.clase) && V.borde.boton && /a 12 meses o menos del corte/.test(V.borde.texto), V.borde.texto.replace(/\n/g, ' | '));
+      control('el borde dice a la vista que la lista trae también los controlados', E.borde.ctrl > 0 && new RegExp(`La lista trae también los ${E.borde.ctrl} ya controlados`).test(V.borde.texto), V.borde.texto.replace(/\n/g, ' | '));
       // Los departamentos
       const sumaDeps = V.deps.reduce((a, d) => a + num(d.n), 0), sinDep = num((V.depsTexto.match(/([\d.]+) expedientes? sin departamento/) || [])[1]);
       control('los departamentos suman lo mismo que la respuesta', sumaDeps + sinDep === E.M, `${sumaDeps} + ${sinDep} sin departamento / ${E.M}`);
@@ -284,11 +311,14 @@ async function main() {
       control('«Ver los N» los abre y dice «Ver menos»', abiertos.deps.every(d => d.ve) && abiertos.verTodos === 'Ver menos');
       await pg.click('#rsDeps [data-accion="deps-todos"]'); await pg.waitForTimeout(150);
       // El mapa
-      control('el mapa tiene un punto por localidad ubicada', V.mapa && V.puntos.length === E.ubicadas, `${V.puntos.length} / ${E.ubicadas}`);
+      control('el mapa tiene un punto por localidad ubicada', V.mapa && V.puntos.length === E.ubicadas - 1, `${V.puntos.length} / ${E.ubicadas} menos PUEBLO UNICO, que va junto`);
       control('los puntos grandes van abajo (de mayor a menor)', V.puntos.every((p, i) => !i || V.puntos[i - 1].r >= p.r));
       control('cada punto dice localidad, departamento, cuántos y el % de elegibles', V.puntos.every(p => /^[A-Z ]+ \([^)]+\): [\d.]+ expedientes?, \d+ % elegibles/.test(p.t)), V.puntos[0] && V.puntos[0].t);
-      control('el mapa dice cuántos quedaron sin ubicar', /[\d.]+ expedientes? sin ubicar/.test(V.dondeTexto) && /El tamaño del punto: cuántos expedientes/.test(V.dondeTexto));
-      control('el acierto: la muestra en %, con todo lo leído junto', /^\s*91 %/.test(V.acierto || '') && /94 resoluciones leídas de la muestra al azar/.test(V.acierto) && /En todo lo leído: 85 % de 52 \(no es al azar\)/.test(V.acierto), (V.acierto || '').replace(/\n/g, ' | '));
+      control('el mapa dice cuántos no tienen localidad en este mapa (no «sin ubicar»)', /[\d.]+ expedientes? sin localidad en este mapa/.test(V.dondeTexto) && !/sin ubicar/.test(V.dondeTexto) && /El tamaño del punto: cuántos expedientes/.test(V.dondeTexto), V.dondeTexto.split('\n').pop());
+      control('el color de cada punto es el del % que dice su cartel', V.puntos.every(p => { const q = Number(p.t.match(/(\d+) % elegibles/)[1]); return p.clase === 'rs-p' + (q >= 70 ? 1 : q >= 60 ? 2 : q >= 50 ? 3 : q >= 40 ? 4 : 5); }),
+        V.puntos.filter(p => { const q = Number(p.t.match(/(\d+) % elegibles/)[1]); return p.clase !== 'rs-p' + (q >= 70 ? 1 : q >= 60 ? 2 : q >= 50 ? 3 : q >= 40 ? 4 : 5); }).map(p => p.clase + ' ' + p.t).join(' | '));
+      control('con el teclado: un solo punto en el orden de Tab, cada uno es un botón con su nombre', V.puntos.filter(p => p.tab === '0').length === 1 && V.puntos.every(p => p.rol === 'button' && /% elegibles/.test(p.aria)) && V.svgRol !== 'img', `${V.puntos.filter(p => p.tab === '0').length} con Tab · svg ${V.svgRol}`);
+      control('el acierto: la muestra en %, con todo lo leído junto', /^\s*91 %/.test(V.acierto || '') && /94 comparadas de la muestra al azar/.test(V.acierto) && /En todo lo leído: 85 % de 52 \(no es al azar\)/.test(V.acierto), (V.acierto || '').replace(/\n/g, ' | '));
       control('el Excel de todo está en la cabecera', V.excel);
       const [bajada] = await Promise.all([pg.waitForEvent('download'), pg.click('#resExcel')]);
       const csv = fs.readFileSync(await bajada.path(), 'utf8').split('\r\n');
@@ -301,7 +331,7 @@ async function main() {
         control(`tocar ${k} abre la lista con ${tot(k)}`, x.hash === '#expedientes' && x.n === tot(k), `${x.hash} · ${x.n}`);
       }
       const xb = await tocarYContar(pg, '#rsBorde [data-lista="BORDE"]');
-      control('«Ver cuáles» abre «En el borde» (con los ya controlados)', xb.hash === '#expedientes' && xb.n === E.borde.todos, `${xb.n} / ${E.borde.todos} (sin controlar ${nB})`);
+      control('«Ver cuáles» abre «En el borde»: la cifra más los controlados que la tarjeta nombra', xb.hash === '#expedientes' && xb.n === E.borde.todos && xb.n === num(V.borde.cifra) + E.borde.ctrl, `${xb.n} / ${E.borde.todos} (sin controlar ${nB})`);
       const nomPaso = { PDF: 'sin PDF', LEER: 'para leer', CONTROLAR: 'para controlar', PADRON: 'para confirmar en el Padrón' };
       control('el pie nombra los pasos que no son cero', V.pieListas.length === Object.keys(nomPaso).filter(p => E.pasos[p]).length
         && V.pieListas.every(([l, t]) => num(t) === E.pasos[l.slice(5)] && t.endsWith(nomPaso[l.slice(5)])) && /^Para afinar la respuesta: /.test(V.pie) && /Cargar y cruzar$/.test(V.pie), V.pie);
@@ -309,18 +339,46 @@ async function main() {
         const x = await tocarYContar(pg, `#rsPie a[data-lista="${l}"]`);
         control(`el pie: ${l} abre la lista con ${E.pasos[l.slice(5)]}`, x.hash === '#expedientes' && x.n === E.pasos[l.slice(5)], String(x.n));
       }
-      // Un punto y un departamento llevan al mapa grande, con su filtro.
+      // Cada punto y cada departamento llevan al mapa grande, con su filtro, y abren lo que cuentan.
+      const enMapa = () => pg.evaluate(() => { const t = document.getElementById('subMapa').textContent, f = t.match(/· ([\d.]+) no se cuentan?/);
+        return { n: Number(document.querySelector('#subMapa b').textContent.replace(/\./g, '')), fuera: f ? Number(f[1].replace(/\./g, '')) : 0, texto: t,
+          dep: document.getElementById('fDep').value, loc: document.getElementById('fLoc').value, hash: location.hash }; });
+      const tocar = async (sel, i) => { await irA(pg, 'resumen'); await pg.evaluate(([sel, i]) => document.querySelectorAll(sel)[i].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), [sel, i]); await pg.waitForTimeout(450); return enMapa(); };
+      const malPuntos = [];
+      for (let i = 0; i < V.puntos.length; i++) {
+        const p = V.puntos[i], m = p.t.match(/: ([\d.]+) expedientes?, (\d+) % elegibles/), en = num(m[1]), x = await tocar('#rsDonde circle', i);
+        // El % del cartel está redondeado: las elegibles de verdad quedan a menos de medio punto.
+        if (x.hash !== '#mapa' || x.loc !== p.loc || x.dep !== p.dep || Math.abs(x.n - en * Number(m[2]) / 100) > en / 200 + 1e-9) malPuntos.push(`${p.t} → ${x.n} (${x.dep}/${x.loc})`);
+      }
+      control('cada punto abre el mapa grande con las elegibles de esa localidad y de su departamento', V.puntos.length > 0 && !malPuntos.length, malPuntos.slice(0, 3).join(' | '));
+      const gemelos = V.puntos.filter(p => p.loc === 'PUEBLO GEMELO');
+      control('localidades con el mismo nombre en departamentos distintos: un punto por departamento, cada uno con lo suyo', gemelos.length === 3 && new Set(gemelos.map(p => p.dep)).size === 3
+        && gemelos.some(p => /PUEBLO GEMELO \(Tulumba\): 10 expedientes, 70 % elegibles/.test(p.t)) && gemelos.some(p => /PUEBLO GEMELO \(General Roca\): 6 expedientes, 17 % elegibles/.test(p.t))
+        && gemelos.some(p => /PUEBLO GEMELO \(Río Seco\): 2 expedientes, 100 % elegibles/.test(p.t)), gemelos.map(p => p.t).join(' | '));
+      const unico = V.puntos.filter(p => p.loc === 'PUEBLO UNICO');
+      control('una localidad que llega con dos departamentos cercanos: un solo punto, que abre los dos', unico.length === 1 && unico[0].dep === '' && /: 7 expedientes, 86 % elegibles/.test(unico[0].t), unico.map(p => `${p.t} [${p.dep}]`).join(' | '));
+      const iSinTipo = V.puntos.findIndex(p => p.loc === 'PUEBLO SIN TIPO'), xs = iSinTipo < 0 ? null : await tocar('#rsDonde circle', iSinTipo);
+      control('un lugar con solo lecturas sin tipo (con fecha): el punto abre el mapa con su filtro puesto', xs && xs.loc === 'PUEBLO SIN TIPO' && xs.n === 4, xs && `${xs.loc} · ${xs.texto}`);
+      const malDeps = [];
+      for (let i = 0; i < V.deps.length; i++) { const d = V.deps[i], x = await tocar('#rsDeps a.rs-dep', i);
+        if (x.hash !== '#mapa' || x.dep !== d.dep || x.n - x.fuera !== num(d.n)) malDeps.push(`${d.nombre} ${d.n} → ${x.texto}`); }
+      control('cada departamento abre el mapa con ese departamento: lo que dice la fila más lo que «no se cuenta», a la vista', V.deps.length > 0 && !malDeps.length, malDeps.slice(0, 3).join(' | '));
+      const dFuera = V.deps.find(d => /no se cuentan?/.test(d.titulo));
+      control('la fila de un departamento dice en su cartel cuántos no se cuentan', !!dFuera, dFuera && dFuera.titulo);
+      await tocar('#rsDeps a.rs-dep', 0);
       await irA(pg, 'resumen');
-      const p0 = V.puntos[0];
-      await pg.dispatchEvent(`#rsDonde circle[data-loc="${p0.loc}"]`, 'click'); await pg.waitForTimeout(500);
-      control('tocar un punto abre el mapa grande con esa localidad', await pg.evaluate(() => location.hash) === '#mapa' && await pg.inputValue('#fLoc') === p0.loc, p0.loc);
+      await pg.click('#rsDonde a[data-accion="mapa-grande"]'); await pg.waitForTimeout(450);
+      const xg = await enMapa();
+      control('«Abrir el mapa grande» abre toda la provincia, sin el filtro que había', xg.hash === '#mapa' && !xg.dep && !xg.loc && xg.n === D.registros.length && !/ de /.test(xg.texto.split('·')[0]), xg.texto);
+      control('la línea del mapa dice «sin parcela», no «sin ubicar»', /[\d.]+ sin parcela, cuentan en «Por lugar»/.test(xg.texto) && !/sin ubicar/.test(xg.texto), xg.texto);
+      // Con el teclado: Tab entra al mapa una vez, las flechas pasan de un punto a otro y Enter abre.
       await irA(pg, 'resumen');
-      const d0 = V.deps[0];
-      await pg.click(`#rsDeps a[data-dep="${d0.dep}"]`); await pg.waitForTimeout(500);
-      control('tocar un departamento abre el mapa grande con ese departamento', await pg.evaluate(() => location.hash) === '#mapa' && await pg.inputValue('#fDep') === d0.dep, d0.dep);
-      await irA(pg, 'resumen');
-      await pg.click('#rsDonde a[data-ir="mapa"]'); await pg.waitForTimeout(400);
-      control('«Abrir el mapa grande» abre el mapa', await pg.evaluate(() => location.hash) === '#mapa');
+      await pg.focus('#rsDonde circle[tabindex="0"]'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(100);
+      const fk = await pg.evaluate(() => { const a = document.activeElement, cs = [...document.querySelectorAll('#rsDonde circle')], f = document.querySelector('#rsDonde .rs-foco');
+        return { i: cs.indexOf(a), tabs: cs.filter(c => c.getAttribute('tabindex') === '0').length, loc: a.dataset && a.dataset.loc, foco: f && !f.classList.contains('oculto') ? f.textContent : '' }; });
+      await pg.keyboard.press('Enter'); await pg.waitForTimeout(450);
+      const xk = await enMapa();
+      control('con el teclado: la flecha pasa al punto siguiente, dice cuál es, y Enter lo abre', fk.i === 1 && fk.tabs === 1 && fk.foco.startsWith(V.puntos[1].t) && xk.hash === '#mapa' && xk.loc === fk.loc, JSON.stringify(fk) + ' → ' + xk.loc);
       await irA(pg, 'resumen');
       await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'oscuro')); await pg.waitForTimeout(150);
       await foto(pg, o.capturas, 'admin_planilla_1360_oscuro');
@@ -360,7 +418,7 @@ async function main() {
       control('sin planilla: el encabezado dice las leídas y el corte, sin anulados', V.aviso === `${E.leidas} resoluciones leídas · corte: posesión anterior al 01/01/2006`, V.aviso);
       control('sin planilla: ni «rayado», ni «incluye estimados», ni acierto', !/rayado/.test(V.respuesta) && !V.incluyeEst && V.acierto === null);
       control('sin planilla: las cifras coinciden', ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].every(k => num(V.cifras[k]) === E.T[k].controlado + E.T[k].leido + E.T[k].estimado));
-      control('sin planilla: el borde son leídos sin controlar', /leídos sin controlar, a menos de 12 meses del corte/.test(V.borde.texto) && /Controlarlos contra el PDF lo confirma/.test(V.borde.texto), V.borde.texto.replace(/\n/g, ' | '));
+      control('sin planilla: el borde son leídos sin controlar', /leídos sin controlar, a 12 meses o menos del corte/.test(V.borde.texto) && /Controlarlos contra el PDF lo confirma/.test(V.borde.texto), V.borde.texto.replace(/\n/g, ' | '));
       control('sin planilla: el pie no tiene «sin PDF»', !/sin PDF/.test(V.pie), V.pie);
       await foto(pg, o.capturas, 'revision_kit_1360_claro');
       await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'oscuro')); await foto(pg, o.capturas, 'revision_kit_1360_oscuro');
@@ -372,6 +430,14 @@ async function main() {
       const pg = await abrir(nav, { rol: 'editor', D: datos({ conPlanilla: false, regla: 'PLAZO_MOVIL' }), ancho: 1360 });
       const V = await leerResumen(pg);
       control('con el plazo móvil, el encabezado dice «criterio: diez años de posesión al día de hoy»', / · criterio: diez años de posesión al día de hoy$/.test(V.aviso), V.aviso);
+      control('con el plazo móvil, el borde nombra la fecha límite, no un corte', /a 12 meses o menos de la fecha límite \(\d\d\/\d\d\/\d{4}\)/.test(V.borde.texto) && !/corte/.test(V.borde.texto), V.borde.texto.replace(/\n/g, ' | '));
+      await pg.context().close();
+    }
+    // ── 3c. Con margen 0, el borde es justo la fecha del corte ──
+    {
+      const pg = await abrir(nav, { rol: 'editor', D: datos({ conPlanilla: false, margen: 0 }), ancho: 1360 });
+      const V = await leerResumen(pg);
+      control('con margen 0, el borde dice «justo en la fecha del corte»', /justo en la fecha del corte/.test(V.borde.texto) && !/menos de|0 meses/.test(V.borde.texto), V.borde.texto.replace(/\n/g, ' | '));
       await pg.context().close();
     }
     // ── 4. La regla de 30 del acierto ──
@@ -400,6 +466,7 @@ async function main() {
       const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 });
       const V = await leerResumen(pg);
       control('nada que se cuente: «—» y por qué', /—/.test(V.respuesta) && /Ninguna de las resoluciones leídas ordena la inscripción/.test(V.respuesta) && !V.mapa, V.respuesta.replace(/\n/g, ' | '));
+      control('la cédula no es una resolución leída: no se cuenta como leída ni como «no ordena»', /^1 resolución leída · /.test(V.aviso) && /1 resolución leída no ordena la inscripción \(no se cuenta\)/.test(V.respuesta), V.aviso + ' | ' + V.respuesta.replace(/\n/g, ' | '));
       control('sin errores de JavaScript (nada que se cuente)', !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
       await pg.context().close();
     }
@@ -436,6 +503,71 @@ async function main() {
         control('sin errores de JavaScript (suelto)', !errores.length, errores.slice(0, 4).join(' | '));
         await ctx.close();
       } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    }
+    // ── 9. Lo demás de la revisión: la ficha, la lista, la Planilla, Configuración, el foco y el mapa grande ──
+    {
+      const D = datos({ conPlanilla: true });
+      const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 });
+      const vis = sel => pg.evaluate(sel => { const e = document.querySelector(sel); return !!(e && e.offsetParent && e.getBoundingClientRect().height); }, sel);
+      // La ficha de una leída sin controlar: «Leído» lleno del color de leído y sin tilde (la tilde y el oscuro son de controlado).
+      const unaLeida = D.registros.find(r => r.fuente === 'texto' && r.derivado.tipo_documento === 'RESOLUCION_INSCRIPCION' && !r.derivado.revision && !r.control_ia && !r.planilla_estimaba);
+      await irA(pg, 'expedientes'); await pg.fill('#buscar', unaLeida.derivado.expediente); await pg.waitForTimeout(450);
+      await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
+      const pasos = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.det .escalera .esc')].map(e => ({ cls: e.className, t: e.textContent, fondo: getComputedStyle(e).backgroundColor })));
+      const lei = pasos.find(e => /^Leído/.test(e.t));
+      control('la ficha: «Leído» va lleno del color de leído y sin tilde, distinto de «controlado»', !!lei && /\blei\b/.test(lei.cls) && !/✓/.test(lei.t) && lei.fondo === 'rgb(85, 101, 122)', JSON.stringify(pasos));
+      await pg.fill('#buscar', ''); await pg.waitForTimeout(450);
+      const enlaces = await pg.evaluate(() => [...document.querySelectorAll('#filas .ver-mapa')].map(a => a.textContent));
+      control('la lista: lo que no está en el mapa lo dice así, nunca «sin ubicar»', enlaces.includes('no está en el mapa') && !enlaces.some(t => /sin ubicar/.test(t)), [...new Set(enlaces)].join(' | '));
+      // La Planilla (en el kit no está en el menú, pero se dibuja igual): la aclaración del criterio y la ubicación.
+      const pla = await pg.evaluate(() => ({ vacia: document.getElementById('siaVacia').textContent.replace(/\s+/g, ' '), ubic: document.getElementById('siaCatastroCuerpo').textContent }));
+      control('la Planilla sin cargar dice que estima solo por la antigüedad de la posesión, según el criterio', /elegible o no elegible por la antigüedad de la posesión, según el criterio en uso/.test(pla.vacia), pla.vacia.slice(0, 200));
+      control('la Planilla: lo ubicado por la localidad no se dibuja en el mapa grande (el del Resumen sí)', /por la localidad \(aproximado: el mapa grande no lo dibuja\)/.test(pla.ubic), pla.ubic.replace(/\s+/g, ' ').slice(0, 200));
+      // «Ubicar en Catastro lo que falta» no pierde el ícono después de tocarlo.
+      await pg.evaluate(() => document.getElementById('btnSIAUbicar').click()); await pg.waitForTimeout(800);
+      const ub = await pg.evaluate(() => { const b = document.getElementById('btnSIAUbicar'); return { svg: !!b.querySelector('svg'), t: (b.querySelector('span') || {}).textContent }; });
+      control('«Ubicar en Catastro lo que falta» conserva el ícono y el texto después de usarlo', ub.svg && ub.t === 'Ubicar en Catastro lo que falta', JSON.stringify(ub));
+      // Configuración: un solo botón principal lleno.
+      await irA(pg, 'config');
+      const llenos = await pg.evaluate(() => [...document.querySelectorAll('#v-config button')].filter(b => b.offsetParent && b.getBoundingClientRect().height && !b.classList.contains('sec') && !b.classList.contains('chip')).map(b => b.textContent.trim()));
+      control('Configuración: un solo botón principal lleno', llenos.length <= 1, llenos.join(' | '));
+      // El mapa grande: el + y el − con la letra de la página, y el enlace de la atribución en el azul.
+      await irA(pg, 'mapa'); await pg.waitForTimeout(500);
+      const lf = await pg.evaluate(() => { const z = document.querySelector('.leaflet-control-zoom-in'), a = document.querySelector('.leaflet-control-attribution a');
+        return { letra: z ? getComputedStyle(z).fontFamily : '', color: a ? getComputedStyle(a).color : '' }; });
+      control('el mapa grande: el zoom en Plus Jakarta Sans y la atribución en el azul de la marca', /Plus Jakarta Sans/.test(lf.letra) && lf.color === 'rgb(0, 69, 127)', JSON.stringify(lf));
+      // Con Tab a 760 px, lo que toma el foco no queda debajo de las pestañas de abajo.
+      for (const w of [760, 390]) {
+        await pg.setViewportSize({ width: w, height: 1000 }); await irA(pg, 'resumen');
+        await pg.evaluate(() => { if (document.activeElement) document.activeElement.blur(); window.scrollTo(0, 0); });
+        const tapados = [];
+        for (let k = 0; k < 60; k++) {
+          await pg.keyboard.press('Tab');
+          const x = await pg.evaluate(() => { const a = document.activeElement; if (!a || a === document.body || a.closest('nav')) return null;
+            const r = a.getBoundingClientRect(), m = document.querySelector('nav .menu').getBoundingClientRect(); return r.height && r.bottom > m.top + 1 ? (a.id || a.textContent.trim().slice(0, 30)) : null; });
+          if (x) tapados.push(x);
+        }
+        control(`a ${w} px, con Tab ningún foco queda debajo de las pestañas`, !tapados.length, tapados.slice(0, 4).join(' | '));
+      }
+      // En oscuro, el anillo del foco es el celeste (la marca oscura no llega a 3:1 sobre la tarjeta).
+      await pg.setViewportSize({ width: 1360, height: 1000 }); await irA(pg, 'resumen');
+      await pg.evaluate(() => { document.documentElement.setAttribute('data-tema', 'oscuro'); document.getElementById('resExcel').focus(); });
+      let anillo = '';
+      for (let k = 0; k < 6 && !anillo; k++) { await pg.keyboard.press('Tab'); anillo = await pg.evaluate(() => document.activeElement.matches('a.rs-cifra') ? getComputedStyle(document.activeElement).outlineColor : ''); }
+      control('en oscuro, el anillo del foco es celeste', anillo === 'rgb(108, 174, 229)', anillo);
+      control('sin errores de JavaScript (lo demás de la revisión)', !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
+      await pg.context().close();
+    }
+    // ── 10. Configuración para quien no administra: sin la clave de la IA; Consulta, sin «Lectura con IA» ──
+    for (const rol of ['editor', 'veedor']) {
+      const pg = await abrir(nav, { rol, D: datos({ conPlanilla: false }), ancho: 1360 });
+      await irA(pg, 'config');
+      const c = await pg.evaluate(() => { const v = id => { const e = document.getElementById(id); return !!(e && e.offsetParent && e.getBoundingClientRect().height); };
+        return { clave: v('apiKey'), version: v('modelo'), panel: v('panelApp'), leer: v('btnCompletar') }; });
+      if (rol === 'editor') control('Configuración (Revisión): sin la clave ni la versión de la IA, con «Leer con IA…»', !c.clave && !c.version && c.leer, JSON.stringify(c));
+      else control('Configuración (Consulta): sin el panel de la IA', !c.panel && !c.clave, JSON.stringify(c));
+      control(`sin errores de JavaScript (Configuración, ${ROL[rol]})`, !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
+      await pg.context().close();
     }
     const mal = resultados.filter(r => !r.ok);
     console.log(`\n${resultados.length - mal.length} de ${resultados.length} controles bien · Chromium ${nav.version()} · ${Math.round((Date.now() - t0) / 1000)} s`);
