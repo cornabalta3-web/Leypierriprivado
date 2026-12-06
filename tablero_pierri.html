@@ -497,6 +497,114 @@ body.mapa-completo{overflow:hidden}
 /* Los bloques de cada pantalla. Van al final para pisar lo de arriba sin reescribirlo. */
 
 /* ═══ RESUMEN ═══ */
+/* «¿Son elegibles?»: la respuesta arriba (tres cifras y una barra), debajo el mapa a la izquierda y, a la derecha, los
+   departamentos, lo que todavía puede cambiar y el acierto de la planilla; al pie, una línea con lo que afina la respuesta.
+   Los colores del resultado: rs-c-e celeste, rs-c-n rojo, rs-c-s gris; en cada uno, controlado oscuro con ✓, leído lleno y
+   estimado rayado sobre su tinte. Las clases llevan «rs-» para no chocar con las de otras pantallas. */
+.rs-cuerpo{display:flex;flex-direction:column;gap:24px}
+#avisoCorte:empty{display:none}
+.rs-tarjeta{background:var(--blanco);border:1px solid var(--linea);border-radius:var(--r);padding:24px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rs-c-e{--c:var(--eleg);--c-osc:var(--eleg-osc);--c-tinte:var(--eleg-tinte)}
+.rs-c-n{--c:var(--no-eleg);--c-osc:var(--no-eleg-osc);--c-tinte:var(--no-eleg-tinte)}
+.rs-c-s{--c:var(--sin-fecha);--c-osc:var(--sin-fecha-osc);--c-tinte:var(--sin-fecha-tinte)}
+.rs-nota{margin:0;font-size:12.5px;line-height:1.45;color:var(--texto2)}
+.rs-nota a,.rs-pie a,.rs-cab a{color:var(--acento)}
+/* La respuesta */
+.rs-respuesta{padding:28px;gap:18px}
+.rs-cifras{display:flex;flex-wrap:wrap;align-items:flex-end;gap:20px 56px}
+.rs-otras{display:flex;flex-wrap:wrap;gap:20px 56px}
+.rs-cifra{display:flex;flex-direction:column;gap:2px;min-width:0;color:inherit;text-decoration:none;border-radius:var(--r3);padding:6px 10px;margin:-6px -10px}
+a.rs-cifra:hover{background:var(--suave)}
+a.rs-cifra:hover .rs-n{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px;text-decoration-color:var(--c,var(--linea2))}
+a.rs-cifra:focus-visible{outline:2px solid var(--marca);outline-offset:0}
+.rs-rot{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;font-weight:600;color:var(--texto-medio)}
+.rs-rot .tag{font-weight:600}
+.rs-cuadro{width:12px;height:12px;border-radius:3px;flex:none;background:var(--c)}
+.rs-n{font-size:40px;line-height:1.05;font-weight:800;letter-spacing:-.02em;color:var(--texto)}
+.rs-grande .rs-n{font-size:68px}
+.rs-n.rs-raya{color:var(--texto3)}
+.rs-pct{font-size:15px;color:var(--texto2)}
+.rs-barra{display:flex;height:28px;border-radius:8px;overflow:hidden;gap:2px}
+.rs-g{display:flex;gap:2px;min-width:6px}
+.rs-t{display:flex;align-items:center;justify-content:center;min-width:3px;overflow:hidden;font-style:normal;font-size:12px;font-weight:800;line-height:1;color:#fff}
+.rs-t.ctrl{background:var(--c-osc)} .rs-t.lei{background:var(--c)}
+.rs-t.est,.rs-dbarra i.est{background:repeating-linear-gradient(135deg,var(--c) 0 3px,var(--c-tinte) 3px 8px)}
+.rs-ley{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 24px;font-size:13px;color:var(--texto2)}
+.rs-ley-cert{display:inline-flex;flex-wrap:wrap;gap:6px 18px}
+.rs-ley-cert>span{display:inline-flex;align-items:center}
+/* Dónde, a la izquierda; a la derecha, una columna con las otras tres. Sin mapa, el departamento pasa a la izquierda. */
+.rs-fila{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px}
+.rs-fila.sin-mapa{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.rs-col{display:flex;flex-direction:column;gap:24px;min-width:0}
+.rs-col>.rs-donde{flex:1}
+.rs-cab{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
+.rs-cab h2{font-size:18px;font-weight:700;letter-spacing:0}
+.rs-cab a{font-size:14px;font-weight:600}
+/* El mapa: los departamentos en gris y un punto por localidad (rs-p1 a rs-p5: 70 % o más … menos de 40 % de elegibles). */
+.rs-ley-mapa{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--texto-medio)}
+.rs-ley-mapa b{font-weight:600}
+.rs-ley-mapa span{display:inline-flex;align-items:center;gap:6px}
+.rs-ley-mapa i{width:12px;height:12px;border-radius:50%;background:var(--p)}
+.rs-p1{--p:var(--prop-1)} .rs-p2{--p:var(--prop-2)} .rs-p3{--p:var(--prop-3)} .rs-p4{--p:var(--prop-4)} .rs-p5{--p:var(--prop-5)}
+.rs-mapa{display:block;width:100%;max-width:460px;height:auto;margin:4px auto 0}
+.rs-mapa .rs-deps-mapa path{fill:var(--fondo);stroke:var(--linea2);stroke-width:.7;stroke-linejoin:round}
+.rs-mapa circle{fill:var(--p);stroke:var(--blanco);stroke-width:1.2;cursor:pointer}
+.rs-mapa circle:hover{stroke:var(--texto);stroke-width:2}
+/* Por departamento: nombre, la barra 100 % (elegible, no elegible, sin fecha; rayado lo estimado), el % de elegibles y el total. */
+.rs-dep{display:grid;grid-template-columns:minmax(96px,160px) minmax(0,1fr) 44px 58px;align-items:center;gap:10px;font-size:14px;color:inherit;text-decoration:none;padding:6px 8px;margin:0 -8px;border-radius:8px}
+a.rs-dep:hover{background:var(--suave)}
+a.rs-dep:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
+.rs-dep-cab{font-size:12px;color:var(--texto2);padding-top:0;padding-bottom:0}
+.rs-dep-cab span:nth-child(n+3),.rs-dep b,.rs-dep-t{text-align:right}
+.rs-dep-filas{display:flex;flex-direction:column}
+.rs-dep-n{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.rs-dep b{font-weight:700;white-space:nowrap}
+.rs-dep-t{color:var(--texto2)}
+.rs-dbarra{display:flex;height:12px;border-radius:4px;overflow:hidden;gap:2px}
+.rs-dbarra .rs-g{gap:0;min-width:3px}
+.rs-dbarra i{display:block;min-width:2px} .rs-dbarra i.lei{background:var(--c)}
+.rs-deps:not(.todos) .rs-extra{display:none}
+.rs-cab a.rs-solo-movil{display:none}
+/* Lo que todavía puede cambiar: llena en el azul de la marca para quien carga; clara para quien solo consulta. */
+.rs-borde{gap:10px}
+.rs-borde h2{font-size:15px;font-weight:600;letter-spacing:0;color:var(--texto-medio)}
+.rs-bn{font-size:44px;line-height:1;font-weight:800;letter-spacing:-.02em}
+.rs-bsub{margin:0;font-size:16px;font-weight:600;line-height:1.35}
+.rs-blinea{margin:0;font-size:14px;line-height:1.45;color:var(--texto2)}
+.rs-borde a{font-weight:700;color:var(--acento);align-self:flex-start}
+.rs-borde.lleno{--b-rot:#BFD9F2;--b-linea:#DCEBF8;background:var(--marca);border-color:var(--marca);color:#fff}
+:root[data-tema="oscuro"] .rs-borde.lleno{--b-rot:#E3EEF9;--b-linea:#E3EEF9}
+@media (prefers-color-scheme: dark){:root:not([data-tema="claro"]) .rs-borde.lleno{--b-rot:#E3EEF9;--b-linea:#E3EEF9}}
+.rs-borde.lleno h2{color:var(--b-rot)} .rs-borde.lleno .rs-blinea{color:var(--b-linea)}
+.rs-borde.lleno button{margin-top:6px;min-height:48px;background:#fff;border-color:#fff;color:var(--marca);font-size:15px;font-weight:700}
+.rs-borde.lleno button:hover{background:#E8F1FA;border-color:#E8F1FA}
+.rs-borde.lleno button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.rs-borde.claro{background:var(--info2);border-color:color-mix(in srgb,var(--info) 18%,transparent)}
+/* El acierto de la planilla: la cifra de la muestra al azar y, debajo, la de todo lo leído. */
+.rs-acierto{flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px 16px;padding:20px 24px}
+.rs-an{font-size:34px;line-height:1;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+.rs-atxt{display:flex;flex-direction:column;gap:4px;flex:1 1 200px;min-width:0}
+.rs-atxt>p:first-child{margin:0;font-size:14px;line-height:1.4;color:var(--texto-medio)}
+.rs-pie{margin:0;font-size:13px;line-height:1.5;color:var(--texto2)}
+/* Sin datos: una tarjeta con un solo botón principal. */
+.rs-vacio .cuerpo{padding:28px;gap:12px}
+.rs-vacio h2{font-size:20px;font-weight:800}
+.rs-vacio p{margin:0;max-width:720px;color:var(--texto2)}
+@media (max-width:1100px){.rs-fila,.rs-fila.sin-mapa{grid-template-columns:minmax(0,1fr)} .rs-mapa{max-width:400px}}
+/* En el teléfono, todo en una columna: Elegibles arriba y las otras dos lado a lado; cinco departamentos. */
+@media (max-width:760px){
+  .rs-cuerpo,.rs-col{gap:18px}
+  .rs-tarjeta{padding:18px}
+  .rs-respuesta{padding:20px;gap:16px}
+  .rs-cifras{flex-direction:column;align-items:stretch;gap:14px}
+  .rs-otras{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+  .rs-grande .rs-n{font-size:56px}
+  .rs-n{font-size:32px}
+  .rs-dep{grid-template-columns:minmax(0,1.4fr) minmax(52px,1fr) 40px 44px;gap:8px}
+  .rs-deps:not(.todos) .rs-extra-movil{display:none}
+  .rs-cab a.rs-solo-movil{display:inline}
+  .rs-bn{font-size:38px}
+}
 /* ─ Fin de RESUMEN ─
    Este comentario separa los bloques: cada parte escribe solo debajo de su título,
    así al juntar el trabajo no se pisan.
@@ -733,15 +841,24 @@ body.mapa-completo{overflow:hidden}
   </section>
 
   <section class="vista oculto" id="v-resumen">
-    <div class="cab"><div><h1>Resumen</h1><p id="avisoCorte"></p></div></div>
-    <div class="panel oculto" id="resumenVacio"><div class="cuerpo" style="padding:22px 24px;gap:10px" id="resumenVacioCuerpo"></div></div>
-    <!-- Tres bloques: cuántos son elegibles (con su composición), qué falta (un solo próximo paso por expediente) y dónde están. -->
-    <div id="resumenCuerpo" style="display:flex;flex-direction:column;gap:18px">
-      <section class="protagonista" id="protagonista" aria-labelledby="hCuantos"></section>
-      <div class="dos" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)">
-        <section class="panel" aria-labelledby="hFalta"><div class="cabp"><div><h2 id="hFalta" class="rotulo-bloque">Qué falta</h2><span class="sub">un solo próximo paso por expediente</span></div></div><div class="cuerpo pasos" id="pasos"></div></section>
-        <section class="panel" aria-labelledby="hDonde"><div class="cabp"><div><h2 id="hDonde" class="rotulo-bloque">Dónde</h2><span class="sub" id="subRanking">elegibles por localidad</span></div></div><div class="cuerpo ranking" id="ranking"></div></section>
+    <!-- La respuesta primero: cuántos son elegibles, dónde están y qué puede cambiar todavía. Lo dibuja pintarMetricas; los
+         clics van delegados en esta sección (data-lista, data-loc, data-dep, data-ir, data-accion). -->
+    <div class="cab"><div><h1>¿Son elegibles?</h1><p id="avisoCorte"></p></div>
+      <div class="acciones oculto" id="resAcciones"><button id="resExcel" class="sec ic" title="Todos los expedientes, sin filtros, en un archivo que abre Excel: títulos y valores en castellano, fechas dd/mm/aaaa y de dónde sale cada fila"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Bajar todo en Excel</span></button></div></div>
+    <div class="panel rs-vacio oculto" id="resumenVacio"><div class="cuerpo" id="resumenVacioCuerpo"></div></div>
+    <div id="resumenCuerpo" class="rs-cuerpo">
+      <section class="rs-tarjeta rs-respuesta" id="protagonista" aria-label="La respuesta"></section>
+      <div class="rs-fila">
+        <div class="rs-col" id="rsIzq">
+          <section class="rs-tarjeta rs-donde" id="rsDonde" aria-labelledby="hDonde"></section>
+        </div>
+        <div class="rs-col" id="rsDer">
+          <section class="rs-tarjeta rs-deps" id="rsDeps" aria-labelledby="hDeps"></section>
+          <section class="rs-tarjeta rs-borde" id="rsBorde" aria-labelledby="hBorde"></section>
+          <section class="rs-tarjeta rs-acierto oculto" id="rsAcierto" aria-labelledby="hAcierto"></section>
+        </div>
       </div>
+      <p class="rs-pie" id="rsPie"></p>
     </div>
   </section>
 
@@ -2878,8 +2995,9 @@ window.PierriPasos = Object.freeze({ certeza, proximoPaso, PASOS, contarPasos, c
  * ¿Cuánto acierta la planilla? Dos renglones, siempre juntos: en la muestra al azar (el que vale, porque no depende de
  * qué se leyó primero) y en todo lo leído (no es al azar: se piden primero las del borde). Hasta 30 comparadas va como
  * "x de y"; desde 31, en porcentaje. v = resumen.planilla.validacion (pierri_sia.js, compararConLeidas).
- * @returns {{muestra: string, todo: string, cifraMuestra: ?string, cifraTodo: ?string}} HTML las dos primeras y texto las
- *   dos cifras sueltas ("27 de 30", "87 % de 94"; null si no hay con qué medir), sin datos de archivos (solo números)
+ * @returns {{muestra: string, todo: string, cifraMuestra: ?string, cifraTodo: ?string, muestraSi: number, muestraDe: number,
+ *   todoSi: number, todoDe: number}} HTML las dos primeras y texto las dos cifras sueltas ("27 de 30", "87 % de 94"; null si
+ *   no hay con qué medir); además, cuántas coinciden (Si) de cuántas comparadas (De), sin datos de archivos (solo números)
  */
 function aciertoPlanilla(v){
   v = v || {}; const m = v.muestra || {}, cmp = Number(v.comparadas) || 0, mc = Number(m.comparadas) || 0;
@@ -2890,7 +3008,9 @@ function aciertoPlanilla(v){
     : `En la muestra al azar todavía no se puede medir: ${m.expedientes ? `son ${miles(m.expedientes)} expedientes (1 de cada 200 por su número) y ninguno tiene la resolución leída con fecha` : 'ningún expediente de la muestra tiene la resolución leída'}.`;
   const todo = cmp ? `En todo lo leído coincide en ${cuanto(v.coinciden, cmp)} (no es al azar: se piden primero las del borde).`
     : 'En todo lo leído todavía no se puede medir: ninguno de sus expedientes tiene la resolución leída.';
-  return { muestra, todo, cifraMuestra: mc ? cifra(Number(m.coinciden) || 0, mc) : null, cifraTodo: cmp ? cifra(Number(v.coinciden) || 0, cmp) : null };
+  return { muestra, todo, cifraMuestra: mc ? cifra(Number(m.coinciden) || 0, mc) : null, cifraTodo: cmp ? cifra(Number(v.coinciden) || 0, cmp) : null,
+    // Los números sueltos, para que el Resumen arme su cifra grande con la misma regla de 30.
+    muestraSi: Number(m.coinciden) || 0, muestraDe: mc, todoSi: Number(v.coinciden) || 0, todoDe: cmp };
 }
 
 /**
@@ -3383,124 +3503,259 @@ function contarClases(D){
     if(c.endsWith('_BORDE')) o.borde++; }
   o.ev = o.ant + o.pos + o.sin; return o;
 }
+/*
+ * ── EL RESUMEN: «¿Son elegibles?» ───────────────────────────────────────────────────────────────────────────────────
+ * La respuesta primero: cuántos son elegibles, no elegibles y sin fecha (con la certeza de cada parte), dónde están, qué
+ * puede cambiar todavía y cuánto acierta la planilla. Todo sale de una sola pasada por los registros (con la planilla son
+ * decenas de miles y se vuelve a dibujar al cambiar el criterio).
+ */
+/**
+ * El resultado de un expediente para contarlo, con la misma regla que contarClases: 'ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'
+ * (sin fecha, también la que quedó con dudas), 'NO_APLICA' (no ordena la inscripción, o un trámite anulado o archivado),
+ * o null: un PDF sin leer de un expediente que sigue estimado, que ya cuenta en la estimación.
+ */
+function grupoResultado(d){
+  const c = cl(d);
+  if(c === 'NO_APLICA') return 'NO_APLICA';
+  if(d.sigue_estimada && c === 'REVISAR') return null;
+  return c.startsWith('ELEGIBLE') ? 'ELEGIBLE' : c.startsWith('NO_ELEGIBLE') ? 'NO_ELEGIBLE' : 'SIN_DATO';
+}
+/** Los 26 departamentos bien escritos, para mostrar: la tabla de códigos y Catastro los traen en mayúsculas y abreviados. */
+const DEPS_NOMBRE = ['Calamuchita', 'Capital', 'Colón', 'Cruz del Eje', 'General Roca', 'General San Martín', 'Ischilín', 'Juárez Celman', 'Marcos Juárez',
+  'Minas', 'Pocho', 'Presidente Roque Sáenz Peña', 'Punilla', 'Río Cuarto', 'Río Primero', 'Río Seco', 'Río Segundo', 'San Alberto', 'San Javier',
+  'San Justo', 'Santa María', 'Sobremonte', 'Tercero Arriba', 'Totoral', 'Tulumba', 'Unión'];
+let DEP_LINDO = null;   // clave del nombre → nombre bien escrito; se arma la primera vez (claveDep está más abajo)
+const depLindo = n => { if(!DEP_LINDO) DEP_LINDO = new Map(DEPS_NOMBRE.map(x => [claveDep(x), x]));
+  return DEP_LINDO.get(claveDep(n)) || String(n || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase()); };
+/**
+ * El contorno de la provincia para el mapa del Resumen: los 26 departamentos del GeoJSON de IDECOR que ya lleva el
+ * Tablero, proyectados a un dibujo de 430 de ancho (la longitud achicada por el coseno de la latitud media). Se arma una
+ * sola vez. proyectar(lat, lon) da [x, y], o null si el punto cae fuera de la provincia.
+ */
+let FORMA_PROV;
+function formaProvincia(){
+  if(FORMA_PROV !== undefined) return FORMA_PROV;
+  const feats = (window.DEPARTAMENTOS && window.DEPARTAMENTOS.features) || [];
+  const anillosDe = g => !g ? [] : g.type === 'MultiPolygon' ? g.coordinates.flat() : g.type === 'Polygon' ? g.coordinates : [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for(const f of feats) for(const a of anillosDe(f.geometry)) for(const [lo, la] of a){ x0 = Math.min(x0, lo); x1 = Math.max(x1, lo); y0 = Math.min(y0, la); y1 = Math.max(y1, la); }
+  if(!(x1 > x0 && y1 > y0)) return FORMA_PROV = null;
+  const W = 430, PAD = 8, kx = Math.cos((y0 + y1) / 2 * Math.PI / 180), s = (W - 2 * PAD) / ((x1 - x0) * kx), H = Math.round((y1 - y0) * s + 2 * PAD);
+  const xy = (lo, la) => [PAD + (lo - x0) * kx * s, PAD + (y1 - la) * s];
+  const caminos = feats.map(f => ({ nombre: depLindo(f.properties && f.properties.n),
+    d: anillosDe(f.geometry).map(a => 'M' + a.map(([lo, la]) => xy(lo, la).map(v => v.toFixed(1)).join(',')).join('L') + 'Z').join('') }));
+  const M = 0.3;   // un poco de tolerancia en el borde de la provincia
+  const proyectar = (la, lo) => la < y0 - M || la > y1 + M || lo < x0 - M || lo > x1 + M ? null : xy(lo, la);
+  return FORMA_PROV = { W, H, caminos, proyectar };
+}
+/** Las cinco clases del mapa del Resumen: la proporción de elegibles en cada localidad (la 3 es el punto medio, gris). */
+const CLASES_PROP = [[0.7, '70 % o más'], [0.6, '60 a 70 %'], [0.5, '50 a 60 %'], [0.4, '40 a 50 %'], [-1, 'menos de 40 %']];
+const claseProp = p => CLASES_PROP.findIndex(([desde]) => p >= desde) + 1;
+/** Los tres resultados que se cuentan, con su nombre y su color (rs-c-e celeste, rs-c-n rojo, rs-c-s gris). */
+const RES_RESUMEN = [['ELEGIBLE', 'Elegibles', 'e'], ['NO_ELEGIBLE', 'No elegibles', 'n'], ['SIN_DATO', 'Sin fecha', 's']];
+let depsTodos = false;   // «Ver los 26»: queda abierto aunque se vuelva a dibujar
+/**
+ * Una sola pasada: los tres resultados partidos por certeza, lo que no se cuenta, el borde sin controlar, los pasos, las
+ * localidades (con su punto) y los departamentos. Las cifras cuentan lo mismo que la lista de Expedientes con ese filtro.
+ */
+function contarResumen(){
+  const vacio3 = () => ({ controlado: 0, leido: 0, estimado: 0 });
+  const o = { T: { ELEGIBLE: vacio3(), NO_ELEGIBLE: vacio3(), SIN_DATO: vacio3() }, noAplica: 0, cerrados: 0, leidas: 0, total: 0, nPlan: 0,
+    borde: { eleg: 0, no: 0, est: 0, lei: 0, ctrl: 0 }, pasos: {}, locs: new Map(), deps: new Map(), sinLoc: 0, sinDep: 0, RL: [], DP: [] };
+  PASOS.forEach(p => o.pasos[p] = 0);
+  for(const r of registros){
+    const d = r.derivado, est = deLaPlanilla(r);
+    if(est){ o.DP.push(d); o.nPlan++; if(cerrado(d)) o.cerrados++; } else { o.RL.push(d); o.leidas++; }
+    if(!d.sigue_estimada) o.total++;
+    const p = proximoPaso(r); if(p) o.pasos[p]++;
+    const g = grupoResultado(d);
+    if(!g) continue;
+    if(g === 'NO_APLICA'){ if(!est) o.noAplica++; continue; }
+    const ce = certeza(r); o.T[g][ce]++;
+    const eleg = g === 'ELEGIBLE';
+    if(cl(d).endsWith('_BORDE')){ const b = o.borde; if(ce === 'controlado') b.ctrl++; else { b[eleg ? 'eleg' : 'no']++; b[est ? 'est' : 'lei']++; } }
+    // Dónde: el departamento y la localidad (dos localidades que se llaman igual en departamentos distintos van por separado).
+    const k = dep(d), x = k === '(SIN DEPARTAMENTO)' ? null : (o.deps.get(k) || o.deps.set(k, { nombre: k, n: 0, ELEGIBLE: [0, 0], NO_ELEGIBLE: [0, 0], SIN_DATO: [0, 0] }).get(k));
+    if(x){ x.n++; x[g][est ? 1 : 0]++; } else o.sinDep++;
+    const nl = loc(d); if(nl === '(SIN LOCALIDAD)'){ o.sinLoc++; continue; }
+    const kl = nl + '|' + k; let l = o.locs.get(kl);
+    if(!l) o.locs.set(kl, l = { nombre: nl, dep: k, n: 0, eleg: 0, est: 0, aLat: null, aLon: null, sLat: 0, sLon: 0, sN: 0 });
+    l.n++; if(eleg) l.eleg++; if(est) l.est++;
+    // El punto de la localidad: el que le dio la tabla de localidades (ubicación aproximada) o, si no hay, el promedio de sus parcelas.
+    const gg = d.geo; if(gg && gg.lat != null && gg.lon != null){ if(gg.ubicacion_aproximada){ if(l.aLat == null){ l.aLat = +gg.lat; l.aLon = +gg.lon; } } else { l.sLat += +gg.lat; l.sLon += +gg.lon; l.sN++; } }
+  }
+  return o;
+}
+/** Cuántos de cada certeza, en palabras («566 controlados, 1.902 leídos sin controlar, …»); sin los ceros. */
+const partesCerteza = x => [[x.controlado, 'controlados'], [x.leido, 'leídos sin controlar'], [x.estimado, 'estimados con la planilla']].filter(([n]) => n).map(([n, t]) => `${miles(n)} ${t}`).join(', ');
 function pintarMetricas(){
-  const RLr = registros.filter(r => !deLaPlanilla(r)), DPr = registros.filter(deLaPlanilla);
-  const RL = RLr.map(r => r.derivado), DP = DPr.map(r => r.derivado), nPlan = DP.length;
-  // Lo leído y lo estimado con la planilla se cuentan por separado y recién después se suman: así cada cifra que mezcla
-  // dice cuánto es de cada uno, y la parte leída más la estimada da el total.
-  const L = contarClases(RL), E = contarClases(DP), N = L.ant + E.ant, M = L.ev + E.ev;
-  const pct = (a, b) => b ? Math.round(a / b * 100) : 0, cfg = config(), corte = cfg.fechaCorte.split('-').reverse().join('/');
-  const vacio = !registros.length;
-  $('resumenVacio').classList.toggle('oculto', !vacio); $('resumenCuerpo').classList.toggle('oculto', vacio);
-  pintarEscenario(RL, DP, N, vacio);
-  // La bajada: lo que hay cargado y el criterio en uso, en una línea.
-  const pl = resumenSrv.planilla || {}, nCtrl = RLr.filter(r => certeza(r) === 'controlado').length;
-  // Los trámites que la planilla da por anulados o archivados (sin resolución leída) no se cuentan en ninguna cifra.
-  const nCerr = DP.filter(cerrado).length;
+  const o = contarResumen(), T = o.T, nPlan = o.nPlan, vacio = !registros.length;
+  const tot = k => T[k].controlado + T[k].leido + T[k].estimado, N = tot('ELEGIBLE'), M = N + tot('NO_ELEGIBLE') + tot('SIN_DATO');
+  const cfg = config();
+  $('resumenVacio').classList.toggle('oculto', !vacio); $('resumenCuerpo').classList.toggle('oculto', vacio); $('resAcciones').classList.toggle('oculto', vacio);
+  pintarEscenario(o.RL, o.DP, N, vacio);
+  // La bajada, en una línea: cuántos expedientes (los anulados o archivados, aparte), cuántas resoluciones leídas y el criterio.
   $('avisoCorte').textContent = vacio ? '' : [!SERVIDOR && origenNombre ? 'archivo ' + origenNombre : null,
-    nPlan ? plural((pl.expedientes || nPlan) - nCerr, 'expediente de la planilla de trámites', 'expedientes de la planilla de trámites')
-      + (nCerr ? `, sin contar ${plural(nCerr, 'trámite anulado o archivado', 'trámites anulados o archivados')}` : '') : null,
-    plural(RL.length, 'resolución leída', 'resoluciones leídas') + (nCtrl ? ` (${plural(nCtrl, 'controlada', 'controladas')})` : ''),
-    (cfg.regla === 'CORTE_FIJO' ? `corte: posesión anterior al ${corte}` : 'criterio: diez años de posesión al día de hoy') + ` (±${cfg.margenBordeMeses} ${cfg.margenBordeMeses === 1 ? 'mes' : 'meses'})`].filter(Boolean).join(' · ');
-  // Sin nada cargado, el Resumen dice por dónde empezar en vez de mostrar ceros.
+    nPlan ? plural(o.total - o.cerrados, 'expediente', 'expedientes') + (o.cerrados ? ` (${plural(o.cerrados, 'anulado o archivado', 'anulados o archivados')}, aparte)` : '') : null,
+    plural(o.leidas, 'resolución leída', 'resoluciones leídas'),
+    cfg.regla === 'CORTE_FIJO' ? `corte: posesión anterior al ${isoATexto(cfg.fechaCorte)}` : 'criterio: diez años de posesión al día de hoy'].filter(Boolean).join(' · ');
+  // Sin nada cargado, el Resumen dice por dónde empezar en vez de mostrar ceros (un solo botón principal).
   if(vacio){
     $('resumenVacioCuerpo').innerHTML = !puedeCargar()
-      ? '<h2 style="font-size:18px">Todavía no hay datos</h2><p style="margin:0;max-width:760px">Cuando se carguen la planilla de trámites y las resoluciones, acá se ve cuántos expedientes son elegibles por la antigüedad de la posesión.</p>'
-      : `<h2 style="font-size:18px">Para empezar</h2><p style="margin:0;max-width:760px">${WEB
+      ? '<h2>Todavía no hay datos</h2><p>Cuando se carguen la planilla de trámites y las resoluciones, acá se ve cuántos expedientes son elegibles por la antigüedad de la posesión.</p>'
+      : `<h2>Para empezar</h2><p>${WEB
           ? 'Cargá la planilla de trámites (SIA) en <b>Planilla de trámites</b>; después, en <b>Cargar y cruzar</b>, los PDF de las resoluciones para confirmar y el Padrón del Registro.'
           : SERVIDOR ? 'Cargá los PDF de las resoluciones en <b>Cargar y cruzar</b>; después, ahí mismo, el Padrón del Registro y el inventario de digitalizados.'
           : 'Cargá el archivo con las resoluciones leídas (el resultados.jsonl o el respaldo .json) en <b>Cargar y cruzar</b>.'}</p>
         <div class="acciones">${WEB ? '<button data-ir="planilla">Cargar la planilla de trámites</button><button class="sec" data-ir="cargar">Cargar resoluciones</button>' : '<button data-ir="cargar">Cargar resoluciones</button>'}${SERVIDOR ? '<button class="sec" data-ir="padron">Padrón del Registro</button>' : ''}</div>`;
-    $('resumenVacioCuerpo').querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => ir(b.dataset.ir)));
-    $('pasos').innerHTML = ''; $('ranking').innerHTML = ''; $('protagonista').innerHTML = ''; return;
+    $('protagonista').innerHTML = ''; ['rsDonde', 'rsDeps', 'rsBorde', 'rsAcierto'].forEach(id => $(id).innerHTML = ''); $('rsPie').innerHTML = '';
+    return;
   }
-  // CUÁNTOS. Una sola cifra manda: cuántos son elegibles, de cuántos evaluables. Tocarla abre esa lista en Expedientes.
-  // Con la planilla, debajo, la misma cifra partida en dos que suman: con resolución (las leídas y lo estimado cuya
-  // planilla registra la resolución) y sin resolución (lo estimado cuya planilla no la registra), cada una con qué quiere
-  // decir y tocable. Más abajo y más chico, de qué está hecha: estimados con la planilla (rayado), leídos sin controlar
-  // (lleno) y controlados (con tilde). El recuadro va punteado mientras la cifra incluya estimados.
-  const eleg = r => cl(r.derivado).startsWith('ELEGIBLE');
-  const eCtrl = RLr.filter(r => eleg(r) && certeza(r) === 'controlado').length, eLeido = L.ant - eCtrl, eEst = E.ant;
-  const eConEst = DPr.filter(r => eleg(r) && conResolucion(r.derivado)).length, eConRes = L.ant + eConEst, eSinRes = eEst - eConEst;
-  const parteRes = (n, lista, nombre, explica, est) => `<div class="res-parte${n ? ' clicable' : ''}${est ? ' est' : ''}"${n ? ` data-lista="${lista}" role="button" tabindex="0" title="Ver cuáles son en Expedientes"` : ''}><div class="cab-r"><span class="n">${miles(n)}</span><span class="t">${nombre}</span></div><span class="exp">${explica}</span></div>`;
-  const resDos = nPlan && N ? `<div class="res-dos" role="group" aria-label="Las elegibles, con resolución y sin resolución">`
-    + parteRes(eConRes, 'ELEGIBLE+CON_RESOLUCION', 'con resolución', 'La UEST ya dictó la resolución; el PDF existe y leerlo confirma la fecha.' + (L.ant ? ' Incluye las ya leídas.' : ''), eConEst > 0)
-    + parteRes(eSinRes, 'ELEGIBLE+SIN_RESOLUCION', 'sin resolución', 'El trámite sigue en curso; todavía no hay resolución para leer, y la estimación es solo lo que se declaró al iniciarlo.', true) + '</div>' : '';
-  const chica = nPlan ? ' chica' : '';
-  const tilde = '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
-  const tramo = (n, cls, st) => n ? `<div class="${cls}" style="flex:${n} 1 0;min-width:8px;${st || ''}"></div>` : '';
-  $('protagonista').classList.toggle('est', eEst > 0);
-  const v = pl.validacion || {}, ac = aciertoPlanilla(v);
-  $('protagonista').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h2 class="rotulo-bloque" id="hCuantos">Cuántos</h2>${eEst ? '<span class="tag p-est" title="la cifra suma lo estimado con la planilla de trámites: no se leyó la resolución">incluye estimados</span>' : ''}</div>
-    ${M ? `<div class="cifra-clic clicable" data-lista="ELEGIBLE" role="button" tabindex="0" title="Ver cuáles son en Expedientes"><div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span class="rot">Elegibles</span><span class="cifra">${miles(N)}</span><span class="de">de ${miles(M)} expedientes · ${pct(N, M)} %</span></div></div>
-      ${resDos}
-      <p class="linea"><a href="#" data-lista="NO_ELEGIBLE">${plural(L.pos + E.pos, 'no elegible', 'no elegibles')}</a> · <a href="#" data-lista="SIN_DATO">${miles(L.sin + E.sin)} sin fecha</a>${L.noAplica ? ` · ${plural(L.noAplica, 'resolución leída no ordena', 'resoluciones leídas no ordenan')} la inscripción (no se cuenta${L.noAplica === 1 ? '' : 'n'})` : ''}</p>`
-      : `<div style="display:flex;align-items:baseline;gap:12px"><span class="rot">Elegibles</span><span class="cifra c-g">—</span></div><p class="linea">${RL.length ? 'Ninguna de las resoluciones leídas ordena la inscripción.' : 'Todavía no hay resoluciones leídas.'}</p>`}
-    ${N ? `<div class="barra comp${chica}" role="img" aria-label="${miles(eEst)} estimados con la planilla, ${miles(eLeido)} leídos sin controlar y ${miles(eCtrl)} controlados">${tramo(eEst, 'tramo-est', 'background-color:var(--verde)')}${tramo(eLeido, '', 'background:var(--verde)')}${tramo(eCtrl, 'tramo-ctrl')}</div>
-    <div class="composicion${chica}">${nPlan ? `<span><i class="cuadro tramo-est" style="background-color:var(--verde)"></i><b>${miles(eEst)}</b> estimados con la planilla</span>` : ''}<span><i class="cuadro" style="background:var(--verde)"></i><b>${miles(eLeido)}</b> leídos sin controlar</span><span><i class="cuadro tramo-ctrl">${tilde}</i><b>${miles(eCtrl)}</b> leídos y controlados</span></div>` : ''}
-    ${nPlan ? `<p class="linea"><b>¿Cuánto acierta la planilla?</b> ${ac.muestra}</p><p class="linea">${ac.todo}</p>` : ''}
-    ${M ? `<p class="linea">${queEsElegible()}</p>` : ''}`;
-  pintarPasos(RLr, DPr, nPlan);
-  pintarDonde();
+  pintarRespuesta(o, M, nPlan);
+  // Sin nada que se cuente (solo cédulas, o todo anulado), no hay dónde ni qué cambie: queda la respuesta y el pie.
+  document.querySelector('#v-resumen .rs-fila').classList.toggle('oculto', !M);
+  if(M){ pintarDondeResumen(o); pintarDepartamentosResumen(o); pintarBorde(o.borde, cfg.margenBordeMeses); }
+  pintarAcierto(nPlan);
+  pintarPieResumen(o.pasos);
 }
-// Tocar la cifra principal abre Expedientes con las elegibles (leídas y estimadas, sin otros filtros).
-$('protagonista').addEventListener('click', e => { const t = e.target.closest('[data-lista]'); if(t){ e.preventDefault(); abrirLista(t.dataset.lista); } });
-$('protagonista').addEventListener('keydown', e => { const t = e.target.closest('[data-lista]'); if(t && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); abrirLista(t.dataset.lista); } });
 /**
- * QUÉ FALTA: un renglón por próximo paso (proximoPaso), que suman el total de la lista. Cada renglón abre esa lista.
- * A quien solo consulta se le dice qué falta, sin tono de orden. Sin planilla (el kit) no hay PDF que conseguir.
+ * LA RESPUESTA: las tres cifras (cada una abre su lista), una barra con los tres resultados partidos por certeza
+ * (controlado oscuro con ✓, leído lleno, estimado rayado) y la aclaración del criterio.
  */
-function pintarPasos(RLr, DPr, nPlan){
-  // Sin la planilla no hay PDF que conseguir ni trámites sin resolución; "anulado o archivado", solo si la planilla trae alguno.
-  const n = contarPasos(registros), hace = puedeCargar(), cuantos = PASOS.filter(p => !PASOS_PLANILLA.includes(p) || (p === 'CERRADO' ? n.CERRADO > 0 : nPlan));
-  // Una lectura que no reemplaza a la estimación de su expediente va con ella: no se cuenta dos veces.
-  const total = registros.filter(r => !r.derivado.sigue_estimada).length, conEstim = registros.length - total;
-  const pp = nPlan ? paraPedir() : [[], [], []], borde = pp[0].concat(pp[1]), bEsc = pp[0].length, muestra = pp[2].length;
-  const leer = registros.filter(r => proximoPaso(r) === 'LEER');
-  const sinLeer = leer.filter(r => r.fuente === 'texto_incompleto').length, aparte = leer.filter(deLaPlanilla).length, sinFecha = leer.length - sinLeer - aparte;
-  const primero = t => (hace ? 'primero ' : '') + t;   // a quien solo consulta, sin tono de orden
-  const choques = RLr.filter(r => proximoPaso(r) === 'CONTROLAR' && chocaConPlanilla(r)).length;
-  const noAplica = RLr.filter(r => proximoPaso(r) === 'NADA' && cl(r.derivado) === 'NO_APLICA').length;
-  const sub = {
-    PDF: `${primero(miles(borde.length) + (hace ? ' del borde' : ' son del borde'))}${hayInventario() ? ` (${miles(bEsc)} con la resolución escaneada según el inventario)` : ''}${muestra ? ` y ${miles(muestra)} de la muestra al azar` : ''}`,
-    LEER: [sinLeer && `${miles(sinLeer)} sin leer`, sinFecha && plural(sinFecha, 'leída sin fecha', 'leídas sin fecha'), aparte && `${miles(aparte)} de la planilla con un PDF que no se pudo leer`].filter(Boolean).join(' · '),
-    CONTROLAR: choques ? (hace ? `primero ${choques === 1 ? 'la que no coincide' : `las ${miles(choques)} que no coinciden`} con la planilla` : `${plural(choques, 'no coincide', 'no coinciden')} con la planilla`) : 'leídas automáticamente o con IA, sin controlar',
-    PADRON: 'controladas, con el nombre más de una vez en el Padrón o el año que no cierra',
-    SIN_RES: 'según la planilla; no hay PDF que pedir',
-    CERRADO: 'según la planilla; no se cuentan entre los elegibles ni los no elegibles, y no se pide su PDF',
-    NADA: 'leídas, controladas y cruzadas' + (noAplica ? ` · ${plural(noAplica, 'no ordena la inscripción', 'no ordenan la inscripción')}` : '') };
-  $('pasos').innerHTML = cuantos.map(p => { const x = PASO_NOMBRE[p], v = n[p];
-    return `<div class="paso${v ? ' clicable' : ''}"${v ? ` data-lista="PASO_${p}" role="button" tabindex="0" title="Ver cuáles son en Expedientes"` : ''}><span class="txt"><b>${hace ? x.hacer : x.ver}</b><small>${v ? sub[p] || '' : p === 'NADA' ? 'todavía ninguno' : p === 'SIN_RES' ? 'todos tienen resolución según la planilla' : 'nada pendiente'}</small></span><span class="num ${v ? x.col : 'c-g'}">${miles(v)}</span></div>`; }).join('')
-    + `<p class="mini" style="margin:6px 0 0">Los ${({ 4: 'cuatro', 5: 'cinco', 6: 'seis', 7: 'siete' })[cuantos.length] || miles(cuantos.length)} pasos suman los ${plural(total, 'expediente', 'expedientes')} de la lista: cada uno está en uno solo${conEstim ? ` (${conEstim === 1 ? 'un PDF que no reemplaza a la estimación va' : `${miles(conEstim)} PDF que no reemplazan a la estimación van`} con ella)` : ''}. Es una tarea del sistema, no un paso del trámite.</p>`;
+function pintarRespuesta(o, M, nPlan){
+  const T = o.T, tot = k => T[k].controlado + T[k].leido + T[k].estimado, pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const noAplica = o.noAplica ? `<p class="rs-nota">${plural(o.noAplica, 'resolución leída no ordena', 'resoluciones leídas no ordenan')} la inscripción (no se cuenta${o.noAplica === 1 ? '' : 'n'}).</p>` : '';
+  if(!M){
+    $('protagonista').innerHTML = `<div class="rs-cifras"><div class="rs-cifra rs-grande"><span class="rs-rot"><i class="rs-cuadro rs-c-e" aria-hidden="true"></i>Elegibles</span><span class="rs-n rs-raya">—</span></div></div>
+      <p class="rs-nota">${o.leidas ? 'Ninguna de las resoluciones leídas ordena la inscripción.' : 'Todavía no hay resoluciones leídas.'}</p>${noAplica}`;
+    return;
+  }
+  const estE = T.ELEGIBLE.estimado;
+  const cifra = ([k, nombre, c], grande) => { const n = tot(k);
+    return `<a href="#" class="rs-cifra${grande ? ' rs-grande' : ''}" data-lista="${k}" title="${miles(n)} de ${miles(M)} (${pct(n, M)} %). Ver cuáles son en Expedientes">`
+      + `<span class="rs-rot"><i class="rs-cuadro rs-c-${c}" aria-hidden="true"></i>${nombre}${grande && estE ? ' <span class="tag p-est" title="La cifra suma lo estimado con la planilla de trámites: de esos no se leyó la resolución">incluye estimados</span>' : ''}</span>`
+      + `<span class="rs-n">${miles(n)}</span><span class="rs-pct">${pct(n, M)} %</span></a>`; };
+  const tramo = (n, cls, titulo) => n ? `<i class="rs-t ${cls}" style="flex:${n} 1 0" title="${titulo}: ${miles(n)}">${cls === 'ctrl' && n / M >= 0.05 ? '✓' : ''}</i>` : '';
+  const grupo = ([k, nombre, c]) => { const x = T[k], n = tot(k);
+    return n ? `<span class="rs-g rs-c-${c}" style="flex:${n} 1 0">${tramo(x.controlado, 'ctrl', `${nombre}, controlados`)}${tramo(x.leido, 'lei', `${nombre}, leídos sin controlar`)}${tramo(x.estimado, 'est', `${nombre}, estimados con la planilla`)}</span>` : ''; };
+  const dice = RES_RESUMEN.filter(([k]) => tot(k)).map(([k, nombre]) => `${nombre}: ${miles(tot(k))} (${partesCerteza(T[k])})`).join('. ');
+  $('protagonista').innerHTML = `<div class="rs-cifras">${cifra(RES_RESUMEN[0], true)}<div class="rs-otras">${cifra(RES_RESUMEN[1])}${cifra(RES_RESUMEN[2])}</div></div>
+    <div class="rs-barra" role="img" aria-label="${dice}.">${RES_RESUMEN.map(grupo).join('')}</div>
+    <div class="rs-ley"><span class="rs-ley-cert"><span><i class="marca m-ctrl" aria-hidden="true">✓</i>controlado</span><span><i class="marca m-lei" aria-hidden="true"></i>lleno: leído</span>${nPlan ? '<span><i class="marca m-est" aria-hidden="true"></i>rayado: estimado con la planilla</span>' : ''}</span>
+      <span>Solo la antigüedad de la posesión, según el criterio; lo demás se verifica en el trámite.</span></div>${noAplica}`;
 }
-$('pasos').addEventListener('click', e => { const t = e.target.closest('[data-lista]'); if(t) abrirLista(t.dataset.lista); });
-$('pasos').addEventListener('keydown', e => { const t = e.target.closest('[data-lista]'); if(t && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); abrirLista(t.dataset.lista); } });
 /**
- * DÓNDE: las cinco localidades con más elegibles, cada una "N de M" (elegibles de sus evaluables), con la parte estimada
- * rayada. Tocar una abre el mapa con las elegibles de esa localidad, sin arrastrar los filtros que había.
+ * DÓNDE: un mapa dibujado en el momento, sin teselas: los departamentos en gris y un punto por localidad. El tamaño es
+ * cuántos expedientes (raíz), el color la proporción de elegibles; los grandes abajo y los chicos arriba. Tocar un punto
+ * abre el mapa grande con las elegibles de esa localidad. Sin ningún punto, la tarjeta no aparece.
  */
-function pintarDonde(){
-  const m = new Map(); let sinLoc = 0;
-  for(const r of registros){ const d = r.derivado; if(!evaluable(d)) continue; const k = loc(d), e = cl(d).startsWith('ELEGIBLE');
-    if(k === '(SIN LOCALIDAD)'){ if(e) sinLoc++; continue; }
-    if(!m.has(k)) m.set(k, { nombre: k, dep: d.geo && d.geo.dep_nombre || '', total: 0, eleg: 0, est: 0 }); const f = m.get(k); f.total++;
-    if(e){ f.eleg++; if(deLaPlanilla(r)) f.est++; } }
-  const lista = [...m.values()].filter(x => x.eleg).sort((a, b) => b.eleg - a.eleg || b.total - a.total).slice(0, 5), conEst = registros.some(deLaPlanilla);
-  const w = (x, t) => t ? (x / t * 100).toFixed(2) : 0;
-  $('ranking').innerHTML = lista.map(x => `<div class="item" data-loc="${esc(x.nombre)}" role="button" tabindex="0" title="Ver en el mapa las elegibles de ${esc(x.nombre)}"><span>${esc(x.nombre)}<small>${esc(x.dep)}</small></span><span class="cifra">${miles(x.eleg)}<small> de ${miles(x.total)}</small></span><div class="barra"><i class="est" style="width:${w(x.est, x.total)}%"></i><i style="width:${w(x.eleg - x.est, x.total)}%"></i></div></div>`).join('')
-    + (lista.length ? `<p class="mini" style="margin:4px 0 0">${conEst ? 'La parte rayada es lo estimado con la planilla; la llena, lo leído en la resolución. ' : ''}${sinLoc ? `${plural(sinLoc, 'elegible no tiene', 'elegibles no tienen')} localidad. ` : ''}</p><div class="acciones"><a href="#mapa" id="verMapaTodas" style="font-weight:600">Ver todas en el mapa</a></div>`
-      : `<div class="vacio">${sinLoc ? 'Las elegibles todavía no tienen localidad.' : 'Todavía no hay elegibles.'}</div>`);
+function pintarDondeResumen(o){
+  const F2 = formaProvincia(), pts = [], porNombre = new Map(); let sinUbicar = o.sinLoc, hayEst = false;
+  // La misma localidad puede llegar con dos departamentos (uno de la cuenta y otro de la tabla de localidades): si los dos
+  // puntos quedan a menos de unos 8 km, es un solo punto, con el departamento del grupo más grande. Dos localidades que se
+  // llaman igual en departamentos distintos quedan lejos y siguen separadas.
+  for(const l of [...o.locs.values()].sort((a, b) => b.n - a.n)){
+    const la = l.aLat != null ? l.aLat : l.sN ? l.sLat / l.sN : null, lo = l.aLat != null ? l.aLon : l.sN ? l.sLon / l.sN : null;
+    const xy = F2 && la != null ? F2.proyectar(la, lo) : null;
+    if(!xy){ sinUbicar += l.n; continue; }
+    if(l.est) hayEst = true;
+    const mismos = porNombre.get(l.nombre) || [], cerca = mismos.find(x => Math.hypot(x.la - la, x.lo - lo) < 0.08);
+    if(cerca){ cerca.l.n += l.n; cerca.l.eleg += l.eleg; cerca.l.est += l.est; continue; }
+    const pt = { l: Object.assign({}, l), xy, la, lo }; mismos.push(pt); porNombre.set(l.nombre, mismos); pts.push(pt);
+  }
+  const hay = pts.length > 0;
+  $('rsDonde').classList.toggle('oculto', !hay); document.querySelector('#v-resumen .rs-fila').classList.toggle('sin-mapa', !hay);
+  // Con el mapa, a la izquierda; sin él, el departamento ocupa su lugar.
+  if(hay){ $('rsIzq').append($('rsDonde')); $('rsDer').prepend($('rsDeps')); } else { $('rsIzq').append($('rsDeps')); $('rsDonde').innerHTML = ''; return; }
+  const max = Math.max(...pts.map(x => x.l.n));
+  pts.sort((a, b) => b.l.n - a.l.n);
+  const circulos = pts.map(({ l, xy: [x, y] }) => { const p = l.eleg / l.n, r = Math.max(2.6, 18 * Math.sqrt(l.n / max));
+    return `<circle class="rs-p${claseProp(p)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" data-loc="${esc(l.nombre)}"><title>${esc(l.nombre)} (${esc(depLindo(l.dep))}): ${plural(l.n, 'expediente', 'expedientes')}, ${Math.round(p * 100)} % elegibles${l.est ? ` (${miles(l.est)} estimados con la planilla)` : ''}</title></circle>`; }).join('');
+  $('rsDonde').innerHTML = `<div class="rs-cab"><h2 id="hDonde">Dónde</h2><a href="#mapa" data-ir="mapa">Abrir el mapa grande</a></div>
+    <div class="rs-ley-mapa"><b>Elegibles en cada localidad${hayEst ? ' (incluye estimados)' : ''}:</b>${CLASES_PROP.map(([, t], i) => `<span><i class="rs-p${i + 1}" aria-hidden="true"></i>${t}</span>`).join('')}</div>
+    <svg class="rs-mapa" viewBox="0 0 ${F2.W} ${F2.H}" role="img" aria-label="Mapa de la provincia: ${plural(pts.length, 'localidad', 'localidades')} con expedientes; el tamaño del punto es cuántos expedientes y el color, la proporción de elegibles">
+      <g class="rs-deps-mapa">${F2.caminos.map(c => `<path d="${c.d}"><title>${esc(c.nombre)}</title></path>`).join('')}</g>${circulos}</svg>
+    <p class="rs-nota">El tamaño del punto: cuántos expedientes.${sinUbicar ? ` ${plural(sinUbicar, 'expediente sin ubicar', 'expedientes sin ubicar')}.` : ''}</p>`;
 }
+/** POR DEPARTAMENTO: los 8 con más expedientes (5 en el teléfono), cada uno con su barra 100 % (lleno: leído; rayado: estimado). */
+function pintarDepartamentosResumen(o){
+  const lista = [...o.deps.values()].sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre)), n = lista.length;
+  const barra = x => RES_RESUMEN.map(([k, , c]) => { const [f, e] = x[k]; return f + e ? `<span class="rs-g rs-c-${c}" style="flex:${f + e} 1 0">${f ? `<i class="lei" style="flex:${f} 1 0"></i>` : ''}${e ? `<i class="est" style="flex:${e} 1 0"></i>` : ''}</span>` : ''; }).join('');
+  const fila = (x, i) => { const nom = depLindo(x.nombre), e = x.ELEGIBLE[0] + x.ELEGIBLE[1], no = x.NO_ELEGIBLE[0] + x.NO_ELEGIBLE[1], s = x.SIN_DATO[0] + x.SIN_DATO[1];
+    const est = x.ELEGIBLE[1] + x.NO_ELEGIBLE[1] + x.SIN_DATO[1];
+    return `<a href="#" class="rs-dep${i >= 8 ? ' rs-extra' : ''}${i >= 5 ? ' rs-extra-movil' : ''}" data-dep="${esc(x.nombre)}" title="Ver ${esc(nom)} en el mapa: ${plural(e, 'elegible', 'elegibles')}, ${plural(no, 'no elegible', 'no elegibles')} y ${miles(s)} sin fecha${est ? ` (${plural(est, 'estimado', 'estimados')} con la planilla)` : ''}">`
+      + `<span class="rs-dep-n">${esc(nom)}</span><span class="rs-dbarra" aria-hidden="true">${barra(x)}</span><b>${Math.round(e / x.n * 100)} %</b><span class="rs-dep-t">${miles(x.n)}</span></a>`; };
+  const ver = n > 5 ? `<a href="#" data-accion="deps-todos" class="${n <= 8 ? 'rs-solo-movil' : ''}" aria-expanded="${depsTodos}">${depsTodos ? 'Ver menos' : `Ver los ${n}`}</a>` : '';
+  $('rsDeps').classList.toggle('todos', depsTodos);
+  $('rsDeps').innerHTML = `<div class="rs-cab"><h2 id="hDeps">Por departamento</h2>${ver}</div>`
+    + (n ? `<div class="rs-dep-filas"><div class="rs-dep rs-dep-cab" aria-hidden="true"><span></span><span></span><span>elegibles</span><span>exp.</span></div>${lista.map(fila).join('')}</div>` : '<p class="rs-nota">Todavía no hay expedientes con departamento.</p>')
+    + (o.sinDep && n ? `<p class="rs-nota">${plural(o.sinDep, 'expediente', 'expedientes')} sin departamento.</p>` : '');
+}
+/**
+ * LO QUE TODAVÍA PUEDE CAMBIAR: los del borde (dentro del margen del criterio) que no están controlados. Para quien carga,
+ * la tarjeta llena con su botón; para quien solo consulta, clara y con un enlace. «Ver cuáles» abre el filtro «En el borde».
+ */
+function pintarBorde(b, margen){
+  const n = b.eleg + b.no, hace = puedeCargar(), meses = `${margen} ${margen === 1 ? 'mes' : 'meses'}`, c = $('rsBorde');
+  c.classList.toggle('lleno', hace && n > 0); c.classList.toggle('claro', !(hace && n > 0));
+  if(!n){ c.innerHTML = `<h2 id="hBorde">Lo que todavía puede cambiar</h2><p class="rs-bsub">Nada cerca del corte sin confirmar.</p>${b.ctrl ? `<p class="rs-blinea">${plural(b.ctrl, 'expediente en el borde ya está controlado', 'expedientes en el borde ya están controlados')}.</p>` : ''}`; return; }
+  const que = b.est && !b.lei ? `${b.est === 1 ? 'estimado' : 'estimados'} a menos de ${meses} del corte` : b.lei && !b.est ? `${b.lei === 1 ? 'leído' : 'leídos'} sin controlar, a menos de ${meses} del corte` : `a menos de ${meses} del corte, sin controlar`;
+  const porque = b.est && !b.lei ? 'La resolución dice de qué lado caen.' : b.lei && !b.est ? 'Controlarlos contra el PDF lo confirma.'
+    : `${b.est === 1 ? 'Del estimado' : `De los ${miles(b.est)} estimados`}, lo dice la resolución; ${b.lei === 1 ? 'el leído se confirma' : `los ${miles(b.lei)} leídos se confirman`} contra el PDF.`;
+  const titulo = b.ctrl ? `La lista «En el borde» trae también ${plural(b.ctrl, 'el que ya está controlado', 'los que ya están controlados')}` : 'Abre la lista con el filtro «En el borde»';
+  c.innerHTML = `<h2 id="hBorde">Lo que todavía puede cambiar</h2><span class="rs-bn">${miles(n)}</span><p class="rs-bsub">${que}</p>
+    <p class="rs-blinea">${[b.eleg && plural(b.eleg, 'elegible', 'elegibles'), b.no && plural(b.no, 'no elegible', 'no elegibles')].filter(Boolean).join(' y ')}. ${porque}</p>
+    ${hace ? `<button data-lista="BORDE" title="${titulo}">Ver cuáles</button>` : `<a href="#" data-lista="BORDE" title="${titulo}">Ver cuáles ›</a>`}`;
+}
+/**
+ * ACIERTO DE LA PLANILLA: la cifra de la muestra al azar (la que vale) y, debajo y siempre junta, la de todo lo leído.
+ * Más de 30 comparadas, en porcentaje; hasta 30, «x de y» (con menos de 30, «todavía son pocas»); con 0, no se puede medir.
+ */
+function pintarAcierto(nPlan){
+  const pl = resumenSrv.planilla || {}, v = pl.validacion, c = $('rsAcierto');
+  c.classList.toggle('oculto', !(nPlan && v));
+  if(!(nPlan && v)){ c.innerHTML = ''; return; }
+  const a = aciertoPlanilla(v), pocas = '; todavía son pocas para sacar conclusiones';
+  const grande = a.muestraDe > 30 ? `${Math.round(a.muestraSi / a.muestraDe * 100)} %` : a.muestraDe ? `${miles(a.muestraSi)} de ${miles(a.muestraDe)}` : '';
+  const frase = a.muestraDe > 30 ? `acierta la planilla, en las ${miles(a.muestraDe)} resoluciones leídas de la muestra al azar`
+    : a.muestraDe ? `aciertos de la planilla en la muestra al azar${a.muestraDe < 30 ? pocas : ''}` : 'En la muestra al azar todavía no se puede medir cuánto acierta la planilla.';
+  const todo = a.todoDe ? `${a.cifraTodo}${a.todoDe < 30 ? pocas : ''}` : 'todavía no se puede medir';
+  c.innerHTML = `${grande ? `<span class="rs-an">${grande}</span>` : ''}<div class="rs-atxt"><p id="hAcierto">${frase}</p>
+    <p class="rs-nota">En todo lo leído: ${todo} (no es al azar).${WEB ? ' <a href="#planilla" data-ir="planilla">Ver la planilla</a>' : ''}</p></div>`;
+}
+/** AL PIE: lo que afina la respuesta, en una línea; cada cifra abre su paso. A quien solo consulta, sin tono de orden. */
+function pintarPieResumen(n){
+  const hace = puedeCargar();
+  const PIE = [['PDF', 'sin PDF', 'sin PDF'], ['LEER', 'para leer', 'sin leer'], ['CONTROLAR', 'para controlar', 'sin controlar'], ['PADRON', 'para confirmar en el Padrón', 'sin confirmar en el Padrón']];
+  const partes = PIE.filter(([p]) => n[p]).map(([p, h, v]) => `<a href="#" data-lista="PASO_${p}" title="Ver cuáles son en Expedientes">${miles(n[p])} ${hace ? h : v}</a>`);
+  const cargar = hace ? '<a href="#cargar" data-ir="cargar">Cargar y cruzar</a>' : '';
+  $('rsPie').innerHTML = partes.length ? 'Para afinar la respuesta: ' + partes.concat(cargar || []).join(' · ') : 'Nada pendiente para afinar la respuesta. ' + cargar;
+}
+/** Abre el mapa grande con un departamento (todos los resultados), sin los filtros que había. */
+function verDepartamentoEnMapa(d){
+  guardados = null; vaciarFiltros();
+  const s = $('fDep'); if(![...s.options].some(o => o.value === d)) s.add(new Option(d, d)); s.value = d;
+  pagina = 0; pintarFiltrado(); ir('mapa');
+}
+// Los clics del Resumen, delegados en la pantalla: lo que se dibuja de nuevo no pierde su manejador.
+$('v-resumen').addEventListener('click', e => {
+  const t = e.target.closest('[data-lista],[data-loc],[data-dep],[data-ir],[data-accion]'); if(!t) return;
+  e.preventDefault();
+  if(t.dataset.lista) abrirLista(t.dataset.lista);
+  else if(t.dataset.loc) verElegiblesEnMapa(t.dataset.loc);
+  else if(t.dataset.dep) verDepartamentoEnMapa(t.dataset.dep);
+  else if(t.dataset.ir) ir(t.dataset.ir);
+  else if(t.dataset.accion === 'deps-todos'){ depsTodos = !depsTodos; $('rsDeps').classList.toggle('todos', depsTodos);
+    t.textContent = depsTodos ? 'Ver menos' : `Ver los ${$('rsDeps').querySelectorAll('a.rs-dep').length}`; t.setAttribute('aria-expanded', String(depsTodos)); }
+});
+// «Bajar todo en Excel»: todos los expedientes, sin los filtros de Expedientes.
+$('resExcel').addEventListener('click', () => descargar('\ufeff' + planillaExcel(ordenar(registros)), 'expedientes_ley_pierri_todos.csv', 'text/csv;charset=utf-8'));
 /** Abre el mapa con las elegibles (de una localidad, o de todas), sin los filtros que había. */
 function verElegiblesEnMapa(localidad){
   guardados = null; vaciarFiltros(); ponerFiltro('ELEGIBLE');
   if(localidad){ const s = $('fLoc'); if(![...s.options].some(o => o.value === localidad)) s.add(new Option(localidad, localidad)); s.value = localidad; }
   marcarChips(); pagina = 0; pintarFiltrado(); ir('mapa');
 }
-$('ranking').addEventListener('click', e => { if(e.target.closest('#verMapaTodas')){ e.preventDefault(); verElegiblesEnMapa(null); return; }
-  const t = e.target.closest('.item[data-loc]'); if(t) verElegiblesEnMapa(t.dataset.loc); });
-$('ranking').addEventListener('keydown', e => { const t = e.target.closest('.item[data-loc]'); if(t && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); verElegiblesEnMapa(t.dataset.loc); } });
 /** Configuración: el otro escenario en una línea (con el otro criterio, cuántos serían elegibles). */
 function pintarEscenario(RL, DP, N, vacio){
   const cfg = config(), alt = cfg.regla === 'CORTE_FIJO' ? { regla: 'PLAZO_MOVIL', anosPlazoMovil: 10 } : { regla: 'CORTE_FIJO', fechaCorte: '2006-01-01' };
