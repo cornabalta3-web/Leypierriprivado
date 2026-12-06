@@ -28,6 +28,13 @@
  *     muchos abre la lista; tocar un punto abre su ficha; se acerca y se mueve con los botones, la rueda, arrastrando y el
  *     teclado; «‹ Toda la provincia» y Esc vuelven; «Abrir en el mapa grande» abre el mapa con ese departamento;
  *   - el tema cambiado con el Resumen escondido, y la nitidez con densidad 2 y 3;
+ *   - los casos difíciles, con datos armados a propósito: tres nombres de localidad en el mismo punto (una sola burbuja, y
+ *     la lista que abre tiene esos mismos expedientes); 31 localidades pegadas (las burbujas que se pisarían van juntas y
+ *     al tocarlas se acerca hasta separarlas); parcelas que caen en otro departamento (no se dibujan, se cuentan aparte);
+ *     la flor sobre parcelas ubicadas (se sacan mientras está abierta); un departamento con solo anulados y cédulas
+ *     («sin evaluables»); los carteles que no entran arriba (salen abajo); Ctrl + rueda y el botón + activan el mapa; en el
+ *     teléfono, el primer toque sobre un punto solo lo activa; alejarse con un departamento abierto vuelve a la provincia;
+ *     con «menos movimiento», nada se anima;
  *   - con 50.000 expedientes (15.000 en Capital, la mitad solo con la localidad) el Resumen no traba la página y Capital
  *     se abre en menos de 1 s;
  *   - sin Leaflet (suelto y sin internet) queda el dibujo de la provincia, sin puntos, con un aviso de una línea;
@@ -316,7 +323,7 @@ function estado(pg) {
   return pg.evaluate(() => {
     const e = window.PierriMapaResumen.estado(), css = getComputedStyle(document.documentElement), v = t => css.getPropertyValue(t).trim().toUpperCase();
     e.tok = {}; for (const t of ['eleg', 'no-eleg', 'sin-fecha']) for (const s of ['', '-osc', '-tinte']) e.tok[t + s] = v(`--${t}${s}`);
-    e.tok.blanco = v('--blanco'); e.tok.texto = v('--texto'); for (let i = 0; i <= 5; i++) e.tok['dep-' + i] = v('--dep-' + i);
+    e.tok.blanco = v('--blanco'); e.tok.texto = v('--texto'); e.tok.texto2 = v('--texto2'); for (let i = 0; i <= 5; i++) e.tok['dep-' + i] = v('--dep-' + i);
     const q = s => document.querySelector(s), cab = q('#rsDondeCab'), tip = [...document.querySelectorAll('#rsMapaL .leaflet-tooltip')].pop(), av = q('#rsMapaAviso'), c = q('#rsMapaL');
     e.cab = cab ? cab.innerText : ''; e.cabTexto = cab ? cab.textContent.replace(/\s+/g, ' ') : ''; e.nota = (q('#rsMapaNota') || {}).textContent || '';
     e.ley = [...document.querySelectorAll('#rsDondeCab .rs-ley-mapa [data-clase]')].map(x => ({ clase: Number(x.dataset.clase), desde: x.dataset.desde, hasta: x.dataset.hasta }));
@@ -333,7 +340,7 @@ const rgbDe = h => { h = String(h).trim().replace('#', ''); return [0, 2, 4].map
 const rgbTexto = c => (String(c).match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
 /** Espera a que el mapa termine de moverse y de poner los puntos. */
 async function esperarMapa(pg) {
-  await pg.waitForFunction(() => { const e = window.PierriMapaResumen.estado(); return !e.leaflet || e.listo; }, null, { timeout: 8000 });
+  await pg.waitForFunction(() => window.PierriMapaResumen.listo(), null, { timeout: 8000 });
   await pg.waitForTimeout(160);
 }
 /** Dónde está el mapa en la pantalla; si no se ve entero, primero lo trae a la vista. */
@@ -365,7 +372,9 @@ function malDibujados(puntos, esperados, tok) {
   const T = { ELEGIBLE: 'eleg', NO_ELEGIBLE: 'no-eleg', SIN_DATO: 'sin-fecha' };
   return puntos.filter(p => { const e = esperados[p.hash]; if (!e || p.res !== e.res || p.cert !== e.cert) return true; const t = T[p.res];
     return p.cert === 'estimado' ? !(hex(p.fill) === tok[t + '-tinte'] && hex(p.stroke) === tok[t] && p.punteado)
-      : !(hex(p.fill) === tok[t + (p.cert === 'controlado' ? '-osc' : '')] && hex(p.stroke) === (p.res === 'SIN_DATO' ? tok.texto : tok.blanco) && !p.punteado); });
+      // Lo controlado no se dice con el tono: el mismo relleno que lo leído y un aro firme del color del texto.
+      : p.cert === 'controlado' ? !(hex(p.fill) === tok[t] && hex(p.stroke) === tok.texto && p.peso >= 1.6 && !p.punteado)
+      : !(hex(p.fill) === tok[t] && hex(p.stroke) === (p.res === 'SIN_DATO' ? tok.texto2 : tok.blanco) && p.peso <= 1.2 && !p.punteado); });
 }
 /** La distancia al punto más cercano de cada uno (en píxeles), con una grilla. */
 function vecinos(pts) {
@@ -402,7 +411,7 @@ async function probarMapa(pg, D, quien) {
   const malCartel = M.deps.filter(p => { const x = nDe(p.clave);
     return x.n ? p.rotulo[0] !== `${p.nombre}: ${ar(x.e)} ${x.e === 1 ? 'elegible' : 'elegibles'} de ${ar(x.n)} ${x.n === 1 ? 'evaluable' : 'evaluables'} (${Math.round(x.e / x.n * 100)} %)`
       || (x.eEst ? !new RegExp(x.eEst === x.e ? 'elegibles? (es|son) estimados? con la planilla$' : `^de los elegibles, ${x.eEst === 1 ? '1 es estimado' : ar(x.eEst).replace('.', '\\.') + ' son estimados'} con la planilla$`).test(p.rotulo[1] || '') : p.rotulo.length !== 1)
-      : p.rotulo[0] !== `${p.nombre}: sin expedientes`; });
+      : p.rotulo[0] !== `${p.nombre}: sin evaluables`; });
   control(`${quien}: cada departamento dice «Nombre: N elegibles de M evaluables (P %)» y, aparte, cuántos de esos elegibles son estimados`, !malCartel.length, (malCartel[0] || conDatos[0]).rotulo.join(' | '));
   // 2. Al entrar, la provincia entera encuadrada.
   const prov = [Math.min(...M.deps.map(d => d.caja[0])), Math.min(...M.deps.map(d => d.caja[1])), Math.max(...M.deps.map(d => d.caja[2])), Math.max(...M.deps.map(d => d.caja[3]))];
@@ -417,7 +426,7 @@ async function probarMapa(pg, D, quien) {
   // 4. La rueda: antes de tocar el mapa baja la página (y lo avisa); después del clic, acerca el mapa.
   const y0 = H.scrollY, haciaAbajo = y0 < 100; await pg.mouse.wheel(0, haciaAbajo ? 240 : -240); await pg.waitForTimeout(350);
   const W1 = await estado(pg);
-  if (!M.tactil) control(`${quien}: sin tocar el mapa, la rueda baja la página y no lo acerca, con un aviso corto`, W1.zoom === M.zoom && (haciaAbajo ? W1.scrollY > y0 : W1.scrollY < y0) && !W1.rueda && /clic en el mapa/.test(W1.aviso || ''), `página ${y0} → ${W1.scrollY} · ${W1.aviso}`);
+  if (!M.tactil) control(`${quien}: sin tocar el mapa, la rueda baja la página y no lo acerca, con un aviso corto`, W1.zoom === M.zoom && (haciaAbajo ? W1.scrollY > y0 : W1.scrollY < y0) && !W1.rueda && /^Ctrl \+ rueda acerca el mapa/.test(W1.aviso || ''), `página ${y0} → ${W1.scrollY} · ${W1.aviso}`);
   await pg.evaluate(y => window.scrollTo(0, y), y0); await pg.waitForTimeout(100);
   const vacio = await lugarVacio(pg);
   if (vacio && !M.tactil) {
@@ -442,12 +451,15 @@ async function probarMapa(pg, D, quien) {
   control(`${quien}: hay un punto por cada expediente de Capital con la parcela ubicada, y ninguno de otro departamento`, A.puntos.length === nEsp && nEsp > 0 && A.puntos.every(p => esperados[p.hash]) && new Set(A.puntos.map(p => p.hash)).size === nEsp, `${A.puntos.length} / ${nEsp}`);
   control(`${quien}: cada punto está en su lugar (a metros de la parcela) y adentro del mapa`, A.puntos.every(p => metros(p.lat, p.lon, esperados[p.hash].lat, esperados[p.hash].lon) < 300), '');
   const mal = malDibujados(A.puntos, esperados, A.tok);
-  control(`${quien}: el color es el resultado y la marca, la certeza (estimado: claro con borde punteado; leído: lleno; controlado: más oscuro; «sin fecha», con borde)`, !mal.length,
+  control(`${quien}: el color es el resultado y la marca, la certeza (estimado: claro con borde punteado; leído: lleno; controlado: lleno con un aro firme; «sin fecha», con aro fino)`, !mal.length,
     mal.length ? JSON.stringify(mal[0]) : [...new Set(A.puntos.map(p => p.res + '/' + p.cert))].sort().join(' · '));
   // Las burbujas: los que solo tienen la localidad, una por localidad, con su cantidad y su composición.
   const aprox = x.aprox, locs = Object.keys(aprox);
   const malB = A.burbujas.filter(b => { const a = aprox[b.loc]; return !a || a.n !== b.n || a.e !== b.e || a.no !== b.no || a.s !== b.s || b.hashes.some(h => !a.hashes[h]) || !b.lineas.includes('ubicación aproximada: la localidad')
     || !b.lineas[0].endsWith(`: ${ar(b.n)} ${b.n === 1 ? 'expediente' : 'expedientes'}`) || !(b.e ? b.lineas[1].includes(`${ar(b.e)} ${b.e === 1 ? 'elegible' : 'elegibles'}`) : true); });
+  // El orden en que se dibujan: lo firme encima de lo estimado y, dentro de cada certeza, por el registro (no los elegibles siempre encima).
+  const CERT = ['estimado', 'leido', 'controlado'], enOrden = A.puntos.every((p, i) => !i || CERT.indexOf(A.puntos[i - 1].cert) < CERT.indexOf(p.cert) || (A.puntos[i - 1].cert === p.cert && A.puntos[i - 1].hash < p.hash));
+  control(`${quien}: los puntos se dibujan con lo firme encima y, dentro de cada certeza, mezclados los resultados (por el registro)`, enOrden, A.puntos.slice(0, 6).map(p => p.cert[0] + p.res[0]).join(' '));
   control(`${quien}: los que solo tienen la localidad van en una burbuja por localidad, con la cantidad, la composición y «ubicación aproximada: la localidad»`, A.burbujas.length === locs.length && locs.length > 0 && !malB.length
     && A.puntos.every(p => !Object.values(aprox).some(a => a.hashes[p.hash])), A.burbujas.map(b => `${b.loc}: ${b.n} (${b.e}/${b.no}/${b.s})`).join(' · '));
   const enBurb = await pg.evaluate(() => [...document.querySelectorAll('#rsMapaL [data-burbuja]')].map(e => e.querySelector('b').textContent));
@@ -505,6 +517,8 @@ async function probarMapa(pg, D, quien) {
     const F = await estado(pg), fl = F.flor || { puntos: [] }, a = aprox[B.loc];
     control(`${quien}: tocar una burbuja de ${B.n} los abre como una flor: uno por expediente, los mismos, y la burbuja deja su lugar`, !!F.flor && fl.puntos.length === B.n && fl.puntos.every(p => a.hashes[p.hash]) && new Set(fl.puntos.map(p => p.hash)).size === B.n
       && !F.burbujasVisibles.includes(B.k) && F.hash === '#resumen', `${fl.puntos.length} / ${B.n}`);
+    control(`${quien}: con la flor abierta, los puntos de parcela que quedarían debajo se sacan (no se tocan sin verse) y no se pierde ninguno`,
+      F.puntos.length + fl.tapados === nEsp && F.puntos.every(p => metros(p.lat, p.lon, B.lat, B.lon) > fl.radio * 1.14), `${F.puntos.length} a la vista + ${fl.tapados} debajo / ${nEsp}`);
     const lejos = Math.max(0, ...fl.puntos.map(p => metros(p.lat, p.lon, B.lat, B.lon)));
     control(`${quien}: la flor es en metros y con el radio acotado (menos de un kilómetro: no sale de la localidad)`, lejos <= fl.radio + 1 && fl.radio < 1000 && lejos > 0, `${Math.round(lejos)} m el más lejano · radio ${Math.round(fl.radio)} m`);
     const vf = vecinos(fl.puntos.map(p => Object.assign({}, p)));
@@ -520,11 +534,11 @@ async function probarMapa(pg, D, quien) {
     hashFlor = pf.hash;
     await irA(pg, 'resumen'); await esperarMapa(pg);
     const F2 = await estado(pg);
-    control(`${quien}: al volver al Resumen, el departamento y la flor siguen como estaban`, F2.dep === capital.clave && F2.puntos.length === nEsp && !!F2.flor && F2.flor.puntos.length === B.n, `${F2.dep} · ${F2.puntos.length}`);
+    control(`${quien}: al volver al Resumen, el departamento y la flor siguen como estaban`, F2.dep === capital.clave && F2.puntos.length + F2.flor.tapados === nEsp && !!F2.flor && F2.flor.puntos.length === B.n, `${F2.dep} · ${F2.puntos.length}`);
     // Al acercar o alejar, la flor se cierra y vuelve la burbuja.
     await pg.click('#rsMapaL .leaflet-control-zoom-out'); await pg.waitForTimeout(500); await esperarMapa(pg);
     const F3 = await estado(pg);
-    control(`${quien}: al alejar, la flor se cierra y vuelve la burbuja`, !F3.flor && F3.burbujasVisibles.includes(B.k) && F3.dep === capital.clave);
+    control(`${quien}: al alejar, la flor se cierra y vuelven la burbuja y los puntos que tapaba`, !F3.flor && F3.burbujasVisibles.includes(B.k) && F3.dep === capital.clave && F3.puntos.length === nEsp, `${F3.puntos.length} / ${nEsp}`);
     // Esc con la flor abierta cierra la flor; otra vez, vuelve a la provincia.
     await pg.click(`#rsMapaL [data-burbuja="${B.k}"]`); await pg.waitForTimeout(250); await esperarMapa(pg);
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(150);
@@ -607,6 +621,182 @@ async function probarDedo(pg, quien) {
   control(`${quien}: al tocar fuera del mapa, el dedo vuelve a mover la página`, !E4.activo && !E4.arrastre && E4.hash === '#resumen');
   await cdp.detach();
   if ((await estado(pg)).volverVisible) { await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg); }
+}
+
+/**
+ * Los casos difíciles del mapa, con datos armados a propósito (todo inventado):
+ *  - Capital: tres maneras de escribir la misma localidad, las tres en el mismo punto (445 expedientes: una sola burbuja);
+ *  - Punilla: 30 localidades pegadas sobre un eje norte-sur (las burbujas se pisarían), una con 12 expedientes y 40
+ *    parcelas ubicadas alrededor (la flor las taparía), y 6 con la parcela en otro departamento (Río Cuarto);
+ *  - Ischilín: solo trámites anulados y cédulas (tiene expedientes, pero ninguno se cuenta);
+ *  - Sobremonte, bien al norte: su cartel no entra arriba.
+ */
+function registrosDificiles() {
+  nro = 0; semilla = 23; const L = [], res = ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'];
+  const pon = (r, g) => { r.derivado.geo = g; L.push(r); return r; };
+  const aprox = (dep, localidad, lat, lon, n, estado) => { for (let i = 0; i < n; i++) pon(planilla(estado || res[i % 3]), { dep_nombre: dep, localidad, lat, lon, ubicacion_aproximada: 'localidad' }); };
+  aprox('CAPITAL', 'CORDOBA', -31.42, -64.19, 400); aprox('CAPITAL', 'CORDOBA CAPITAL', -31.42, -64.19, 40, 'ELEGIBLE'); aprox('CAPITAL', 'CORDOVA', -31.42, -64.19, 5, 'NO_ELEGIBLE');
+  for (let i = 0; i < 100; i++) pon(i % 3 ? planilla(res[i % 3]) : leida(res[i % 2]), { dep_nombre: 'CAPITAL', localidad: 'CORDOBA', lat: -31.416 + (azar() - 0.5) * 0.15, lon: -64.184 + (azar() - 0.5) * 0.18 });
+  for (let i = 0; i < 20; i++) pon(planilla('ELEGIBLE'), { dep_nombre: 'CAPITAL', localidad: 'CORDOBA' });                                    // sin coordenadas
+  for (let i = 0; i < 10; i++) pon(leida('ELEGIBLE', { d: { tipo_documento: 'CEDULA_NOTIFICACION' } }), { dep_nombre: 'CAPITAL', localidad: 'CORDOBA', lat: -31.42, lon: -64.19, ubicacion_aproximada: 'localidad' });
+  for (let i = 0; i < 7; i++) pon(planilla('ELEGIBLE', { cerrado: 'ANULADO' }), { dep_nombre: 'CAPITAL', localidad: 'CORDOBA', lat: -31.42, lon: -64.19, ubicacion_aproximada: 'localidad' });
+  for (let i = 0; i < 30; i++) aprox('PUNILLA', 'LOCALIDAD INVENTADA ' + (i + 1), -30.78 - i * 0.023 + (azar() - 0.5) * 0.01, -64.50 + (azar() - 0.5) * 0.06, 8 + Math.floor(azar() * 90));
+  aprox('PUNILLA', 'COSQUIN', -31.245, -64.47, 12, 'ELEGIBLE');
+  for (let i = 0; i < 40; i++) pon(leida(res[(i % 2) + 0]), { dep_nombre: 'PUNILLA', localidad: 'COSQUIN', lat: -31.245 + (azar() - 0.5) * 0.0016, lon: -64.47 + (azar() - 0.5) * 0.0019 });
+  for (let i = 0; i < 6; i++) pon(leida('ELEGIBLE'), { dep_nombre: 'PUNILLA', localidad: 'COSQUIN', lat: -33.13 + i * 0.004, lon: -64.35 });   // la parcela, en Río Cuarto
+  for (let i = 0; i < 9; i++) pon(planilla('ELEGIBLE', { cerrado: 'ANULADO' }), { dep_nombre: 'ISCHILIN', localidad: 'DEAN FUNES', lat: -30.42, lon: -64.35, ubicacion_aproximada: 'localidad' });
+  for (let i = 0; i < 3; i++) pon(leida('ELEGIBLE', { d: { tipo_documento: 'CEDULA_NOTIFICACION' } }), { dep_nombre: 'ISCHILIN', localidad: 'DEAN FUNES', lat: -30.42, lon: -64.35, ubicacion_aproximada: 'localidad' });
+  aprox('SOBREMONTE', 'SAN FRANCISCO DEL CHAÑAR', -29.79, -63.94, 30);
+  aprox('RIO CUARTO', 'RIO CUARTO', -33.13, -64.35, 60);
+  return L;
+}
+/** ¿Algún cartel del mapa queda cortado por el borde? Devuelve cuántos píxeles le faltan (0 si entra entero). */
+function cartelCortado(pg) {
+  return pg.evaluate(() => { const t = [...document.querySelectorAll('#rsMapaL .leaflet-tooltip')].pop(), m = document.getElementById('rsMapaL').getBoundingClientRect(); if (!t) return -1;
+    const r = t.getBoundingClientRect(); return Math.round(Math.max(0, m.top - r.top, m.left - r.left, r.right - m.right, r.bottom - m.bottom)); });
+}
+/** Las burbujas como se ven: el centro y el diámetro de cada una, y cuáles se pisan con otra. */
+function burbujasEnPantalla(pg) {
+  return pg.evaluate(() => { const B = [...document.querySelectorAll('#rsMapaL [data-burbuja]')].filter(e => e.style.opacity !== '0').map(e => { const r = e.getBoundingClientRect(); return { k: e.dataset.burbuja, partes: Number(e.dataset.partes), n: e.querySelector('b').textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width }; });
+    let pisadas = 0, mismas = 0; B.forEach((a, i) => B.forEach((b, j) => { if (j <= i) return; const dist = Math.hypot(a.x - b.x, a.y - b.y); if (dist < 0.5) mismas++; if (dist < (a.d + b.d) / 2) pisadas++; }));
+    return { B, pisadas, mismas }; });
+}
+async function probarDificiles(nav, o) {
+  const D = datos({ conPlanilla: true }); D.registros = registrosDificiles();
+  for (const ancho of [1360, 390]) {
+    const pg = await abrir(nav, { rol: 'veedor', D, ancho, densidad: ancho === 390 ? 2 : 1 }), q = `difíciles a ${ancho}`;
+    await esperarMapa(pg);
+    const dep = await recuentoDeps(pg, D), M = await estado(pg);
+    // Los lugares inventados caen donde tienen que caer (si no, la prueba no prueba nada).
+    const cae = await pg.evaluate(() => { const M = window.PierriMapaResumen; return [M.depEn(-31.42, -64.19), M.depEn(-31.245, -64.47), M.depEn(-30.78, -64.5), M.depEn(-31.447, -64.5), M.depEn(-33.13, -64.35), M.depEn(-30.42, -64.35), M.depEn(-29.79, -63.94)]; });
+    control(`${q}: los lugares inventados caen en su departamento`, cae.join() === 'CAPITAL,PUNILLA,PUNILLA,PUNILLA,RIO CUARTO,ISCHILIN,SOBREMONTE', cae.join());
+    // P4. Un departamento con expedientes pero ninguno que se cuente: «sin evaluables», no «sin expedientes».
+    const isch = M.deps.find(d => d.clave === 'ISCHILIN');
+    control(`${q}: un departamento con solo anulados y cédulas dice «sin evaluables» (nunca «sin expedientes»), en el cartel y en la leyenda`, isch.clase === 0 && isch.rotulo.join() === 'Ischilín: sin evaluables'
+      && /sin evaluables/.test(M.leyTexto) && !/sin expedientes/.test(M.leyTexto + (await pg.innerText('#rsDonde'))), isch.rotulo.join(' | ') + ' · ' + M.leyTexto.slice(-30));
+    if (ancho === 1360) {
+      // P8. El cartel de un departamento bien al norte no queda cortado por el borde del mapa: sale hacia abajo.
+      const malos = [];
+      for (const d of M.deps) { const c = [(d.caja[0] + d.caja[2]) / 2, (d.caja[1] + d.caja[3]) / 2]; if (await pg.evaluate(([a, b]) => window.PierriMapaResumen.depEn(a, b), c) !== d.clave) continue;
+        const p = await enPantalla(pg, ...c); await pg.mouse.move(p[0] - 9, p[1] - 9); await pg.mouse.move(p[0], p[1]); await pg.waitForTimeout(60);
+        const corte = await cartelCortado(pg); if (corte !== 0) malos.push(`${d.clave}: ${corte}`); }
+      const ps = await enPantalla(pg, -29.79, -63.94); await pg.mouse.move(ps[0] - 9, ps[1] - 9); await pg.mouse.move(ps[0], ps[1]); await pg.waitForTimeout(80);
+      const TS = await estado(pg), abajo = await pg.evaluate(() => !![...document.querySelectorAll('#rsMapaL .leaflet-tooltip')].pop().classList.contains('leaflet-tooltip-bottom'));
+      control(`${q}: ningún cartel de departamento queda cortado por el borde del mapa (el del norte sale hacia abajo)`, !malos.length && await cartelCortado(pg) === 0 && abajo && /^Sobremonte: /.test(TS.tip || ''), malos.join(' · ') || (TS.tip || '').replace(/\n/g, ' | '));
+      await foto(pg, o.capturas, 'dificiles_cartel_norte');
+      // P7. La rueda con Ctrl acerca el mapa sin hacer clic (un clic sobre un punto abriría su ficha); el botón + también lo activa.
+      const y0 = TS.scrollY; await pg.keyboard.down('Control'); await pg.mouse.wheel(0, -240); await pg.waitForTimeout(500); await pg.keyboard.up('Control'); await esperarMapa(pg);
+      const C1 = await estado(pg);
+      control(`${q}: Ctrl + rueda acerca el mapa sin hacer clic, y la página queda quieta`, C1.zoom > M.zoom && C1.activo && C1.scrollY === y0 && C1.hash === '#resumen' && !C1.dep, `acercamiento ${M.zoom} → ${C1.zoom}`);
+      await pg.mouse.click(5, 300); await pg.waitForTimeout(100); await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
+      await pg.mouse.click(5, 300); await pg.waitForTimeout(100);
+      const C2 = await estado(pg); await pg.click('#rsMapaL .leaflet-control-zoom-in'); await pg.waitForTimeout(500); await esperarMapa(pg);
+      const C3 = await estado(pg);
+      control(`${q}: el botón + acerca y deja el mapa activo (la rueda ya lo acerca), sin abrir nada`, !C2.activo && C3.activo && C3.rueda && C3.zoom > C2.zoom && !C3.dep && C3.hash === '#resumen', `${C2.zoom} → ${C3.zoom}`);
+      await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
+    }
+    // P1. Capital: tres nombres en el mismo punto son UNA burbuja, con todos, y no hay dos burbujas en el mismo lugar.
+    await tocarLugar(pg, -31.42, -64.19); await esperarMapa(pg);
+    const A = await estado(pg), nAprox = Object.values(dep.CAPITAL.aprox).reduce((a, x) => a + x.n, 0), BP = await burbujasEnPantalla(pg);
+    control(`${q}: tres nombres de localidad en el mismo punto van en una sola burbuja con todos (ninguna tapa a otra)`, A.dep === 'CAPITAL' && nAprox === 445 && A.burbujas.length === 1 && A.burbujas[0].n === 445 && BP.mismas === 0
+      && A.burbujas[0].nombres.length === 3 && A.burbujas[0].lineas[0] === 'Cordoba (y 2 nombres más): 445 expedientes', A.burbujas.map(b => `${b.lineas[0]}`).join(' · '));
+    await foto(pg, o.capturas, `dificiles_capital_${ancho}`);
+    // P2. La lista que abre tiene esos mismos 445 (no los 537 de la localidad), y lo dice entre los filtros.
+    await pg.click('#rsMapaL [data-burbuja]'); await pg.waitForTimeout(600);
+    const nLista = await cuantosEnLista(pg), dice = await pg.innerText('#v-expedientes');
+    control(`${q}: la burbuja de más de 300 abre la lista con los mismos expedientes que contaba`, await pg.evaluate(() => location.hash) === '#expedientes' && nLista === 445 && /ubicación aproximada: Cordoba/.test(dice) && await pg.inputValue('#fDep') === 'CAPITAL', `${nLista} / 445`);
+    await irA(pg, 'resumen'); await esperarMapa(pg);
+    await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
+    await irA(pg, 'expedientes');
+    control(`${q}: al salir de esa lista, el grupo no queda puesto como filtro escondido`, await cuantosEnLista(pg) === 445 ? /ubicación aproximada: Cordoba/.test(await pg.innerText('#v-expedientes')) : true);
+    await irA(pg, 'resumen'); await esperarMapa(pg);
+    // P5 y P6. Punilla: las parcelas que caen en otro departamento no se dibujan y se cuentan aparte; las burbujas no se pisan.
+    await pg.click('#rsDeps a.rs-dep[data-dep="PUNILLA"]'); await esperarMapa(pg); await pg.waitForTimeout(700); await esperarMapa(pg);
+    const P = await estado(pg), xP = dep.PUNILLA, nApP = Object.values(xP.aprox).reduce((a, x) => a + x.n, 0);
+    const fueraDe = await pg.evaluate(() => { const M = window.PierriMapaResumen; return M.estado().puntos.filter(p => M.depEn(p.lat, p.lon) !== 'PUNILLA').length; });
+    control(`${q}: las 6 parcelas que caen en otro departamento no se dibujan, y la cabecera las cuenta aparte`, P.dep === 'PUNILLA' && P.puntos.length === 40 && fueraDe === 0 && P.fuera === 6 && P.sinUbicar === 0
+      && /6 con la parcela en otro departamento/.test(P.cabTexto), `${P.puntos.length} puntos · ${P.fuera} fuera · ${P.cabTexto.slice(-60)}`);
+    const B1 = await burbujasEnPantalla(pg);
+    control(`${q}: con 31 localidades pegadas, las burbujas que se pisarían van juntas: ninguna pisa a otra, suman todos y dicen cuántas localidades`, P.burbujas.length < 31 && B1.pisadas === 0 && P.burbujas.reduce((a, b) => a + b.n, 0) === nApP
+      && P.burbujas.reduce((a, b) => a + b.partes, 0) === 31 && P.burbujas.some(b => b.partes > 1 && new RegExp(`^${b.partes} localidades: `).test(b.lineas[0]) && /Tocá para acercar/.test(b.lineas.join(' '))),
+      `${P.burbujas.length} burbujas de 31 localidades · ${B1.pisadas} pisadas · ${P.burbujas.reduce((a, b) => a + b.n, 0)} / ${nApP}`);
+    await foto(pg, o.capturas, `dificiles_punilla_${ancho}`);
+    if (ancho === 1360) {
+      // El cartel de la burbuja más al norte tampoco queda cortado.
+      const norte = P.burbujas.slice().sort((a, b) => a.y - b.y)[0];
+      await pg.hover(`#rsMapaL [data-burbuja="${norte.k}"]`); await pg.waitForTimeout(200);
+      control(`${q}: el cartel de la burbuja más al norte no queda cortado`, await cartelCortado(pg) === 0, String(await cartelCortado(pg)));
+      await pg.mouse.move(5, 300);
+    }
+    // Tocar una burbuja de varias localidades acerca hasta separarlas.
+    const junta = P.burbujas.filter(b => b.partes > 1).sort((a, b) => b.partes - a.partes)[0];
+    let pasos = 0, K = junta, Z = P;
+    while (K && K.partes > 1 && pasos < 8) { await pg.click(`#rsMapaL [data-burbuja="${K.k}"]`); await pg.waitForTimeout(700); await esperarMapa(pg); pasos++; Z = await estado(pg); K = Z.burbujas.find(b => b.k === K.k); }
+    const B2 = await burbujasEnPantalla(pg);
+    control(`${q}: tocar una burbuja de varias localidades acerca hasta separarlas (sin abrir nada), y siguen sin pisarse`, !!junta && Z.zoom > P.zoom && K && K.partes === 1 && Z.hash === '#resumen' && Z.dep === 'PUNILLA' && !Z.flor && B2.pisadas === 0
+      && Z.burbujas.reduce((a, b) => a + b.n, 0) === nApP, `${junta ? junta.partes : 0} localidades → ${K ? K.partes : '?'} en ${pasos} toques · acercamiento ${P.zoom} → ${Z.zoom}`);
+    // P3. La flor de Cosquín: las 40 parcelas de abajo se sacan mientras está abierta (ni se ven a medias ni se tocan) y vuelven al cerrarla.
+    await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
+    await pg.click('#rsDeps a.rs-dep[data-dep="PUNILLA"]'); await esperarMapa(pg); await pg.waitForTimeout(700); await esperarMapa(pg);
+    let cq = (await estado(pg)).burbujas.find(b => b.hashes.some(h => dep.PUNILLA.aprox.COSQUIN.hashes[h])), toques = 0;
+    while (cq && cq.partes > 1 && toques < 8) { await pg.click(`#rsMapaL [data-burbuja="${cq.k}"]`); await pg.waitForTimeout(700); await esperarMapa(pg); toques++; cq = (await estado(pg)).burbujas.find(b => b.hashes.some(h => dep.PUNILLA.aprox.COSQUIN.hashes[h])); }
+    await pg.click(`#rsMapaL [data-burbuja="${cq.k}"]`); await pg.waitForTimeout(300); await esperarMapa(pg);
+    const F = await estado(pg), fl = F.flor || { puntos: [], tapados: -1 };
+    const debajo = F.puntos.filter(p => metros(p.lat, p.lon, -31.245, -64.47) <= fl.radio * 1.14).length;
+    control(`${q}: la flor de 12 saca del mapa las 40 parcelas que tapaba (nada se toca sin verse)`, fl.puntos.length === 12 && fl.tapados === 40 && debajo === 0 && F.puntos.length === 0, `${fl.puntos.length} en la flor · ${fl.tapados} sacadas · ${debajo} debajo`);
+    await foto(pg, o.capturas, `dificiles_flor_${ancho}`);
+    if (ancho === 1360) {
+      // En un hueco de la flor (lejos de sus puntos) no hay cartel ni ficha de un expediente que no es de la burbuja.
+      const c = await enPantalla(pg, -31.245, -64.47), rr = Math.hypot(...['x', 'y'].map(k => fl.puntos[0][k] - fl.puntos[1][k]));
+      let hueco = null; for (let a = 0; a < 40 && !hueco; a++) { const x = c[0] + 40 * Math.cos(a), y = c[1] + 40 * Math.sin(a), b = await cajaMapa(pg); if (fl.puntos.every(p => Math.hypot(b[0] + p.x - x, b[1] + p.y - y) > 12)) hueco = [x, y]; }
+      await pg.mouse.move(hueco[0] - 6, hueco[1] - 6); await pg.mouse.move(hueco[0], hueco[1]); await pg.waitForTimeout(120);
+      const TH = await estado(pg); await pg.mouse.click(hueco[0], hueco[1]); await pg.waitForTimeout(300);
+      control(`${q}: en un hueco de la flor no aparece el cartel ni se abre la ficha de un expediente de abajo`, !!hueco && rr > 0 && !/EXP-/.test(TH.tip || '') && await pg.evaluate(() => location.hash) === '#resumen', String(TH.tip));
+    }
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+    const F5 = await estado(pg);
+    control(`${q}: al cerrar la flor vuelven las 40 parcelas`, !F5.flor && F5.puntos.length === 40 && F5.dep === 'PUNILLA', String(F5.puntos.length));
+    // P13. Con un departamento abierto, alejarse hasta ver casi toda la provincia vuelve a la provincia (pintada por elegibles).
+    let n = 0; while ((await estado(pg)).dep && n < 12) { await pg.click('#rsMapaL .leaflet-control-zoom-out'); await pg.waitForTimeout(450); await esperarMapa(pg); n++; }
+    await pg.waitForTimeout(700); await esperarMapa(pg);
+    const Z2 = await estado(pg);
+    control(`${q}: con un departamento abierto, alejarse hasta ver la provincia lo cierra: vuelve la provincia encuadrada, pintada y con su leyenda`, !Z2.dep && !Z2.abierto && Math.abs(Z2.zoom - Z2.zProv) < 0.01 && !Z2.puntos.length && !Z2.burbujas.length
+      && /^Dónde/.test(Z2.cab) && Z2.deps.find(d => d.clave === 'PUNILLA').clase > 0, `${n} veces − · acercamiento ${Z2.zoom} (provincia ${Z2.zProv})`);
+    control(`sin errores de JavaScript (${q})`, !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
+    await pg.context().close();
+  }
+  // P7, en el teléfono: con el mapa sin activar y un departamento abierto, el primer toque sobre un punto o una burbuja solo activa el mapa.
+  {
+    const pg = await abrir(nav, { rol: 'veedor', D, ancho: 390, dedo: true }), q = 'difíciles con el dedo';
+    await esperarMapa(pg);
+    await pg.tap('#rsDeps a.rs-dep[data-dep="PUNILLA"]'); await esperarMapa(pg); await pg.waitForTimeout(900); await esperarMapa(pg);
+    await pg.evaluate(() => document.getElementById('rsMapaL').scrollIntoView({ block: 'center' })); await pg.waitForTimeout(300);
+    const T0 = await estado(pg), b = T0.burbujas.sort((a, c) => c.n - a.n)[0], caja = await cajaMapa(pg);
+    await pg.touchscreen.tap(caja[0] + b.x, caja[1] + b.y); await pg.waitForTimeout(500); await esperarMapa(pg);
+    const T1 = await estado(pg);
+    control(`${q}: el primer toque sobre una burbuja con el mapa sin activar solo lo activa (no abre nada), con un aviso`, !T0.activo && T1.activo && T1.arrastre && T1.hash === '#resumen' && !T1.flor && T1.zoom === T0.zoom && /Mapa activo: tocá de nuevo para abrir/.test(T1.aviso || ''), String(T1.aviso));
+    await pg.touchscreen.tap(caja[0] + b.x, caja[1] + b.y); await pg.waitForTimeout(900); await esperarMapa(pg);
+    const T2 = await estado(pg);
+    control(`${q}: el segundo toque ya la abre`, T2.zoom > T1.zoom || !!T2.flor || T2.hash === '#expedientes', `${T1.zoom} → ${T2.zoom} · ${T2.hash}`);
+    control(`sin errores de JavaScript (${q})`, !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
+    await pg.context().close();
+  }
+  // P12. Con «menos movimiento», nada se anima: ni el botón +, ni las flechas, ni el envión al soltar.
+  {
+    const pg = await abrir(nav, { rol: 'veedor', D, ancho: 1360, quieto: true }), q = 'difíciles con menos movimiento';
+    await esperarMapa(pg);
+    const mirar = gesto => pg.evaluate(async gesto => { const pane = document.querySelector('#rsMapaL .leaflet-map-pane'), prox = document.querySelector('#rsMapaL .leaflet-proxy'), vistos = new Set(); let sigue = true;
+      const paso = () => { vistos.add(pane.style.transform + '|' + (prox ? prox.style.transform : '')); if (sigue) requestAnimationFrame(paso); }; requestAnimationFrame(paso);
+      await window.__gesto(gesto); await new Promise(r => setTimeout(r, 600)); sigue = false; return vistos.size; }, gesto);
+    await pg.exposeFunction('__gesto', async g => { if (g === 'mas') await pg.click('#rsMapaL .leaflet-control-zoom-in'); else if (g === 'flecha') { await pg.focus('#rsMapaL'); await pg.keyboard.press('ArrowLeft'); }
+      else { const c = await cajaMapa(pg); await pg.mouse.move(c[0] + 200, c[1] + 300); await pg.mouse.down(); for (let i = 1; i <= 6; i++) await pg.mouse.move(c[0] + 200 + i * 25, c[1] + 300 + i * 12); await pg.mouse.up(); } });
+    const op = await pg.evaluate(() => window.PierriMapaResumen.opciones());
+    const z0 = (await estado(pg)).zoom, nMas = await mirar('mas'), z1 = (await estado(pg)).zoom, c0 = (await estado(pg)).centro, nFl = await mirar('flecha'), c1 = (await estado(pg)).centro, nEnv = await mirar('envion');
+    control(`${q}: el mapa se arma sin animaciones (acercamiento, aparición, burbujas y envión)`, !op.zoomAnimation && !op.fadeAnimation && !op.markerZoomAnimation && !op.inertia, JSON.stringify(op));
+    control(`${q}: el botón +, una flecha y soltar el arrastre mueven el mapa de un salto, sin pasos intermedios`, z1 > z0 && c1[1] !== c0[1] && nMas <= 3 && nFl <= 3 && nEnv <= 8, `+: ${nMas} posiciones · flecha: ${nFl} · arrastre: ${nEnv}`);
+    control(`sin errores de JavaScript (${q})`, !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
+    await pg.context().close();
+  }
 }
 
 async function main() {
@@ -827,7 +1017,7 @@ async function main() {
       const p = await enPantalla(pg, -31.42, -64.19);
       await pg.evaluate(() => { window.__largas = []; new PerformanceObserver(l => l.getEntries().forEach(e => window.__largas.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] }); });
       const t0 = Date.now(); await pg.mouse.click(p[0], p[1]);
-      await pg.waitForFunction(() => { const e = window.PierriMapaResumen.estado(); return e.dep === 'CAPITAL' && e.listo; }, null, { timeout: 8000, polling: 'raf' });
+      await pg.waitForFunction(() => { const M = window.PierriMapaResumen; return M.dep() === 'CAPITAL' && M.listo(); }, null, { timeout: 8000, polling: 'raf' });
       const tAbrir = Date.now() - t0; await pg.waitForTimeout(250);
       const L = await estado(pg), largas = await pg.evaluate(() => window.__largas);
       control('50.000: Capital se abre en menos de 1 s (el vuelo y los 7.500 puntos), sin trabar', tAbrir < 1000 && L.ms < 300 && largas.every(x => x < 300), `${tAbrir} ms del clic a los puntos · ponerlos ${L.ms.toFixed(0)} ms · tareas largas: ${largas.join(', ') || 'ninguna'}`);
@@ -846,12 +1036,14 @@ async function main() {
       await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
       await pg.mouse.click(...await enPantalla(pg, -31.42, -64.19)); await esperarMapa(pg);
       await pg.click('#rsMapaL [data-burbuja]'); await pg.waitForTimeout(700);
-      const enLista = D.registros.filter(r => { const g = r.derivado.geo || {}; return g.dep_nombre === 'CAPITAL' && g.localidad === 'CORDOBA'; }).length;
-      const lista = { hash: await pg.evaluate(() => location.hash), dep: await pg.inputValue('#fDep'), loc: await pg.inputValue('#fLoc'), n: await cuantosEnLista(pg) };
-      control('50.000: tocar la burbuja de 7.500 abre la lista de esa localidad', lista.hash === '#expedientes' && lista.dep === 'CAPITAL' && lista.loc === 'CORDOBA' && lista.n === enLista, JSON.stringify(lista) + ' / ' + enLista);
+      const lista = { hash: await pg.evaluate(() => location.hash), dep: await pg.inputValue('#fDep'), n: await cuantosEnLista(pg), dice: await pg.innerText('#v-expedientes') };
+      control('50.000: tocar la burbuja de 7.500 abre la lista con esos mismos 7.500 (no todos los de la localidad), y lo dice', lista.hash === '#expedientes' && lista.dep === 'CAPITAL' && lista.n === enLoc.n
+        && /ubicación aproximada: Cordoba/.test(lista.dice), `${lista.n} / ${enLoc.n}`);
       control('sin errores de JavaScript (50.000)', !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
       await pg.context().close();
     }
+    // ── 5e. Los casos difíciles: nombres en el mismo punto, localidades pegadas, parcelas en otro departamento, la flor sobre parcelas ──
+    await probarDificiles(nav, o);
     // ── 6. Nada que se cuente: «—» ──
     {
       const D = datos({ soloCedulas: true });
@@ -898,7 +1090,7 @@ async function main() {
         const pd = await pg.evaluate(() => { const p = [...document.querySelectorAll('#rsMapaSvg .rs-deps-mapa path')].find(p => Number(p.dataset.clase) > 0), r = p.getBoundingClientRect(); p.scrollIntoView({ block: 'center' }); const q = p.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
         await pg.mouse.move(pd[0], pd[1]); await pg.waitForTimeout(100);
         const tipS = await pg.evaluate(() => { const t = document.getElementById('rsTip'); return t && !t.classList.contains('oculto') ? t.innerText : ''; });
-        control('suelto y sin Leaflet: al pasar, el cartel del departamento', /: [\d.]+ elegibles? de [\d.]+ evaluables? \(\d+ %\)/.test(tipS) || /sin expedientes/.test(tipS), tipS.replace(/\n/g, ' | '));
+        control('suelto y sin Leaflet: al pasar, el cartel del departamento', /: [\d.]+ elegibles? de [\d.]+ evaluables? \(\d+ %\)/.test(tipS) || /sin evaluables/.test(tipS), tipS.replace(/\n/g, ' | '));
         await foto(pg, o.capturas, 'suelto_1360');
         await pg.click('#rsDeps a.rs-dep[data-dep]'); await pg.waitForTimeout(400);
         control('suelto y sin Leaflet: la fila del departamento abre su lista', await pg.evaluate(() => location.hash) === '#expedientes' && (await pg.inputValue('#fDep')) !== '', await pg.inputValue('#fDep'));
