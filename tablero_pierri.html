@@ -209,50 +209,6 @@ button.chip.v.on{border-color:var(--eleg-osc);background:var(--eleg-osc);color:#
 button.chip.a.on{border-color:var(--borde-osc);background:var(--borde-osc);color:#fff}
 button.chip.n.on{border-color:var(--no-eleg-osc);background:var(--no-eleg-osc);color:#fff}
 button.chip.s.on{border-color:var(--sin-fecha-osc);background:var(--sin-fecha-osc);color:#fff}
-.protagonista{background:var(--blanco);border:1px solid var(--linea);border-radius:12px;padding:20px 22px;display:flex;flex-direction:column;gap:11px}
-.protagonista .rot{font-size:13px;color:var(--texto2);font-weight:500}
-.protagonista .cifra{font-family:var(--letra);font-size:82px;font-weight:800;line-height:.9;letter-spacing:-.03em;color:var(--verde)}
-.protagonista .de{font-size:19px;color:var(--texto2);font-weight:500}
-.protagonista .barra{height:12px;background:var(--fondo);border-radius:99px;overflow:hidden;display:flex}
-.protagonista .leyenda2{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--texto2)}
-.protagonista .cuadro{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
-/* Lo estimado con la planilla se ve distinto de lo leído: borde punteado y barra rayada. */
-.protagonista.est{border-style:dashed;border-color:var(--linea2)}
-/* En el Resumen la cifra mezcla lo leído (sólido) con lo estimado (claro y rayado), y cada parte se nombra. */
-.protagonista .tramo-est{opacity:.5;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 3px,transparent 3px 7px)}
-.protagonista .cifra-clic{display:flex;flex-direction:column;gap:6px;margin:-6px -8px;padding:6px 8px;border-radius:8px;border:1px solid transparent}
-.protagonista .cifra-clic:focus-visible{outline:2px solid var(--marca);outline-offset:1px}
-.protagonista .composicion{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:13px;color:var(--texto2)}
-.protagonista .composicion b{color:var(--texto);font-weight:700}
-.protagonista .linea{font-size:12.5px;color:var(--texto2);line-height:1.45;margin:0}
-/* Resumen en tres bloques (Cuántos, Qué falta, Dónde). El de Cuántos va punteado mientras la cifra incluya estimados. */
-.rotulo-bloque{margin:0;font-size:16px;font-weight:700;letter-spacing:0;color:var(--texto)}
-#protagonista .cifra{font-size:64px}
-#protagonista.est{border:2px dashed var(--verde)}
-.protagonista .barra.comp{height:16px;border-radius:6px;gap:0}
-.tramo-ctrl{background:var(--verde-firme);color:var(--blanco)}
-.protagonista .cuadro.tramo-ctrl{width:13px;height:13px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;vertical-align:-2px}
-/* Debajo de la cifra: las elegibles con resolución y sin resolución, cada una con qué quiere decir y tocable. */
-.protagonista .res-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.protagonista .res-parte{border:1px solid var(--linea);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
-.protagonista .res-parte.est{border-style:dashed}
-.protagonista .res-parte:focus-visible{outline:2px solid var(--marca);outline-offset:1px}
-.protagonista .res-parte .cab-r{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.protagonista .res-parte .n{font-family:var(--letra);font-size:28px;font-weight:800;line-height:1;color:var(--verde)}
-.protagonista .res-parte .t{font-size:14px;font-weight:600;color:var(--texto)}
-.protagonista .res-parte .exp{font-size:12.5px;color:var(--texto2);line-height:1.4}
-@media (max-width:640px){.protagonista .res-dos{grid-template-columns:minmax(0,1fr)}}
-/* Con la división por resolución, la composición por certeza va más chica. */
-.protagonista .barra.comp.chica{height:8px} .protagonista .composicion.chica{font-size:12px}
-.pasos{gap:0}
-.pasos .paso{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 6px;border-bottom:1px solid var(--linea);border-radius:6px}
-.pasos .paso .txt{display:flex;flex-direction:column;gap:2px}
-.pasos .paso .txt b{font-size:14px;font-weight:600}
-.pasos .paso .txt small{font-size:12.5px;color:var(--texto2)}
-.pasos .paso .num{font-family:var(--letra);font-size:23px;font-weight:800;font-variant-numeric:tabular-nums}
-.pasos .paso.clicable{cursor:pointer} .pasos .paso.clicable:hover{background:var(--suave)} .pasos .paso.clicable:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
-#ranking .item{grid-template-columns:minmax(0,1fr) auto;row-gap:6px;padding:8px 6px} #ranking .item .barra{grid-column:1/-1;grid-row:2}
-#ranking .item:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
 /* Cargar y cruzar: la caja del disco (el resto, en su bloque, al final). */
 .caja .cuerpo{gap:10px}
 .caja.ancha{grid-column:1/-1}
@@ -422,7 +378,6 @@ tr.rc-resalte td{background:var(--ambar2)!important;transition:background .4s}
 .ranking .cifra small{font-weight:400}
 /* En el panel angosto del mapa y en el teléfono, la barra va abajo, a lo ancho: si no, no queda lugar para ella. */
 #ranking2 .item{grid-template-columns:minmax(0,1fr) auto;row-gap:5px} #ranking2 .item .barra{grid-column:1/-1;grid-row:2}
-@media (max-width:760px){#ranking .item{grid-template-columns:minmax(0,1fr) auto;row-gap:5px} #ranking .item .barra{grid-column:1/-1;grid-row:2}}
 #mapa,#mapaInv{position:relative;z-index:0} #mapa{height:560px;border-radius:var(--r);border:1px solid var(--linea);background:var(--suave)}
 #panelMapa:fullscreen,#panelMapa.completo{position:fixed;inset:0;z-index:1200;border-radius:0;border:0;margin:0}
 #panelMapa:fullscreen>.cuerpo,#panelMapa.completo>.cuerpo{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -855,6 +810,9 @@ ol.sp-pedir{list-style:none;margin:0;padding:0;display:flex;flex-direction:colum
 .fu-acc{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center;align-self:center}
 .fu-acc>.mini{white-space:nowrap}
 .fu-cuerpo{grid-column:2/-1;display:flex;flex-direction:column;gap:12px;min-width:0}
+/* La dirección #cargar coincide con el id de la zona para soltar los PDF, que ahora va dentro de su fila: sin esto el
+   navegador baja hasta ella al entrar y el título y el aviso quedan encima. Mismo arreglo que #mapa. */
+#cargar{scroll-margin-top:200vh}
 /* La zona para soltar los PDF: una franja punteada, con el ícono a la izquierda, que también se toca para elegirlos. */
 #v-cargar .zona{display:flex;align-items:center;gap:14px;padding:14px 18px;text-align:left;border:1.5px dashed var(--linea2);border-radius:var(--r3);background:var(--suave)}
 #v-cargar .zona>svg{flex:none;color:var(--acento)}
@@ -3286,15 +3244,6 @@ function proximoPaso(r){
 const PASOS = ['PDF', 'LEER', 'CONTROLAR', 'PADRON', 'SIN_RES', 'CERRADO', 'NADA'];
 /** Los pasos que son solo de la planilla de trámites: sin ella (el kit, el modo suelto) no aparecen. */
 const PASOS_PLANILLA = ['PDF', 'SIN_RES', 'CERRADO'];
-/** Cada paso con lo que dice a quien lo hace y a quien solo consulta (sin tono de orden), y su color. */
-const PASO_NOMBRE = {
-  PDF: { hacer: 'Conseguir el PDF', ver: 'Falta el PDF de la resolución', col: 'c-m' },
-  LEER: { hacer: 'Leer con IA o a mano', ver: 'Falta leerlas', col: 'c-a' },
-  CONTROLAR: { hacer: 'Controlar contra el PDF', ver: 'Falta controlarlas contra el documento', col: 'c-v' },
-  PADRON: { hacer: 'Confirmar en el Padrón a mano', ver: 'Falta confirmar el Padrón', col: 'c-a' },
-  SIN_RES: { hacer: 'Todavía sin resolución', ver: 'Todavía sin resolución', col: 'c-g' },
-  CERRADO: { hacer: 'Trámite anulado o archivado', ver: 'Trámite anulado o archivado', col: 'c-g' },
-  NADA: { hacer: 'Sin pendientes', ver: 'Sin pendientes', col: 'c-g' } };
 /** Una lectura que no coincide con lo que estimaba la planilla (elegible o no elegible): se controla primero. */
 const chocaConPlanilla = r => !!(r.planilla_estimaba && r.planilla_estimaba.coincide === false);
 /** La resolución escaneada según el inventario de digitalizados ("Solo resolución" o "Resolución+Cuerpo"). */
@@ -3499,7 +3448,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv){
   const d = r.derivado, c = cl(d), est = deLaPlanilla(r);
   if(F.elig === 'ELEGIBLE' && !c.startsWith('ELEGIBLE')) return false;
   if(F.elig === 'NO_ELEGIBLE' && !c.startsWith('NO_ELEGIBLE')) return false;
-  // Sin fecha: un PDF sin leer de un expediente que sigue estimado no cuenta aparte (como en contarClases).
+  // Sin fecha: un PDF sin leer de un expediente que sigue estimado no cuenta aparte (como en grupoResultado).
   if(F.elig === 'SIN_DATO' && (!(c === 'SIN_DATO' || c === 'REVISAR') || (d.sigue_estimada && c === 'REVISAR'))) return false;
   if(F.elig === 'BORDE' && !c.endsWith('_BORDE')) return false;
   if(F.origen === 'LEIDA' && est) return false;
@@ -3530,28 +3479,6 @@ function pasa(r, ignorarLoc, ignorarPaso, fv){
   return true;
 }
 
-/** Lista legible de los filtros que están ocultando expedientes, para que nunca pase desapercibido. */
-function filtrosActivos(){
-  const nombres = { ELEGIBLE: 'elegibles', BORDE: 'en el borde', NO_ELEGIBLE: 'no elegibles', SIN_DATO: 'sin fecha',
-    LEIDA: 'con la resolución leída', ESTIMADA: 'estimados con la planilla', LEIDA_PLANILLA: 'de la planilla, con la resolución leída',
-    POR_TEXTO: 'leídas por texto', CON_IA: 'leídas con IA', SIN_LEER: 'sin leer',
-    CONTROLADA: 'controladas a mano', SIN_CONTROLAR: 'sin controlar', CON_DUDAS: 'con dudas', CON_RESOLUCION: 'con resolución', SIN_RESOLUCION: 'sin resolución' };
-  Object.assign(nombres, { PASO_PDF: 'próximo paso: conseguir el PDF', PASO_LEER: 'próximo paso: leer', PASO_CONTROLAR: 'próximo paso: controlar',
-    PASO_PADRON: 'próximo paso: confirmar en el Padrón', PASO_SIN_RES: 'todavía sin resolución según la planilla', PASO_CERRADO: 'trámites anulados o archivados', PASO_NADA: 'sin pendientes' });
-  const a = [];
-  if(F.elig !== 'TODOS') a.push(nombres[F.elig]);
-  ['origen', 'lect', 'ctrl', 'paso', 'res'].forEach(g => { if(F[g]) a.push(nombres[F[g]]); });
-  const sel = id => { const e = $(id); return e && e.value ? e.options[e.selectedIndex].text : ''; };
-  if($('fDep').value) a.push('departamento ' + sel('fDep'));
-  if($('fLoc').value) a.push('localidad ' + sel('fLoc'));
-  if($('fSec').value) a.push('sección ' + sel('fSec'));
-  if($('fSinUbicar').checked) a.push('sin ubicar en el mapa');
-  if($('fInsc').value) a.push('Registro: ' + sel('fInsc').toLowerCase());
-  if($('fAnioD').value || $('fAnioH').value) a.push('resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…'));
-  if(localidadSel) a.push(localidadSel);
-  if($('buscar').value.trim()) a.push('búsqueda "' + $('buscar').value.trim() + '"');
-  return a;
-}
 /** Vuelve todos los filtros a "todas", sin dibujar. */
 function vaciarFiltros(){
   IDS_FILTRO.forEach(id => $(id).value = ''); $('fSinUbicar').checked = false;
@@ -3857,23 +3784,13 @@ const nombreDe = d => cerrado(d) ? nombreCerrado(d).toLowerCase() + ' (no se cue
 const VEREDICTOS = { ELEGIBLE: 'Elegible', ELEGIBLE_BORDE: 'Elegible, en el borde', NO_ELEGIBLE: 'No elegible', NO_ELEGIBLE_BORDE: 'No elegible, en el borde', SIN_DATO: 'Sin fecha', REVISAR: 'Sin fecha, con dudas', NO_APLICA: 'No ordena la inscripción' };
 /** Lo estimado con la planilla nunca se muestra como firme: "Elegible (estimado)". */
 const conEstimado = (t, est) => est ? t + ' (estimado)' : t;
-/** Qué quiere decir "elegible" con el criterio en uso: va junto a la cifra principal del Resumen y de la planilla. */
+/** Qué quiere decir "elegible" con el criterio en uso: va junto a la cifra principal de la planilla. */
 function queEsElegible(){
   const cfg = config();
   return `Elegible quiere decir que cumple el requisito de antigüedad de la posesión según el criterio configurado (${cfg.regla === 'CORTE_FIJO' ? 'posesión anterior al ' + isoATexto(cfg.fechaCorte) : 'plazo móvil de 10 años al día de hoy (proyecto PE-13/26, con media sanción)'}); los demás requisitos de la ley se verifican en el trámite.`;
 }
 /** "1 resolución leída" / "13 resoluciones leídas", con el número ya en castellano. */
 const plural = (n, uno, varios) => `${miles(n)} ${Number(n) === 1 ? uno : varios}`;
-/** Cuántos hay de cada resultado. El borde va dentro de elegibles y no elegibles; evaluables = elegibles + no elegibles + sin fecha. */
-function contarClases(D){
-  const o = { ant: 0, pos: 0, sin: 0, borde: 0, noAplica: 0 };
-  for(const d of D){ const c = cl(d);
-    if(c === 'NO_APLICA'){ o.noAplica++; continue; }
-    if(d.sigue_estimada && c === 'REVISAR') continue;   // un PDF sin leer de un expediente que sigue estimado: ya cuenta la estimación
-    if(c.startsWith('ELEGIBLE')) o.ant++; else if(c.startsWith('NO_ELEGIBLE')) o.pos++; else o.sin++;
-    if(c.endsWith('_BORDE')) o.borde++; }
-  o.ev = o.ant + o.pos + o.sin; return o;
-}
 /*
  * ── EL RESUMEN: «¿Son elegibles?» ───────────────────────────────────────────────────────────────────────────────────
  * La respuesta primero: cuántos son elegibles, no elegibles y sin fecha (con la certeza de cada parte), dónde están, qué
@@ -3881,7 +3798,7 @@ function contarClases(D){
  * decenas de miles y se vuelve a dibujar al cambiar el criterio).
  */
 /**
- * El resultado de un expediente para contarlo, con la misma regla que contarClases: 'ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'
+ * El resultado de un expediente para contarlo: 'ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'
  * (sin fecha, también la que quedó con dudas), 'NO_APLICA' (no ordena la inscripción, o un trámite anulado o archivado),
  * o null: un PDF sin leer de un expediente que sigue estimado, que ya cuenta en la estimación.
  */
