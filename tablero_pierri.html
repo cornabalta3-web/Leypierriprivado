@@ -42,6 +42,7 @@
   /* El mapa del Resumen: elegibles por departamento, cinco clases de un solo tono (más oscuro, más elegibles) y, sin
      expedientes, el gris neutro. Validadas como rampa (un tono, luminosidad monótona, la punta clara a 2:1 de la tarjeta). */
   --dep-0:#EFEBEA; --dep-1:#88BAE6; --dep-2:#5A9FDD; --dep-3:#2783D0; --dep-4:#1A609F; --dep-5:#00457F;
+  --mapa-filtro:none;   /* el fondo del mapa del Resumen: tal cual en claro, invertido en oscuro */
   /* Nombres viejos, que siguen en uso: el verde era el de elegible; las barras, no elegible y sin fecha */
   --verde:var(--eleg); --verde2:var(--eleg-tinte); --verde-firme:var(--eleg-osc); --barra-no:var(--no-eleg); --barra-sin:var(--sin-fecha);
   /* Forma: tarjetas, botones y campos, cajas internas */
@@ -64,7 +65,7 @@
   --borde:#C39343; --borde-osc:#8A6424; --borde-relleno:#C39343; --borde-tinte:#3A2F1C; --borde-texto:#E2BD7A;
   --no-cuenta:#5A5552;
   --cert:#8A94A6; --cert-osc:#5D6B82; --cert-tinte:#262F42;
-  --dep-0:#262F42; --dep-1:#2C5D91; --dep-2:#3A7DBD; --dep-3:#599CDA; --dep-4:#85BCEC; --dep-5:#BBDAF5;   /* en oscuro, más elegibles = más claro */
+  --dep-0:#262F42; --dep-1:#2C5D91; --dep-2:#3A7DBD; --dep-3:#599CDA; --dep-4:#85BCEC; --dep-5:#BBDAF5;   /* en oscuro, más elegibles = más claro */ --mapa-filtro:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9);
   color-scheme:dark;
 }
 @media (prefers-color-scheme: dark){
@@ -81,7 +82,7 @@
     --borde:#C39343; --borde-osc:#8A6424; --borde-relleno:#C39343; --borde-tinte:#3A2F1C; --borde-texto:#E2BD7A;
     --no-cuenta:#5A5552;
     --cert:#8A94A6; --cert-osc:#5D6B82; --cert-tinte:#262F42;
-    --dep-0:#262F42; --dep-1:#2C5D91; --dep-2:#3A7DBD; --dep-3:#599CDA; --dep-4:#85BCEC; --dep-5:#BBDAF5;   /* en oscuro, más elegibles = más claro */
+    --dep-0:#262F42; --dep-1:#2C5D91; --dep-2:#3A7DBD; --dep-3:#599CDA; --dep-4:#85BCEC; --dep-5:#BBDAF5;   /* en oscuro, más elegibles = más claro */ --mapa-filtro:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9);
     color-scheme:dark;
   }
 }
@@ -541,41 +542,65 @@ a.rs-cifra:focus-visible{outline:2px solid var(--marca);outline-offset:0}
 .rs-cab{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
 .rs-cab h2{font-size:18px;font-weight:700;letter-spacing:0}
 .rs-cab a{font-size:14px;font-weight:600}
-/* El mapa: cada departamento en una clase de elegibles (rs-d1 a rs-d5; rs-d0, sin expedientes), separados por un filete
-   del color de la tarjeta. Al tocar uno, el dibujo se acerca, los demás se apagan y un lienzo encima lleva un punto por
-   expediente: el color es el resultado y la marca, la certeza (punteado estimado, lleno leído, más oscuro controlado). */
+/* El mapa (Leaflet): cada departamento en una clase de elegibles (rs-d1 a rs-d5; rs-d0, sin expedientes), sobre el fondo
+   tenue. Al tocar uno, el mapa vuela hasta él, los demás se apagan y un lienzo lleva un punto por expediente: el color es
+   el resultado y la marca, la certeza (punteado estimado, lleno leído, más oscuro controlado). Los que solo tienen la
+   localidad van en una burbuja por localidad. Sin Leaflet queda el dibujo (svg) de la provincia. */
 .rs-ley-mapa{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--texto-medio)}
 .rs-ley-mapa b{font-weight:600}
 .rs-ley-mapa span{display:inline-flex;align-items:center;gap:6px}
 .rs-ley-mapa i.rs-sw{width:12px;height:12px;border-radius:3px;background:var(--p)}
-.rs-ley-mapa i.rs-pt{width:10px;height:10px;border-radius:50%;background:var(--c)}
-.rs-ley-mapa i.marca{border-radius:50%;margin-right:0}
 .rs-d0{--p:var(--dep-0)} .rs-d1{--p:var(--dep-1)} .rs-d2{--p:var(--dep-2)} .rs-d3{--p:var(--dep-3)} .rs-d4{--p:var(--dep-4)} .rs-d5{--p:var(--dep-5)}
-.rs-mapa-caja{position:relative;width:100%;max-width:460px;margin:4px auto 0}
+.rs-mapa-caja{position:relative;width:100%;margin:4px 0 0;flex:1 1 auto;display:flex;flex-direction:column}
+.rs-mapa-caja.sin-l{max-width:460px;margin:4px auto 0}
+.rs-mapa-l{flex:1 1 auto;min-height:clamp(340px,56vh,580px);border-radius:var(--r3);border:1px solid var(--linea);background:var(--suave);z-index:0;outline-offset:2px}
+.rs-mapa-l:focus-visible{outline:2px solid var(--acento)}
+.rs-mapa-l.activo{border-color:var(--acento)}
+.rs-mapa-l.sobre-dep{cursor:pointer}
+.rs-mapa-l .leaflet-tile-pane{opacity:.55;filter:var(--mapa-filtro)}
+.rs-mapa-l .leaflet-bar a{background:var(--blanco);color:var(--texto);border-bottom-color:var(--linea)}
+.rs-mapa-l .leaflet-bar a.leaflet-disabled{background:var(--suave);color:var(--texto3)}
+.rs-mapa-l .leaflet-control-attribution{background:var(--blanco);color:var(--texto2);opacity:.85;font-size:10px}
+.rs-mapa-l .leaflet-control-attribution a{color:var(--texto2)}
+.rs-pd{fill:var(--p);fill-opacity:.9;stroke:var(--blanco);stroke-width:1;stroke-linejoin:round;transition:fill-opacity .25s}
+.rs-pd.sobre{stroke:var(--texto);stroke-width:2}
+.rs-mapa-l.abierto .rs-pd{fill:var(--dep-0);fill-opacity:.62}
+.rs-mapa-l.abierto .rs-pd.sobre{fill-opacity:.82}
+.rs-mapa-l.abierto .rs-pd.sel{fill:var(--blanco);fill-opacity:.4;stroke:var(--texto2);stroke-width:2}
+/* Los carteles del mapa (y el del dibujo sin Leaflet): oscuros sobre claro, claros sobre oscuro. */
+.leaflet-tooltip.rs-tipl{background:var(--texto);color:var(--blanco);border:0;border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:normal;width:max-content;max-width:230px}
+.leaflet-tooltip-top.rs-tipl::before{border-top-color:var(--texto)}
+.rs-tipl b{display:block;font-weight:700} .rs-tipl span{display:block;opacity:.85}
+/* La burbuja: los expedientes que solo tienen la localidad. Borde punteado (ubicación aproximada), un anillo con la
+   composición (elegibles, no elegibles, sin fecha) y la cantidad adentro. */
+.rs-burb{display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--blanco);border:1.5px dashed var(--texto2);box-shadow:0 1px 5px rgba(0,0,0,.25);cursor:pointer;box-sizing:border-box}
+.rs-burb i{position:absolute;inset:2px;border-radius:50%;background:radial-gradient(closest-side,var(--blanco) calc(100% - 5px),transparent calc(100% - 4.5px)),conic-gradient(var(--eleg) 0 var(--a),var(--no-eleg) var(--a) var(--b),var(--sin-fecha) var(--b) 360deg)}
+.rs-burb b{position:relative;font-size:11px;font-weight:700;color:var(--texto);line-height:1}
+.rs-burb:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
+.rs-burb-ley{width:14px;height:14px;border-radius:50%;border:1.5px dashed var(--texto2);background:var(--blanco);box-sizing:border-box}
+/* Los puntos de las leyendas, dibujados como en el lienzo: «sin fecha» lleva además el borde del color del texto. */
+.rs-pto{width:11px;height:11px;border-radius:50%;background:var(--c);box-sizing:border-box;flex:none}
+.rs-c-s .rs-pto{border:1.5px solid var(--texto)}
+.rs-pto.rs-m-est{background:var(--cert-tinte);border:1.5px dashed var(--cert)} .rs-pto.rs-m-lei{background:var(--cert)} .rs-pto.rs-m-ctrl{background:var(--cert-osc)}
+.rs-sin-ubicar{color:var(--texto2)}
+/* El aviso corto del mapa: que hay que tocarlo para moverlo (no atrapa la página). */
+.rs-mapa-aviso{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 24px);padding:7px 12px;border-radius:999px;background:var(--texto);color:var(--blanco);font-size:12.5px;font-weight:600;text-align:center;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+/* Sin Leaflet: el dibujo de la provincia, con el contorno al pasar (una línea sobre un halo del color de la tarjeta). */
 .rs-mapa{display:block;width:100%;height:auto}
-.rs-mapa .rs-deps-mapa path{fill:var(--p);stroke:var(--blanco);stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round;transition:opacity .25s,fill .25s}
-.rs-mapa path[tabindex]{cursor:pointer}
-.rs-mapa path:focus{outline:none}
-/* El contorno al pasar o con el foco: una línea sobre un halo del color de la tarjeta, así se ve sobre el tono más claro y el más oscuro. */
+.rs-mapa .rs-deps-mapa path{fill:var(--p);stroke:var(--blanco);stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .rs-mapa .rs-resalte,.rs-mapa .rs-halo{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;pointer-events:none}
 .rs-mapa .rs-halo{stroke:var(--blanco);stroke-width:5}
 .rs-mapa .rs-resalte{stroke:var(--texto);stroke-width:2}
-.rs-mapa .rs-resalte.foco{stroke:var(--acento);stroke-width:2.5}
-.rs-mapa.abierto .rs-deps-mapa path{fill:var(--dep-0)}
-.rs-mapa.abierto .rs-deps-mapa path.sel{fill:var(--blanco)}
-.rs-mapa .rs-contorno{fill:none;stroke:var(--texto2);stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none}
-.rs-lienzo{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-.rs-mapa-caja.con-punto{cursor:pointer}
 .rs-tip{position:absolute;z-index:5;left:0;top:0;width:max-content;max-width:240px;padding:7px 10px;border-radius:8px;background:var(--texto);color:var(--blanco);font-size:12.5px;line-height:1.4;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.18);transform:translate(-50%,calc(-100% - 12px));white-space:normal}
-.rs-tip b{font-weight:700}
+.rs-tip b{display:block;font-weight:700}
 .rs-tip span{display:block;opacity:.85}
 /* El departamento abierto: volver, su nombre con las cifras, la leyenda de colores y marcas. */
 .rs-volver{padding:7px 12px;font-size:13.5px}
+.rs-cab-acc{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
 .rs-dep-cifras{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:14px;color:var(--texto2)}
 .rs-dep-cifras span{display:inline-flex;align-items:center;gap:6px}
 .rs-dep-cifras b{color:var(--texto);font-weight:700}
-.rs-dep-cifras i{width:10px;height:10px;border-radius:50%;background:var(--c)}
-@media (prefers-reduced-motion:reduce){.rs-mapa .rs-deps-mapa path{transition:none}}
+@media (prefers-reduced-motion:reduce){.rs-pd{transition:none}}
 /* Por departamento: nombre, la barra 100 % (elegible, no elegible, sin fecha; rayado lo estimado), el % de elegibles y el total. */
 .rs-dep{display:grid;grid-template-columns:minmax(96px,160px) minmax(0,1fr) 44px 58px;align-items:center;gap:10px;font-size:14px;color:inherit;text-decoration:none;padding:6px 8px;margin:0 -8px;border-radius:8px}
 a.rs-dep:hover{background:var(--suave)}
@@ -616,7 +641,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
 .rs-vacio .cuerpo{padding:28px;gap:12px}
 .rs-vacio h2{font-size:20px;font-weight:800}
 .rs-vacio p{margin:0;max-width:720px;color:var(--texto2)}
-@media (max-width:1100px){.rs-fila,.rs-fila.sin-mapa{grid-template-columns:minmax(0,1fr)} .rs-mapa-caja{max-width:400px}}
+@media (max-width:1100px){.rs-fila,.rs-fila.sin-mapa{grid-template-columns:minmax(0,1fr)} .rs-mapa-caja.sin-l{max-width:400px}}
 /* En el teléfono, todo en una columna: Elegibles arriba y las otras dos lado a lado; cinco departamentos. */
 @media (max-width:760px){
   .rs-cuerpo,.rs-col{gap:18px}
@@ -3662,7 +3687,7 @@ function pintarMetricas(){
           : SERVIDOR ? 'Cargá los PDF de las resoluciones en <b>Cargar y cruzar</b>; después, ahí mismo, el Padrón del Registro y el inventario de digitalizados.'
           : 'Cargá el archivo con las resoluciones leídas (el resultados.jsonl o el respaldo .json) en <b>Cargar y cruzar</b>.'}</p>
         <div class="acciones">${WEB ? '<button data-ir="planilla">Cargar la planilla de trámites</button><button class="sec" data-ir="cargar">Cargar resoluciones</button>' : '<button data-ir="cargar">Cargar resoluciones</button>'}${SERVIDOR ? '<button class="sec" data-ir="padron">Padrón del Registro</button>' : ''}</div>`;
-    $('protagonista').innerHTML = ''; ['rsDonde', 'rsDeps', 'rsBorde', 'rsAcierto'].forEach(id => $(id).innerHTML = ''); $('rsPie').innerHTML = ''; MAPA_RES.dep = null;
+    $('protagonista').innerHTML = ''; quitarMapaRes(); ['rsDeps', 'rsBorde', 'rsAcierto'].forEach(id => $(id).innerHTML = ''); $('rsPie').innerHTML = '';
     return;
   }
   pintarRespuesta(o, M, nPlan);
@@ -3699,21 +3724,29 @@ function pintarRespuesta(o, M, nPlan){
       <span>Solo la antigüedad de la posesión, según el criterio; lo demás se verifica en el trámite.</span></div>${noAplica}`;
 }
 /**
- * DÓNDE: un mapa dibujado en el momento, sin teselas. En la provincia, cada departamento pintado por cuántos elegibles
- * tiene (incluidos los estimados): cinco clases de un solo tono, más oscuro más elegibles; sin expedientes, gris. Tocar
- * un departamento (o su fila de «Por departamento») lo acerca y muestra un punto por expediente con coordenadas,
- * dibujados en un lienzo encima del dibujo: con la planilla son decenas de miles y un <circle> por cada uno trabaría la
- * página. El color del punto es el resultado; la marca, la certeza. Tocar un punto abre su ficha.
+ * DÓNDE: un mapa de verdad (Leaflet, el mismo del mapa grande), con el fondo tenue. En la provincia, cada departamento
+ * pintado por cuántos elegibles tiene (incluidos los estimados): cinco clases de un solo tono, más oscuro más elegibles;
+ * sin expedientes, gris. Tocar un departamento (o su fila de «Por departamento») vuela hasta él, apaga los demás y
+ * muestra sus expedientes: un punto por cada uno con la parcela ubicada (el color es el resultado; la marca, la certeza)
+ * y una burbuja por localidad con los que solo tienen la localidad (ubicación aproximada). Desde ahí se sigue acercando
+ * y moviendo como cualquier mapa. Los puntos van en un lienzo (canvas): con la planilla son decenas de miles.
+ * Sin Leaflet (el Tablero suelto y sin internet) queda el dibujo de la provincia por departamento, sin puntos.
  */
-const MAPA_RES = { dep: null, deps: new Map(), F2: null, vb: null, anim: 0, raf: 0, puntos: null, tam: '', ms: 0, obs: null, porTeclado: false };
-/** Lo que dice un departamento al pasar o con el foco: «Capital: 12 elegibles de 30 evaluables (40 %)». */
+const MAPA_RES = { dep: null, deps: new Map(), F2: null, mapa: null, lienzo: null, polis: new Map(), zonas: [], bProv: null, zProv: 0, zDep: 0,
+  capaPts: null, capaBurb: null, capaFlor: null, flor: null, florAbriendo: false, tip: null, tipDep: null, sobre: null, sobrePunto: false,
+  activo: false, tema: '', pendiente: false, volando: false, turno: 0, ms: 0, obs: null, porTeclado: false, avisoT: 0, cortes: [], tonos: [1], max: 0 };
+/** Lo que dice un departamento al pasar: «Capital: 12 elegibles de 30 evaluables (40 %)» y, aparte, cuántos de esos elegibles son estimados. */
 function rotuloDep(nombre, y){
-  if(!y || !y.n) return `${nombre}: sin expedientes`;
-  return `${nombre}: ${plural(y.e, 'elegible', 'elegibles')} de ${plural(y.n, 'evaluable', 'evaluables')} (${Math.round(y.e / y.n * 100)} %)`
-    + (y.eEst ? `; ${plural(y.eEst, 'estimado', 'estimados')} con la planilla` : '');
+  if(!y || !y.n) return [`${nombre}: sin expedientes`];
+  return [`${nombre}: ${plural(y.e, 'elegible', 'elegibles')} de ${plural(y.n, 'evaluable', 'evaluables')} (${Math.round(y.e / y.n * 100)} %)`,
+    y.eEst ? (y.eEst === y.e ? (y.e === 1 ? 'el elegible es estimado con la planilla' : 'todos los elegibles son estimados con la planilla')
+      : `de los elegibles, ${y.eEst === 1 ? '1 es estimado' : miles(y.eEst) + ' son estimados'} con la planilla`) : null].filter(Boolean);
 }
+const sinMovimiento = () => { try{ return matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } };
+/** ¿Se maneja con el dedo? Ahí el mapa no se mueve con un dedo hasta tocarlo: la página tiene que poder seguir bajando. */
+const tactil = () => { try{ return matchMedia('(pointer: coarse)').matches; }catch(e){ return false; } };
 function pintarDondeResumen(o){
-  const F2 = formaProvincia(), deps = new Map();
+  const R = MAPA_RES, F2 = formaProvincia(), deps = new Map();
   // Por departamento con la clave del dibujo (las fuentes pueden escribir el mismo de dos maneras, «Gral.» o «General»).
   for(const x of o.deps.values()){
     const k = claveDep(x.nombre); let y = deps.get(k);
@@ -3724,252 +3757,409 @@ function pintarDondeResumen(o){
     if(x.n > y.mayor){ y.mayor = x.n; y.nombre = x.nombre; }   // para el mapa grande: como lo escribe la mayoría
   }
   const hay = !!F2 && F2.caminos.some(c => deps.has(c.clave));
-  MAPA_RES.deps = deps; MAPA_RES.F2 = F2; MAPA_RES.puntos = null; MAPA_RES.tam = ''; cancelAnimationFrame(MAPA_RES.anim); MAPA_RES.anim = 0;
+  R.deps = deps; R.F2 = F2;
   $('rsDonde').classList.toggle('oculto', !hay); document.querySelector('#v-resumen .rs-fila').classList.toggle('sin-mapa', !hay);
   // Con el mapa, a la izquierda; sin él, el departamento ocupa su lugar.
-  if(hay){ $('rsIzq').append($('rsDonde')); $('rsDer').prepend($('rsDeps')); } else { $('rsIzq').append($('rsDeps')); $('rsDonde').innerHTML = ''; MAPA_RES.dep = null; return; }
+  if(hay){ $('rsIzq').append($('rsDonde')); $('rsDer').prepend($('rsDeps')); } else { $('rsIzq').append($('rsDeps')); quitarMapaRes(); return; }
   // Sin ningún elegible, una sola clase en el tono más claro («ninguno»).
   const elegs = F2.caminos.map(c => (deps.get(c.clave) || {}).e || 0), max = Math.max(0, ...elegs);
   const cortes = cortesDepartamentos(elegs), k = cortes.length + 1, tonos = max ? TONOS_CLASE[k] : [1];
-  MAPA_RES.cortes = cortes; MAPA_RES.tonos = tonos; MAPA_RES.max = max;
-  // En el orden del nombre: así anda el tabulador. Los que no tienen expedientes no se tocan.
-  const caminos = [...F2.caminos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  const paths = caminos.map(c => { const y = deps.get(c.clave);
-    if(!y || !y.n) return `<path class="rs-d0" d="${c.d}" aria-label="${esc(rotuloDep(c.nombre))}"></path>`;
-    const i = claseDep(y.e, cortes);
-    return `<path class="rs-d${tonos[i - 1]}" d="${c.d}" data-clave="${esc(c.clave)}" data-clase="${i}" tabindex="0" role="button" aria-label="${esc(rotuloDep(c.nombre, y))}"></path>`; }).join('');
-  MAPA_RES.hayEst = [...deps.values()].some(y => y.eEst); MAPA_RES.hayVacio = caminos.some(c => !(deps.get(c.clave) || {}).n);
-  $('rsDonde').innerHTML = `<div class="rs-donde-cab" id="rsDondeCab"></div>
-    <div class="rs-mapa-caja" id="rsMapaCaja"><svg class="rs-mapa" id="rsMapaSvg" viewBox="0 0 ${F2.W} ${F2.H}" role="group" aria-label="Mapa de la provincia por departamento: más oscuro, más elegibles">
-      <g class="rs-deps-mapa">${paths}</g><path class="rs-contorno" d=""></path><path class="rs-halo" d=""></path><path class="rs-resalte" d=""></path></svg>
-      <canvas class="rs-lienzo" aria-hidden="true"></canvas><div class="rs-tip oculto" id="rsTip" role="tooltip"></div></div>
-    <p class="rs-nota" id="rsMapaNota"></p>`;
-  MAPA_RES.vb = [0, 0, F2.W, F2.H];
-  if(window.ResizeObserver){ if(MAPA_RES.obs) MAPA_RES.obs.disconnect(); MAPA_RES.obs = new ResizeObserver(() => redibujarPuntos()); MAPA_RES.obs.observe($('rsMapaCaja')); }
-  // Si había un departamento abierto y sigue teniendo expedientes, queda abierto (sin animar); si no, la provincia.
-  const sigue = MAPA_RES.dep && (deps.get(MAPA_RES.dep) || {}).n;
-  if(sigue) abrirDepMapa(MAPA_RES.dep, { animar: false }); else { MAPA_RES.dep = null; pintarCabDonde(); }
+  R.cortes = cortes; R.tonos = tonos; R.max = max;
+  R.hayEst = [...deps.values()].some(y => y.eEst); R.hayVacio = F2.caminos.some(c => !(deps.get(c.clave) || {}).n);
+  const conL = !!window.L;
+  // El armazón de la tarjeta se arma una sola vez (el mapa no se vuelve a crear en cada dibujo); cambia si Leaflet aparece o falta.
+  if(!$('rsMapaCaja') || !!R.mapa !== conL){
+    quitarMapaRes();
+    $('rsDonde').innerHTML = `<div class="rs-donde-cab" id="rsDondeCab"></div>
+      <div class="rs-mapa-caja${conL ? '' : ' sin-l'}" id="rsMapaCaja">${conL ? '<div class="rs-mapa-l" id="rsMapaL" aria-label="Mapa de la provincia por departamento: más oscuro, más elegibles. Con las flechas se mueve; con + y −, se acerca y se aleja."></div><div class="rs-mapa-aviso oculto" id="rsMapaAviso" aria-hidden="true"></div>'
+        : '<svg class="rs-mapa" id="rsMapaSvg" role="img" aria-label="Mapa de la provincia por departamento: más oscuro, más elegibles"><g class="rs-deps-mapa"></g><path class="rs-halo" d=""></path><path class="rs-resalte" d=""></path></svg><div class="rs-tip oculto" id="rsTip" role="tooltip"></div>'}</div>
+      <p class="rs-nota" id="rsMapaNota"></p>`;
+    if(conL) try{ armarMapaRes(); }catch(err){ console.error('No se pudo armar el mapa del Resumen:', err); quitarMapaRes(); $('rsDonde').innerHTML = ''; return pintarDondeSinLeaflet(); }
+  }
+  if(!R.mapa) return pintarDondeSinLeaflet();
+  // La clase de cada departamento (el color sale de la hoja de estilos, así cambia solo con el tema).
+  for(const [clave, p] of R.polis){ const y = deps.get(clave); p.clase = y && y.n ? claseDep(y.e, cortes) : 0; p.tono = p.clase ? tonos[p.clase - 1] : 0;
+  }
+  // Si había un departamento abierto y sigue teniendo expedientes, queda abierto donde estaba; si no, la provincia.
+  const sigue = R.dep && (deps.get(R.dep) || {}).n && R.polis.has(R.dep);
+  cerrarFlor();
+  if(sigue){ marcarDeps(); pintarCabDonde(); ponerPuntos(); }
+  else { const habia = R.dep; R.dep = null; quitarPuntos(); marcarDeps(); pintarCabDonde(); if(habia || !R.encuadrado) encuadrarRes(false); }
+}
+/** Sin Leaflet: el dibujo de la provincia por departamento, sin puntos ni acercamiento, y un aviso de una línea. */
+function pintarDondeSinLeaflet(){
+  const R = MAPA_RES, F2 = R.F2, svg = $('rsMapaSvg'); if(!svg) return;
+  R.dep = null;
+  svg.setAttribute('viewBox', `0 0 ${F2.W} ${F2.H}`);
+  svg.querySelector('.rs-deps-mapa').innerHTML = F2.caminos.map(c => { const y = R.deps.get(c.clave), i = y && y.n ? claseDep(y.e, R.cortes) : 0;
+    return `<path class="rs-d${i ? R.tonos[i - 1] : 0}" d="${c.d}" data-clave="${esc(c.clave)}" data-clase="${i}" data-rotulo="${esc(rotuloDep(c.nombre, y).join('\n'))}"></path>`; }).join('');
+  pintarCabDonde();
+}
+/** Arma el mapa de Leaflet del Resumen, una vez: el fondo, los departamentos, el lienzo de los puntos y lo que pasa al tocar. */
+function armarMapaRes(){
+  const R = MAPA_RES, caja = $('rsMapaL');
+  const m = R.mapa = L.map(caja, { zoomControl: false, scrollWheelZoom: false, dragging: !tactil(), zoomSnap: 0.25, zoomDelta: 1, maxZoom: 17, maxBoundsViscosity: 0.7, worldCopyJump: false, boxZoom: false, trackResize: false });   // el tamaño lo mira el ResizeObserver de abajo
+  L.control.zoom({ zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(m);
+  try{ m.attributionControl.setPrefix('<a href="https://leafletjs.com" title="Biblioteca de mapas">Leaflet</a>'); }catch(e){}
+  // El fondo: el gris del mapa grande (IGN), tenue, para orientarse al acercar.
+  L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/mapabase_gris@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 17, maxNativeZoom: 16, tms: true, attribution: '© IGN Argentina' }).addTo(m);
+  // Los departamentos, en SVG (su color es de la hoja de estilos) y con mucho margen, para que al alejarse no se vean cortados.
+  m.createPane('rsDeps').style.zIndex = 350; m.createPane('rsPts').style.zIndex = 450;
+  const svgR = L.svg({ pane: 'rsDeps', padding: 3 });
+  R.polis = new Map(); R.zonas = [];
+  L.geoJSON(window.DEPARTAMENTOS, { renderer: svgR, pane: 'rsDeps', interactive: false, style: { className: 'rs-pd', weight: 1, color: '#fff', fillOpacity: 1 },
+    onEachFeature: (f, capa) => { const clave = claveDep(f.properties.n), g = f.geometry, anillos = !g ? [] : g.type === 'MultiPolygon' ? g.coordinates.flat() : g.coordinates;
+      const b = capa.getBounds(); R.polis.set(clave, { capa, limites: b, nombre: depLindo(f.properties.n), clase: 0, tono: 0 });
+      R.zonas.push({ clave, caja: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], anillos }); } }).addTo(m);
+  R.bProv = L.latLngBounds([...R.polis.values()].map(p => p.limites).reduce((a, b) => a.concat([b.getSouthWest(), b.getNorthEast()]), []));
+  m.setView(R.bProv.getCenter(), 6, { animate: false });   // una vista cualquiera para que el mapa exista; el encuadre viene después
+  // El lienzo de los puntos: nítido también con densidad 3 (Leaflet solo conoce 1 y 2), y con margen para arrastrar.
+  const Lienzo = L.Canvas.extend({ _update(){
+    if(this._map._animatingZoom && this._bounds) return;
+    L.Renderer.prototype._update.call(this);
+    const b = this._bounds, c = this._container, t = b.getSize(), k = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    L.DomUtil.setPosition(c, b.min);
+    c.width = Math.round(k * t.x); c.height = Math.round(k * t.y); c.style.width = t.x + 'px'; c.style.height = t.y + 'px';
+    this._ctx.setTransform(c.width / t.x, 0, 0, c.height / t.y, 0, 0); this._ctx.translate(-b.min.x, -b.min.y);
+    this.fire('update'); } });
+  R.lienzo = new Lienzo({ pane: 'rsPts', padding: 0.4, tolerance: tactil() ? 9 : 3 });
+  R.tip = L.tooltip({ direction: 'top', offset: [0, -7], className: 'rs-tipl', opacity: 1 });
+  R.tipDep = L.tooltip({ direction: 'top', offset: [0, -10], className: 'rs-tipl', opacity: 1 });
+  const alPunto = g => g.on('mouseover', e => { const c = e.propagatedFrom || e.layer; R.sobrePunto = true; sobreDep(null); R.tip.setLatLng(c.getLatLng()).setContent(lineasTip(tipPunto(c.u))).addTo(m); })
+    .on('mouseout', () => { R.sobrePunto = false; m.removeLayer(R.tip); })
+    .on('click', e => { const c = e.propagatedFrom || e.layer; L.DomEvent.stop(e); m.removeLayer(R.tip); R.sobrePunto = false; abrirExpediente(c.u.r.hash, c.u.r); });
+  R.capaPts = alPunto(L.featureGroup()).addTo(m); R.capaFlor = alPunto(L.featureGroup()).addTo(m); R.capaBurb = L.layerGroup().addTo(m);
+  // Pasar y tocar un departamento: se busca cuál hay debajo (los departamentos no reciben el mouse: los tapa el lienzo).
+  m.on('mousemove', e => { if(R.sobrePunto || R.volando) return; const z = depEn(e.latlng.lat, e.latlng.lng), y = z && R.deps.get(z.clave);
+    if(!z || z.clave === R.dep){ sobreDep(null); return; }
+    sobreDep(z.clave, !!(y && y.n)); R.tipDep.setLatLng(e.latlng).setContent(lineasTip(rotuloDep(R.polis.get(z.clave).nombre, y))); if(!m.hasLayer(R.tipDep)) R.tipDep.addTo(m); });
+  m.on('mouseout', () => sobreDep(null));
+  m.on('click', e => { const z = depEn(e.latlng.lat, e.latlng.lng); if(z && z.clave !== R.dep && (R.deps.get(z.clave) || {}).n) abrirDepMapa(z.clave); });
+  // Al acercar o alejar, la flor se cierra y los puntos cambian un poco de tamaño.
+  m.on('zoomstart', () => { if(!R.florAbriendo) cerrarFlor(); sobreDep(null); });
+  m.on('zoomend', () => tamanoPuntos());
+  m.on('movestart', () => { R.moviendo = true; }); m.on('moveend', () => { R.moviendo = false; marcarAcercado(); });
+  // El mapa no atrapa la página: la rueda lo acerca (y en el teléfono un dedo lo mueve) recién después de tocarlo.
+  caja.addEventListener('click', () => activarMapaRes(true));
+  caja.addEventListener('wheel', () => { if(!R.activo) avisarMapaRes('Hacé clic en el mapa para acercar con la rueda'); }, { passive: true });
+  caja.addEventListener('touchmove', e => { if(!R.activo && e.touches.length === 1) avisarMapaRes('Tocá el mapa para moverlo, o usá dos dedos'); }, { passive: true });
+  // El tamaño: al volver a la pantalla (o al cambiar el ancho) el mapa se acomoda y, si hacía falta, se encuadra o toma el tema nuevo.
+  if(window.ResizeObserver){ R.obs = new ResizeObserver(() => { if(!R.mapa) return; const z = R.mapa.getZoom(), enProv = !R.dep && R.encuadrado && Math.abs(z - R.zProv) < 0.3;
+    R.mapa.invalidateSize({ animate: false, pan: false }); const t = R.mapa.getSize(); if(!t.x || !t.y) return;
+    if(R.pendiente || enProv) encuadrarRes(false);
+    if(R.tema !== temaActual()) repintarTemaRes(); }); R.obs.observe(caja); }
+  R.tema = temaActual(); R.encuadrado = false; R.activo = false;
+}
+/** Saca el mapa del Resumen (sin datos, o sin departamentos que mostrar). */
+function quitarMapaRes(){
+  const R = MAPA_RES;
+  if(R.obs){ R.obs.disconnect(); R.obs = null; }
+  if(R.mapa){ try{ R.mapa.remove(); }catch(e){} }
+  Object.assign(R, { mapa: null, lienzo: null, polis: new Map(), zonas: [], capaPts: null, capaBurb: null, capaFlor: null, flor: null, tip: null, tipDep: null, sobre: null, sobrePunto: false, dep: null, activo: false, pendiente: false, volando: false, encuadrado: false });
+  $('rsDonde').innerHTML = '';
+}
+/** El departamento que hay en un lugar (lat, lon), o null: primero su caja y después el contorno (par o impar, con huecos e islas). */
+function depEn(la, lo){
+  for(const z of MAPA_RES.zonas){ const c = z.caja; if(lo < c[0] || lo > c[2] || la < c[1] || la > c[3]) continue;
+    let dentro = false;
+    for(const a of z.anillos) for(let i = 0, j = a.length - 1; i < a.length; j = i++){ const xi = a[i][0], yi = a[i][1], xj = a[j][0], yj = a[j][1];
+      if((yi > la) !== (yj > la) && lo < (xj - xi) * (la - yi) / (yj - yi) + xi) dentro = !dentro; }
+    if(dentro) return z; }
+  return null;
+}
+/** Las clases de cada departamento en el mapa: su tono, el abierto, los apagados y el que tiene el mouse encima. */
+function marcarDeps(){
+  const R = MAPA_RES; if(!R.mapa) return;
+  R.mapa.getContainer().classList.toggle('abierto', !!R.dep);
+  for(const [clave, p] of R.polis){ const e = p.capa.getElement(); if(!e) continue;
+    e.setAttribute('class', `rs-pd rs-d${p.tono}${clave === R.dep ? ' sel' : ''}${clave === R.sobre ? ' sobre' : ''}`); e.dataset.clave = clave; e.dataset.clase = p.clase; }
+  const p = R.polis.get(R.sobre) || R.polis.get(R.dep); if(p) p.capa.bringToFront();   // su borde, encima del de los vecinos
+}
+function sobreDep(clave, seToca){
+  const R = MAPA_RES; if(!R.mapa) return;
+  if(!clave && R.tipDep && R.mapa.hasLayer(R.tipDep)) R.mapa.removeLayer(R.tipDep);
+  R.mapa.getContainer().classList.toggle('sobre-dep', !!(clave && seToca));
+  if(R.sobre === (clave || null)) return;
+  R.sobre = clave || null; marcarDeps();
+}
+/** En la provincia, «‹ Toda la provincia» aparece cuando el mapa se movió o se acercó y ya no se la ve entera. */
+function marcarAcercado(){
+  const R = MAPA_RES, b = document.querySelector('#rsDondeCab .rs-encuadrar'); if(!b || !R.mapa) return;
+  b.classList.toggle('oculto', !!R.dep || !R.encuadrado || R.mapa.getBounds().pad(0.03).contains(R.bProv));
+}
+/** Las líneas de un cartel, con textContent (los nombres vienen de los datos): la primera en negrita. */
+function lineasTip(lineas){
+  const d = document.createElement('div');
+  d.append(...lineas.map((l, i) => { const e = document.createElement(i ? 'span' : 'b'); e.textContent = l; return e; }));
+  return d;
+}
+/** Encuadra la provincia, o el departamento abierto: volando (sin animación si se pide menos movimiento). Escondido, queda pendiente. */
+function encuadrarRes(animar){
+  const R = MAPA_RES, m = R.mapa; if(!m) return false;
+  m.invalidateSize({ animate: false, pan: false });
+  const t = m.getSize(); if(!t.x || !t.y){ R.pendiente = true; return false; }
+  // Si justo se está acercando o alejando con animación (el botón +, la rueda), se encuadra cuando termina: si no, esa
+  // animación termina después y deja el mapa donde ella iba.
+  if(m._animatingZoom){ m.once('zoomend', () => setTimeout(() => { if(R.mapa === m) encuadrarRes(animar); }, 0)); return true; }
+  R.pendiente = false; R.encuadrado = true;
+  const p = R.dep && R.polis.get(R.dep), b = p ? p.limites : R.bProv, margen = { padding: [16, 16] };
+  // Hasta dónde se puede alejar: la provincia entera y un poco más.
+  const zp = m.getBoundsZoom(R.bProv, false, L.point(32, 32)); R.zProv = zp;
+  // (El tope se pone a mano: setMinZoom, si el mapa está más lejos, lo acerca con una animación que termina después del encuadre.)
+  m.options.minZoom = Math.max(0, zp - 0.75); m.fire('zoomlevelschange');
+  R.zDep = p ? m.getBoundsZoom(b, false, L.point(32, 32)) : zp;
+  // El tope para alejarse de la provincia se saca mientras se encuadra y vuelve al llegar: si no, un corrimiento a medio
+  // hacer (el que devuelve el mapa adentro del tope) termina después y deja la vista en cualquier lado.
+  m.setMaxBounds(null);
+  const tk = R.turnoTope = (R.turnoTope || 0) + 1; m.once('moveend', () => { if(tk === R.turnoTope && R.mapa === m) m.setMaxBounds(R.bProv.pad(0.6)); });
+  if(animar && !sinMovimiento()) m.flyToBounds(b, Object.assign({ duration: 0.55, easeLinearity: 0.3 }, margen)); else m.fitBounds(b, Object.assign({ animate: false }, margen));
+  return true;
+}
+/** La rueda (y, en el teléfono, el dedo) mueven el mapa solo después de tocarlo; al tocar afuera, vuelven a mover la página. */
+function activarMapaRes(si){
+  const R = MAPA_RES, m = R.mapa; if(!m || R.activo === si) return;
+  R.activo = si; m.getContainer().classList.toggle('activo', si);
+  if(si){ m.scrollWheelZoom.enable(); m.dragging.enable(); avisarMapaRes(''); }
+  else { m.scrollWheelZoom.disable(); if(tactil()) m.dragging.disable(); }
+}
+document.addEventListener('pointerdown', e => { const c = $('rsMapaL'); if(MAPA_RES.activo && c && !c.contains(e.target)) activarMapaRes(false); });
+function avisarMapaRes(texto){
+  const a = $('rsMapaAviso'); if(!a) return;
+  clearTimeout(MAPA_RES.avisoT); a.textContent = texto; a.classList.toggle('oculto', !texto);
+  if(texto) MAPA_RES.avisoT = setTimeout(() => a.classList.add('oculto'), 1800);
 }
 /** La cabecera de la tarjeta: en la provincia, la leyenda de las clases; con un departamento abierto, volver, sus cifras y la leyenda de los puntos. */
 function pintarCabDonde(){
-  const cab = $('rsDondeCab'); if(!cab) return;
-  const y = MAPA_RES.dep && MAPA_RES.deps.get(MAPA_RES.dep), nota = $('rsMapaNota');
+  const R = MAPA_RES, cab = $('rsDondeCab'); if(!cab) return;
+  const y = R.dep && R.deps.get(R.dep), nota = $('rsMapaNota');
   if(!y){
-    const { cortes, tonos, max } = MAPA_RES, k = cortes.length + 1;
+    const { cortes, tonos, max } = R, k = cortes.length + 1;
     const clases = Array.from({ length: k }, (_, j) => `<span data-clase="${j + 1}" data-desde="${j ? cortes[j - 1] + 1 : 0}" data-hasta="${j < k - 1 ? cortes[j] : k === 1 ? max : ''}"><i class="rs-sw rs-d${tonos[j]}" aria-hidden="true"></i>${max ? rotuloClase(j + 1, cortes, max) : 'ninguno'}</span>`).join('');
-    cab.innerHTML = `<div class="rs-cab"><h2 id="hDonde">Dónde</h2><a href="#mapa" data-ir="mapa">Abrir el mapa grande</a></div>
-      <div class="rs-ley-mapa"><b>Elegibles por departamento${MAPA_RES.hayEst ? ' (incluye estimados)' : ''}:</b>${clases}${MAPA_RES.hayVacio ? '<span data-clase="0"><i class="rs-sw rs-d0" aria-hidden="true"></i>sin expedientes</span>' : ''}</div>`;
-    if(nota) nota.textContent = 'Tocá un departamento para ver cada expediente.';
+    cab.innerHTML = `<div class="rs-cab"><h2 id="hDonde">Dónde</h2><span class="rs-cab-acc"><button class="sec rs-volver rs-encuadrar oculto" data-accion="provincia" title="Volver a ver toda la provincia">‹ Toda la provincia</button><a href="#mapa" data-ir="mapa">Abrir el mapa grande</a></span></div>
+      <div class="rs-ley-mapa"><b>Elegibles por departamento${R.hayEst ? ' (incluye estimados)' : ''}:</b>${clases}${R.hayVacio ? '<span data-clase="0"><i class="rs-sw rs-d0" aria-hidden="true"></i>sin expedientes</span>' : ''}</div>`;
+    if(nota) nota.textContent = R.mapa ? 'Tocá un departamento para ver sus expedientes.' : 'Sin conexión, el mapa no se acerca ni muestra los expedientes.';
+    marcarAcercado();
     return;
   }
-  const c = MAPA_RES.F2.caminos.find(x => x.clave === y.clave), pts = prepararPuntos(y), hay = t => pts.some(p => p.u.ce === t);
-  const cifra = (n, cls, uno, varios) => `<span class="rs-c-${cls}"><i aria-hidden="true"></i><b>${miles(n)}</b> ${n === 1 ? uno : varios}</span>`;
+  const p = R.polis.get(R.dep), G = prepararGrupos(y), hay = t => y.ub.some(u => u.ce === t);
+  const cifra = (n, cls, uno, varios) => `<span class="rs-c-${cls}"><i class="rs-pto" aria-hidden="true"></i><b>${miles(n)}</b> ${n === 1 ? uno : varios}</span>`;
+  const marca = (cls, t) => `<span><i class="rs-pto rs-m-${cls}" aria-hidden="true"></i>${t}</span>`;
   cab.innerHTML = `<div class="rs-cab"><button class="sec rs-volver" data-accion="provincia" title="Volver a toda la provincia (Esc)">‹ Toda la provincia</button><a href="#mapa" data-accion="mapa-dep" title="El mapa con calles y parcelas, con este departamento">Abrir en el mapa grande</a></div>
-    <h2 id="hDonde">${esc(c ? c.nombre : depLindo(y.nombre))}</h2>
+    <h2 id="hDonde">${esc(p ? p.nombre : depLindo(y.nombre))}</h2>
     <p class="rs-dep-cifras">${cifra(y.e, 'e', 'elegible', 'elegibles')}${cifra(y.no, 'n', 'no elegible', 'no elegibles')}${cifra(y.s, 's', 'sin fecha', 'sin fecha')}</p>
-    <div class="rs-ley-mapa">${hay('estimado') ? '<span><i class="marca m-est" aria-hidden="true"></i>punteado: estimado</span>' : ''}${hay('leido') ? '<span><i class="marca m-lei" aria-hidden="true"></i>lleno: leído</span>' : ''}${hay('controlado') ? '<span><i class="marca m-ctrl" aria-hidden="true">✓</i>más oscuro: controlado</span>' : ''}${y.sinUbicar ? `<span>${plural(y.sinUbicar, 'sin ubicar', 'sin ubicar')}</span>` : ''}</div>`;
-  if(nota) nota.textContent = pts.length ? 'Tocá un punto para abrir su ficha.' : 'Ninguno de estos expedientes tiene ubicación todavía.';
+    <div class="rs-ley-mapa">${hay('estimado') ? marca('est', 'estimado con la planilla') : ''}${hay('leido') ? marca('lei', 'leído') : ''}${hay('controlado') ? marca('ctrl', 'controlado') : ''}${G.burbujas.length ? '<span><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: ubicación aproximada</span>' : ''}${G.sinUbicar ? `<span class="rs-sin-ubicar">${miles(G.sinUbicar)} sin ubicar</span>` : ''}</div>`;
+  if(nota) nota.textContent = G.sueltos.length || G.burbujas.length ? 'Tocá un punto para abrir su ficha.' : 'Ninguno de estos expedientes tiene ubicación todavía.';
+}
+const NOMBRE_RES = { ELEGIBLE: 'Elegible', NO_ELEGIBLE: 'No elegible', SIN_DATO: 'Sin fecha' }, NOMBRE_CERT = { estimado: 'estimado con la planilla', leido: 'leído', controlado: 'controlado' };
+const RES_TOKEN = { ELEGIBLE: 'eleg', NO_ELEGIBLE: 'no-eleg', SIN_DATO: 'sin-fecha' };
+const ORDEN_CERT = ['estimado', 'leido', 'controlado'], ORDEN_RES = ['SIN_DATO', 'NO_ELEGIBLE', 'ELEGIBLE'];
+const FLOR_MAX = 300, M_GRADO = 111320;
+/** Un lugar corrido tantos metros al este y al norte. */
+const correr = (la, lo, dx, dy) => [la + dy / M_GRADO, lo + dx / (M_GRADO * Math.cos(la * Math.PI / 180))];
+const ANGULO_FLOR = Math.PI * (3 - Math.sqrt(5));
+/**
+ * Los expedientes de un departamento para el mapa, una sola vez por dibujo:
+ *  - sueltos: los que tienen la parcela ubicada, cada uno en su lugar (los que comparten parcela, apenas corridos, a metros);
+ *  - burbujas: los que solo tienen la localidad (ubicación aproximada), juntos en un grupo por localidad, con su composición;
+ *  - sinUbicar: los que no tienen coordenadas.
+ * En un orden fijo (por el registro), y lo firme después de lo estimado, para que quede dibujado encima.
+ */
+function prepararGrupos(y){
+  if(y.grupos) return y.grupos;
+  const lugares = new Map(), burb = new Map(), sueltos = [];
+  let con = 0;
+  for(const u of y.ub){
+    const g = u.r.derivado.geo, la = Number(g.lat), lo = Number(g.lon); if(!isFinite(la) || !isFinite(lo)) continue;
+    con++;
+    if(g.ubicacion_aproximada){
+      const nombre = loc(u.r.derivado), k = la.toFixed(4) + ',' + lo.toFixed(4) + '|' + nombre; let B = burb.get(k);
+      if(!B) burb.set(k, B = { k, la, lo, nombre: nombre === '(SIN LOCALIDAD)' ? '' : nombre, items: [], e: 0, no: 0, s: 0 });
+      B.items.push(u); B[u.g === 'ELEGIBLE' ? 'e' : u.g === 'NO_ELEGIBLE' ? 'no' : 's']++;
+    } else { const k = la.toFixed(6) + ',' + lo.toFixed(6); let G = lugares.get(k); if(!G) lugares.set(k, G = { la, lo, items: [] }); G.items.push(u); }
+  }
+  const porHash = (a, b) => a.r.hash < b.r.hash ? -1 : a.r.hash > b.r.hash ? 1 : 0;
+  for(const G of lugares.values()){
+    if(G.items.length === 1){ sueltos.push({ u: G.items[0], la: G.la, lo: G.lo }); continue; }
+    G.items.sort(porHash).forEach((u, i) => { const r = 14 * Math.sqrt(i), t = i * ANGULO_FLOR, [la, lo] = correr(G.la, G.lo, r * Math.cos(t), r * Math.sin(t)); sueltos.push({ u, la, lo }); });
+  }
+  const peso = p => ORDEN_CERT.indexOf(p.u.ce) * 3 + ORDEN_RES.indexOf(p.u.g);
+  sueltos.sort((a, b) => peso(a) - peso(b));
+  const burbujas = [...burb.values()].sort((a, b) => b.items.length - a.items.length || a.k.localeCompare(b.k));
+  for(const B of burbujas) B.items.sort(porHash);
+  return y.grupos = { sueltos, burbujas, sinUbicar: y.n - con };
+}
+/** Cómo se dibuja cada punto según su resultado y su certeza, con los colores del tema (los de la barra y la lista). */
+function estilosPuntos(){
+  const css = getComputedStyle(document.documentElement), v = t => css.getPropertyValue(t).trim(), E = {};
+  for(const ce of ORDEN_CERT) for(const g of ORDEN_RES){ const t = RES_TOKEN[g];
+    // Lo estimado: relleno claro y borde punteado. Lo leído, lleno; lo controlado, lleno más oscuro. El gris de «sin fecha»
+    // queda cerca de los otros dos colores: lleva además el borde del color del texto, para no depender solo del color.
+    E[ce + g] = ce === 'estimado' ? { fillColor: v(`--${t}-tinte`), color: v(`--${t}`), weight: 1.2, dashArray: '3 2.4', fillOpacity: 1, opacity: 1 }
+      : { fillColor: v(ce === 'controlado' ? `--${t}-osc` : `--${t}`), color: g === 'SIN_DATO' ? v('--texto') : v('--blanco'), weight: 1, dashArray: null, fillOpacity: 1, opacity: 1 }; }
+  E.cerco = { color: v('--texto2'), fillColor: v('--blanco') };
+  return E;
+}
+/** El tamaño de los puntos: más expedientes, más chicos; y crecen un poco al acercarse. */
+function radioPuntos(n){
+  const R = MAPA_RES, base = n <= 150 ? 5 : n <= 600 ? 4.2 : n <= 2500 ? 3.4 : n <= 8000 ? 2.8 : 2.4;
+  return Math.min(9, base + Math.max(0, R.mapa.getZoom() - R.zDep) * 0.9);
+}
+function tamanoPuntos(){
+  const R = MAPA_RES; if(!R.capaPts || !R.dep) return;
+  const capas = R.capaPts.getLayers(); if(!capas.length) return;
+  const r = radioPuntos(capas.length); if(Math.abs(r - (R.radio || 0)) < 0.05) return;
+  R.radio = r;
+  for(const c of capas){ c.options.radius = c._radius = r; c._updateBounds(); }   // se dibujan al terminar el movimiento
+}
+function quitarPuntos(){ const R = MAPA_RES; if(R.capaPts) R.capaPts.clearLayers(); if(R.capaBurb) R.capaBurb.clearLayers(); R.burbujas = []; R.radio = 0; R.puntosDe = null; if(R.tip && R.mapa) R.mapa.removeLayer(R.tip); R.sobrePunto = false; }
+/** Pone en el mapa los expedientes del departamento abierto: los puntos en el lienzo y una burbuja por localidad. */
+function ponerPuntos(){
+  const R = MAPA_RES, y = R.dep && R.deps.get(R.dep); quitarPuntos(); if(!y || !R.mapa) return;
+  const t0 = performance.now(), G = prepararGrupos(y), E = estilosPuntos(), r = radioPuntos(G.sueltos.length);
+  R.radio = r; R.tema = temaActual();
+  for(const p of G.sueltos){ const c = L.circleMarker([p.la, p.lo], Object.assign({ renderer: R.lienzo, pane: 'rsPts', radius: r, bubblingMouseEvents: false }, E[p.u.ce + p.u.g])); c.u = p.u; R.capaPts.addLayer(c); }
+  R.burbujas = G.burbujas.map((B, i) => {
+    const n = B.items.length, tam = Math.round(Math.min(54, 26 + 9 * Math.log10(n))), a = B.e / n * 360, b = (B.e + B.no) / n * 360;
+    const titulo = `${B.nombre ? depLindo(B.nombre) : 'Sin localidad'}: ${plural(n, 'expediente', 'expedientes')}`;
+    const lineas = [titulo, [B.e && plural(B.e, 'elegible', 'elegibles'), B.no && plural(B.no, 'no elegible', 'no elegibles'), B.s && `${miles(B.s)} sin fecha`].filter(Boolean).join(' · '),
+      'ubicación aproximada: la localidad', n === 1 ? 'Tocá para abrir su ficha' : n <= FLOR_MAX ? 'Tocá para verlos uno por uno' : 'Tocá para abrir la lista'];
+    const icono = L.divIcon({ className: 'rs-burb', iconSize: [tam, tam], html: `<i style="--a:${a.toFixed(1)}deg;--b:${b.toFixed(1)}deg"></i><b>${miles(n)}</b>` });
+    const mk = L.marker([B.la, B.lo], { icon: icono, keyboard: true, zIndexOffset: 1000 - i, riseOnHover: true }).bindTooltip(lineasTip(lineas), { direction: 'top', offset: [0, -tam / 2], className: 'rs-tipl', opacity: 1 });
+    mk.on('click', () => tocarBurbuja(B)); R.capaBurb.addLayer(mk);
+    const e = mk.getElement(); if(e){ e.setAttribute('aria-label', lineas.join('. ')); e.dataset.burbuja = B.k; }
+    return B.marca = mk, B; });
+  R.puntosDe = R.dep; R.ms = performance.now() - t0;
+}
+/** Tocar una burbuja: una sola abre su ficha; pocas se abren alrededor como una flor; muchas, la lista de esa localidad. */
+function tocarBurbuja(B){
+  const n = B.items.length, y = MAPA_RES.deps.get(MAPA_RES.dep);
+  if(n === 1) return abrirExpediente(B.items[0].r.hash, B.items[0].r);
+  if(n > FLOR_MAX) return abrirListaLugar(y ? y.nombre : '', B.nombre);
+  abrirFlor(B);
 }
 /**
- * Los puntos de un departamento, una sola vez por dibujo: cada expediente con coordenadas, en el lugar del dibujo. Los
- * que caen en el mismo lugar (la ubicación aproximada de la localidad, o varios en una parcela) se reparten después en
- * una espiral alrededor de ese lugar, en un orden fijo (por el registro), para que no se pisen.
+ * La flor: los expedientes de una burbuja abiertos alrededor del punto de la localidad, en metros y con el radio acotado
+ * (menos de un kilómetro: no sale de la localidad), cada uno con su color y su marca. El mapa se acerca hasta que entren
+ * sin pisarse; al acercar o alejar después, se cierra.
  */
-function prepararPuntos(y){
-  if(y.pts) return y.pts;
-  const F2 = MAPA_RES.F2, grupos = new Map(), pts = [];
-  for(const u of y.ub){
-    const g = u.r.derivado.geo, la = Number(g.lat), lo = Number(g.lon), xy = isFinite(la) && isFinite(lo) ? F2.proyectar(la, lo) : null;
-    if(!xy) continue;
-    const k = la.toFixed(5) + ',' + lo.toFixed(5); let G = grupos.get(k);
-    if(!G) grupos.set(k, G = { x: xy[0], y: xy[1], items: [] });
-    G.items.push(u);
-  }
-  for(const G of grupos.values()){
-    if(G.items.length > 1) G.items.sort((a, b) => a.r.hash < b.r.hash ? -1 : a.r.hash > b.r.hash ? 1 : 0);
-    const n = G.items.length; G.items.forEach((u, i) => pts.push({ x: G.x, y: G.y, i, n, u }));
-  }
-  y.pts = pts; y.sinUbicar = y.n - pts.length;
-  return pts;
+function abrirFlor(B){
+  const R = MAPA_RES, m = R.mapa; cerrarFlor();
+  const n = B.items.length, radio = Math.max(120, 53 * Math.sqrt(n)), E = estilosPuntos(), centro = L.latLng(B.la, B.lo);
+  const cerco = L.circle(centro, { renderer: R.lienzo, pane: 'rsPts', radius: radio * 1.14, interactive: false, color: E.cerco.color, weight: 1, dashArray: '4 4', fillColor: E.cerco.fillColor, fillOpacity: 0.8 });
+  R.capaFlor.addLayer(cerco);
+  B.items.forEach((u, i) => { const d = radio * Math.sqrt((i + 0.5) / n), t = i * ANGULO_FLOR, ll = correr(B.la, B.lo, d * Math.cos(t), d * Math.sin(t));
+    const c = L.circleMarker(ll, Object.assign({ renderer: R.lienzo, pane: 'rsPts', radius: 5, bubblingMouseEvents: false }, E[u.ce + u.g])); c.u = u; R.capaFlor.addLayer(c); });
+  R.flor = { B, radio, cerco }; if(B.marca){ B.marca.closeTooltip(); B.marca.setOpacity(0); const e = B.marca.getElement(); if(e){ e.style.pointerEvents = 'none'; e.tabIndex = -1; } }
+  // Se acerca hasta la flor; mientras tanto, el cambio de acercamiento no la cierra.
+  R.florAbriendo = true; const tk = ++R.turno, fin = () => { if(tk === R.turno) R.florAbriendo = false; };
+  m.once('moveend', fin); setTimeout(fin, 1600);
+  const b = centro.toBounds(radio * 2.5), op = { padding: [12, 12], maxZoom: 16 };
+  if(sinMovimiento()) m.fitBounds(b, Object.assign({ animate: false }, op)); else m.flyToBounds(b, Object.assign({ duration: 0.5 }, op));
 }
-/** La caja del dibujo para un departamento: la suya con un margen, con la misma proporción que la provincia (así el dibujo no cambia de alto). */
-function cajaDep(c){
-  const F2 = MAPA_RES.F2, A = F2.W / F2.H, [x, y, w, h] = c.caja;
-  let W = Math.max(w * 1.16, 20), H = Math.max(h * 1.16, 20 / A);
-  if(W / H > A) H = W / A; else W = H * A;
-  return [x + w / 2 - W / 2, y + h / 2 - H / 2, W, H];
+function cerrarFlor(){
+  const R = MAPA_RES, F = R.flor; if(!F) return;
+  R.flor = null; R.florAbriendo = false; if(R.capaFlor) R.capaFlor.clearLayers();
+  if(R.tip && R.mapa) R.mapa.removeLayer(R.tip); R.sobrePunto = false;
+  if(F.B.marca){ F.B.marca.setOpacity(1); const e = F.B.marca.getElement(); if(e){ e.style.pointerEvents = ''; e.tabIndex = 0; } }
 }
-const sinMovimiento = () => { try{ return matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } };
-/** Lleva el dibujo a otra caja: una animación corta (el centro en línea, el tamaño en proporción); sin animación si se pide menos movimiento. */
-function irACaja(hasta, animar, alFin){
-  const svg = $('rsMapaSvg'); cancelAnimationFrame(MAPA_RES.anim); MAPA_RES.anim = 0;
-  const poner = v => { MAPA_RES.vb = v; svg.setAttribute('viewBox', v.map(n => n.toFixed(2)).join(' ')); };
-  const desde = MAPA_RES.vb;
-  if(!animar || !desde || sinMovimiento()){ poner(hasta); alFin(); return; }
-  const t0 = performance.now(), DUR = 380, A = hasta[2] / hasta[3];
-  const c0 = [desde[0] + desde[2] / 2, desde[1] + desde[3] / 2], c1 = [hasta[0] + hasta[2] / 2, hasta[1] + hasta[3] / 2];
-  const paso = t => {
-    const k = Math.min(1, (t - t0) / DUR), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-    const w = desde[2] * Math.pow(hasta[2] / desde[2], e), h = w / A, cx = c0[0] + (c1[0] - c0[0]) * e, cy = c0[1] + (c1[1] - c0[1]) * e;
-    poner(k < 1 ? [cx - w / 2, cy - h / 2, w, h] : hasta);
-    if(k < 1) MAPA_RES.anim = requestAnimationFrame(paso); else { MAPA_RES.anim = 0; alFin(); }
-  };
-  MAPA_RES.anim = requestAnimationFrame(paso);
+/** El tema cambia los colores del lienzo (los departamentos y las burbujas cambian solos, con la hoja de estilos). */
+function repintarTemaRes(){
+  const R = MAPA_RES; if(!R.mapa) return;
+  R.tema = temaActual(); const E = estilosPuntos();
+  for(const g of [R.capaPts, R.capaFlor]) g.eachLayer(c => { if(c.u) c.setStyle(E[c.u.ce + c.u.g]); else c.setStyle({ color: E.cerco.color, fillColor: E.cerco.fillColor }); });
 }
-/** Abre un departamento en el mapa del Resumen. porTeclado: el foco pasa a «‹ Toda la provincia». */
+/** Las líneas del cartel de un punto: el expediente, el resultado con su certeza y el lugar. */
+function tipPunto(u){
+  const d = u.r.derivado, l = loc(d);
+  return [d.expediente || 'Sin número de expediente', `${NOMBRE_RES[u.g]} · ${NOMBRE_CERT[u.ce]}`, l !== '(SIN LOCALIDAD)' ? depLindo(l) : null,
+    d.geo && d.geo.ubicacion_aproximada ? 'ubicación aproximada: la localidad' : null].filter(Boolean);
+}
+/** Abre un departamento en el mapa del Resumen: vuela hasta él y, al llegar, pone sus expedientes. porTeclado: el foco pasa a «‹ Toda la provincia». */
 function abrirDepMapa(clave, { animar = true, porTeclado = false } = {}){
-  const y = MAPA_RES.deps.get(clave), c = MAPA_RES.F2 && MAPA_RES.F2.caminos.find(x => x.clave === clave), svg = $('rsMapaSvg');
-  if(!y || !y.n || !c || !svg) return false;
-  MAPA_RES.dep = clave; MAPA_RES.puntos = null; MAPA_RES.tam = ''; MAPA_RES.porTeclado = porTeclado;
-  pintarCabDonde(); ocultarTip(); resaltar(null); limpiarLienzo();
-  svg.classList.add('abierto');
-  svg.querySelectorAll('.rs-deps-mapa path').forEach(p => p.classList.toggle('sel', p.dataset.clave === clave));
-  svg.querySelector('.rs-contorno').setAttribute('d', c.d);
-  irACaja(cajaDep(c), animar, () => dibujarPuntos(true));
+  const R = MAPA_RES, y = R.deps.get(clave);
+  if(!R.mapa || !y || !y.n || !R.polis.has(clave)) return false;
+  cerrarFlor(); quitarPuntos(); sobreDep(null);
+  R.dep = clave; R.porTeclado = porTeclado; marcarDeps(); pintarCabDonde();
+  let hecho = false; const tk = ++R.turno, fin = () => { if(hecho || tk !== R.turno || R.dep !== clave) return; hecho = true; R.volando = false; ponerPuntos(); };
+  R.volando = true; R.mapa.once('moveend', fin); setTimeout(fin, 1500);
+  if(!encuadrarRes(animar)) fin();   // con la pantalla escondida, se encuadra al volver
   if(porTeclado){ const b = $('rsDondeCab').querySelector('[data-accion="provincia"]'); if(b) b.focus(); }
   return true;
 }
-/** Vuelve a toda la provincia. Con el teclado, el foco vuelve al departamento que estaba abierto. */
+/** Vuelve a toda la provincia. Con el teclado, el foco vuelve a la fila del departamento que estaba abierto (o al mapa). */
 function cerrarDepMapa({ porTeclado = false } = {}){
-  const clave = MAPA_RES.dep, svg = $('rsMapaSvg'); if(!clave || !svg) return;
-  MAPA_RES.dep = null; MAPA_RES.puntos = null; MAPA_RES.tam = '';
-  pintarCabDonde(); ocultarTip(); resaltar(null); limpiarLienzo();
-  svg.classList.remove('abierto'); svg.querySelectorAll('.rs-deps-mapa path.sel').forEach(p => p.classList.remove('sel'));
-  svg.querySelector('.rs-contorno').setAttribute('d', '');
-  irACaja([0, 0, MAPA_RES.F2.W, MAPA_RES.F2.H], true, () => {});
-  if(porTeclado){ const p = svg.querySelector(`path[data-clave="${CSS.escape(clave)}"]`); if(p) p.focus(); }
+  const R = MAPA_RES, clave = R.dep; if(!clave || !R.mapa) return;
+  cerrarFlor(); quitarPuntos(); R.dep = null; R.volando = false; R.turno++; marcarDeps(); pintarCabDonde(); encuadrarRes(true);
+  if(porTeclado){ const f = [...document.querySelectorAll('#rsDeps a.rs-dep[data-dep]')].find(a => claveDep(a.dataset.dep) === clave && a.offsetParent); (f || R.mapa.getContainer()).focus(); }
 }
-function limpiarLienzo(){ const cv = document.querySelector('#rsMapaCaja canvas'); if(cv) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); MAPA_RES.puntos = null; MAPA_RES.dibujados = 0; }
-/** Vuelve a dibujar los puntos si cambió el tamaño (o el tema, con forzar), en el próximo cuadro: nada se dibuja dos veces seguidas. */
-function redibujarPuntos(forzar){
-  if(!MAPA_RES.dep || MAPA_RES.anim) return;
-  cancelAnimationFrame(MAPA_RES.raf); MAPA_RES.raf = requestAnimationFrame(() => dibujarPuntos(forzar));
-}
-// Las marcas de cada resultado y certeza salen de los colores del tema (los mismos de la barra de la respuesta y de la lista).
-const RES_TOKEN = { ELEGIBLE: 'eleg', NO_ELEGIBLE: 'no-eleg', SIN_DATO: 'sin-fecha' };
-const ORDEN_CERT = ['estimado', 'leido', 'controlado'], ORDEN_RES = ['SIN_DATO', 'NO_ELEGIBLE', 'ELEGIBLE'];
-/**
- * Dibuja los puntos del departamento abierto en el lienzo. Un camino por resultado y certeza (nueve en total): lo estimado
- * relleno claro con el borde punteado, lo leído lleno y lo controlado lleno más oscuro, con un anillo del color de la
- * tarjeta; primero lo estimado, encima lo firme. Deja una grilla para encontrar el punto más cercano al pasar o tocar.
- */
-function dibujarPuntos(forzar){
-  const y = MAPA_RES.dep && MAPA_RES.deps.get(MAPA_RES.dep), caja = $('rsMapaCaja'), svg = $('rsMapaSvg');
-  if(!y || !caja || !svg || MAPA_RES.anim) return;
-  const t0 = performance.now(), b = svg.getBoundingClientRect(), w = b.width, h = b.height;
-  if(!w || !h) return;   // la pantalla está escondida: se dibuja al volver (lo avisa el observador del tamaño)
-  const tam = `${Math.round(w)}x${Math.round(h)}`;
-  if(!forzar && MAPA_RES.puntos && MAPA_RES.tam === tam) return;
-  const cv = caja.querySelector('canvas'), dpr = Math.min(window.devicePixelRatio || 1, 2), ctx = cv.getContext('2d');
-  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-  const pts = prepararPuntos(y), n = pts.length, [vx, vy, vw] = MAPA_RES.vb, s = w / vw;
-  // Más expedientes, puntos más chicos; los que comparten lugar, en espiral (separados lo justo para no pisarse).
-  const r = n <= 150 ? 4.5 : n <= 600 ? 3.5 : n <= 2500 ? 2.75 : n <= 8000 ? 2.1 : 1.7, paso = (2 * r + 0.5) / 1.5, GA = Math.PI * (3 - Math.sqrt(5));
-  const css = getComputedStyle(caja), v = t => css.getPropertyValue(t).trim(), caminos = {}, estilo = {};
-  for(const ce of ORDEN_CERT) for(const g of ORDEN_RES){ const t = RES_TOKEN[g];
-    caminos[ce + g] = new Path2D();
-    estilo[ce + g] = ce === 'estimado' ? { fill: v(`--${t}-tinte`), stroke: v(`--${t}`), punteado: true } : { fill: v(ce === 'controlado' ? `--${t}-osc` : `--${t}`), stroke: v('--blanco'), punteado: false }; }
-  const X = new Float32Array(n), Y = new Float32Array(n);
-  for(let i = 0; i < n; i++){
-    const p = pts[i]; let px = (p.x - vx) * s, py = (p.y - vy) * s;
-    if(p.n > 1){ const rr = paso * Math.sqrt(p.i + 0.5), t = p.i * GA; px += rr * Math.cos(t); py += rr * Math.sin(t); }
-    X[i] = px; Y[i] = py;
-    const c = caminos[p.u.ce + p.u.g]; c.moveTo(px + r, py); c.arc(px, py, r, 0, 2 * Math.PI);
-  }
-  for(const ce of ORDEN_CERT) for(const g of ORDEN_RES){ const c = caminos[ce + g], e = estilo[ce + g];
-    ctx.fillStyle = e.fill; ctx.fill(c); ctx.strokeStyle = e.stroke;
-    if(e.punteado){ ctx.lineWidth = 1; ctx.setLineDash([Math.max(1.2, r * .7), Math.max(1, r * .55)]); ctx.stroke(c); ctx.setLineDash([]); }
-    else { ctx.lineWidth = .75; ctx.stroke(c); } }
-  // La grilla: celdas más grandes que el radio en que se busca, así alcanza con mirar las nueve de alrededor.
-  const C = Math.max(12, 4 * r), grilla = new Map();
-  for(let i = 0; i < n; i++){ const k = celda(Math.floor(X[i] / C), Math.floor(Y[i] / C)); const L = grilla.get(k); if(L) L.push(i); else grilla.set(k, [i]); }
-  MAPA_RES.puntos = { pts, X, Y, r, C, grilla, estilo }; MAPA_RES.tam = tam; MAPA_RES.dibujados = n;
-  MAPA_RES.ms = performance.now() - t0;
-}
-const celda = (a, b) => (a + 50000) * 100003 + (b + 50000);
-/** El punto dibujado más cercano a (x, y), dentro de unos píxeles más que su radio; -1 si no hay. */
-function puntoCerca(x, y){
-  const P = MAPA_RES.puntos; if(!P) return -1;
-  const lim = Math.max(P.r + 4, 7), a = Math.floor(x / P.C), b = Math.floor(y / P.C); let mejor = -1, dm = lim * lim;
-  for(let i = a - 1; i <= a + 1; i++) for(let j = b - 1; j <= b + 1; j++){ const L = P.grilla.get(celda(i, j)); if(!L) continue;
-    for(const k of L){ const dx = P.X[k] - x, dy = P.Y[k] - y, d = dx * dx + dy * dy; if(d <= dm){ dm = d; mejor = k; } } }
-  return mejor;
-}
-const NOMBRE_RES = { ELEGIBLE: 'Elegible', NO_ELEGIBLE: 'No elegible', SIN_DATO: 'Sin fecha' }, NOMBRE_CERT = { estimado: 'estimado con la planilla', leido: 'leído', controlado: 'controlado' };
-/** Las líneas del cartel de un punto: el expediente, el resultado con su certeza y el lugar. */
-function tipPunto(i){
-  const u = MAPA_RES.puntos.pts[i].u, d = u.r.derivado, l = loc(d);
-  return [d.expediente || 'Sin número de expediente', `${NOMBRE_RES[u.g]} · ${NOMBRE_CERT[u.ce]}`, l !== '(SIN LOCALIDAD)' ? l : null,
-    d.geo && d.geo.ubicacion_aproximada ? 'ubicación aproximada: la localidad' : null].filter(Boolean);
-}
-/** El cartel, con textContent (los nombres vienen de los datos). En (x, y) de la caja, sin salirse de los costados. */
-function mostrarTip(lineas, x, y){
-  const t = $('rsTip'), caja = $('rsMapaCaja'); if(!t || !caja) return;
-  t.replaceChildren(...lineas.map((l, i) => { const e = document.createElement(i ? 'span' : 'b'); e.textContent = l; return e; }));
-  t.classList.remove('oculto');
-  const w = caja.clientWidth, m = Math.min(w / 2, t.offsetWidth / 2 + 4);
-  t.style.left = Math.max(m, Math.min(w - m, x)) + 'px'; t.style.top = Math.max(t.offsetHeight + 14, y) + 'px';
-}
-function ocultarTip(){ const t = $('rsTip'); if(t) t.classList.add('oculto'); }
-/** El contorno de un departamento al pasar (o con el foco, en el color del foco), dibujado encima de los demás. */
-function resaltar(p, foco){
-  const r = document.querySelector('#rsMapaSvg .rs-resalte'), h = document.querySelector('#rsMapaSvg .rs-halo'); if(!r || !h) return;
-  const d = p ? p.getAttribute('d') : ''; r.setAttribute('d', d); h.setAttribute('d', d); r.classList.toggle('foco', !!foco);
-}
-/** Una fila de «Por departamento»: lo mismo que tocar el departamento en el mapa, y en el teléfono lleva la vista hasta el mapa. */
-function abrirDepDesdeFila(nombre){
+/** Una fila de «Por departamento»: lo mismo que tocar el departamento en el mapa, y en el teléfono lleva la vista hasta el mapa. Sin Leaflet, abre su lista. */
+function abrirDepDesdeFila(nombre, porTeclado){
   const clave = claveDep(nombre);
-  if($('rsDonde').classList.contains('oculto') || !abrirDepMapa(clave)) return verDepartamentoEnMapa(nombre);
+  if($('rsDonde').classList.contains('oculto') || !MAPA_RES.mapa) return window.L ? verDepartamentoEnMapa(nombre) : abrirListaLugar(nombre, '');
+  if(clave !== MAPA_RES.dep && !abrirDepMapa(clave, { porTeclado })) return verDepartamentoEnMapa(nombre);
   const b = $('rsDonde').getBoundingClientRect();
   if(b.top < 0 || b.top > window.innerHeight * 0.5) try{ $('rsDonde').scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'start' }); }catch(e){}
 }
-// El mapa: pasar, tocar, el foco y el teclado. Van en la tarjeta (que no se vuelve a crear) y miran qué hay debajo.
+/** Abre Expedientes con un departamento y, si se dice, una localidad (todos los resultados), sin los filtros que había. */
+function abrirListaLugar(d, localidad){
+  guardados = null; vaciarFiltros();
+  const pon = (id, v) => { const s = $(id); if(![...s.options].some(o => o.value === v)) s.add(new Option(v, v)); s.value = v; };
+  if(d) pon('fDep', d); if(localidad) pon('fLoc', localidad);
+  pagina = 0; pintarFiltrado(); ir('expedientes');
+}
+// Sin Leaflet: el cartel de cada departamento al pasar por el dibujo.
+function mostrarTip(lineas, x, y){
+  const t = $('rsTip'), caja = $('rsMapaCaja'); if(!t || !caja) return;
+  t.replaceChildren(...lineasTip(lineas).childNodes);
+  t.classList.remove('oculto');
+  const w = caja.clientWidth, m = Math.min(w / 2, t.offsetWidth / 2 + 4);
+  t.style.left = Math.max(m, Math.min(w - m, x)) + 'px'; t.style.top = Math.max(t.offsetHeight + 14, Math.min(caja.clientHeight, y)) + 'px';
+}
+function ocultarTip(){ const t = $('rsTip'); if(t) t.classList.add('oculto'); }
+function resaltar(p){
+  const r = document.querySelector('#rsMapaSvg .rs-resalte'), h = document.querySelector('#rsMapaSvg .rs-halo'); if(!r || !h) return;
+  const d = p ? p.getAttribute('d') : ''; r.setAttribute('d', d); h.setAttribute('d', d);
+}
 $('rsDonde').addEventListener('pointermove', e => {
-  const caja = $('rsMapaCaja'); if(!caja || !caja.contains(e.target)){ ocultarTip(); return; }
-  const b = caja.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-  const i = MAPA_RES.dep ? puntoCerca(x, y) : -1; caja.classList.toggle('con-punto', i >= 0);
-  if(i >= 0){ resaltar(null); mostrarTip(tipPunto(i), MAPA_RES.puntos.X[i], MAPA_RES.puntos.Y[i]); return; }
-  const p = e.target.closest('.rs-deps-mapa path');
-  if(!p || p.dataset.clave === MAPA_RES.dep){ resaltar(null); ocultarTip(); return; }
-  resaltar(p.dataset.clave ? p : null); mostrarTip([p.getAttribute('aria-label')], x, y);
+  const caja = $('rsMapaCaja'), p = e.target.closest && e.target.closest('#rsMapaSvg .rs-deps-mapa path'); if(!caja || !$('rsMapaSvg')) return;
+  if(!p){ resaltar(null); ocultarTip(); return; }
+  const b = caja.getBoundingClientRect(); resaltar(p); mostrarTip(p.dataset.rotulo.split('\n'), e.clientX - b.left, e.clientY - b.top);
 });
 $('rsDonde').addEventListener('pointerleave', () => { resaltar(null); ocultarTip(); });
-$('rsDonde').addEventListener('click', e => {
-  const caja = $('rsMapaCaja'); if(!MAPA_RES.dep || !caja || !caja.contains(e.target)) return;
-  const b = caja.getBoundingClientRect(), i = puntoCerca(e.clientX - b.left, e.clientY - b.top);
-  if(i < 0) return;
-  e.stopPropagation(); e.preventDefault(); ocultarTip();
-  const r = MAPA_RES.puntos.pts[i].u.r; abrirExpediente(r.hash, r);
-});
-$('rsDonde').addEventListener('focusin', e => {
-  const p = e.target.closest && e.target.closest('.rs-deps-mapa path[data-clave]'), caja = $('rsMapaCaja'); if(!p || !caja) return;
-  resaltar(p, true);
-  const a = p.getBoundingClientRect(), b = caja.getBoundingClientRect();
-  mostrarTip([p.getAttribute('aria-label')], a.left + a.width / 2 - b.left, a.top + a.height / 2 - b.top);
-});
-$('rsDonde').addEventListener('focusout', e => { if(e.target.closest && e.target.closest('.rs-deps-mapa path')){ resaltar(null); ocultarTip(); } });
-$('rsDonde').addEventListener('keydown', e => {
-  const p = e.target.closest && e.target.closest('.rs-deps-mapa path[data-clave]');
-  if(!p || (e.key !== 'Enter' && e.key !== ' ')) return;
-  e.preventDefault(); e.stopPropagation();
-  if(p.dataset.clave !== MAPA_RES.dep) abrirDepMapa(p.dataset.clave, { porTeclado: true });
-});
-// Esc vuelve a toda la provincia (si el Resumen está a la vista y no hay otra cosa abierta encima).
+// Esc: cierra la flor si hay una abierta; si no, vuelve a toda la provincia (con el Resumen a la vista).
 document.addEventListener('keydown', e => {
-  if(e.key !== 'Escape' || !MAPA_RES.dep || $('v-resumen').classList.contains('oculto')) return;
-  cerrarDepMapa({ porTeclado: MAPA_RES.porTeclado || $('rsDonde').contains(document.activeElement) });
+  const R = MAPA_RES; if(e.key !== 'Escape' || !R.mapa || $('v-resumen').classList.contains('oculto')) return;
+  if(R.flor){ cerrarFlor(); return; }
+  if(R.dep) cerrarDepMapa({ porTeclado: R.porTeclado || $('rsDonde').contains(document.activeElement) });
 });
-// El tema cambia los colores del lienzo: se vuelve a dibujar.
-try{ new MutationObserver(() => redibujarPuntos(true)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => redibujarPuntos(true)); }catch(e){ /* navegador viejo: se ve al volver a dibujar */ }
-// Para las pruebas: lo último que se dibujó en el lienzo (cuántos, dónde, con qué color y marca, y cuánto tardó).
-window.PierriMapaResumen = { estado: () => {
-  const P = MAPA_RES.puntos, cv = document.querySelector('#rsMapaCaja canvas');
-  return { dep: MAPA_RES.dep, vb: MAPA_RES.vb, anim: !!MAPA_RES.anim, ms: MAPA_RES.ms, dibujados: MAPA_RES.dibujados || 0, r: P ? P.r : 0,
-    lienzo: cv ? [cv.width, cv.height] : null,
-    puntos: P ? P.pts.map((p, i) => { const e = P.estilo[p.u.ce + p.u.g]; return { hash: p.u.r.hash, x: P.X[i], y: P.Y[i], res: p.u.g, cert: p.u.ce,
-      aprox: !!(p.u.r.derivado.geo && p.u.r.derivado.geo.ubicacion_aproximada), fill: e.fill, stroke: e.stroke, punteado: e.punteado }; }) : [] }; } };
+// El tema cambia los colores del lienzo: se vuelven a poner (también con el Resumen escondido; si no, al volver).
+try{ new MutationObserver(() => repintarTemaRes()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => repintarTemaRes()); }catch(e){ /* navegador viejo: se ve al volver a dibujar */ }
+// Si cambia la densidad de la pantalla (el zoom del navegador, o la ventana pasa a otro monitor), el lienzo se rehace.
+(function mirarDensidad(){ try{ const q = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+  q.addEventListener('change', () => { const R = MAPA_RES; if(R.lienzo && R.lienzo._map) R.lienzo._update(); mirarDensidad(); }, { once: true }); }catch(e){} })();
+// Para las pruebas: qué hay en el mapa (el encuadre, los departamentos, los puntos con su color y su marca, las burbujas y la flor).
+window.PierriMapaResumen = {
+  estado(){
+    const R = MAPA_RES, m = R.mapa; if(!m) return { leaflet: false, dep: R.dep };
+    const cv = R.lienzo && R.lienzo._container, t = m.getSize(), b = m.getBounds();
+    const pto = c => { const p = m.latLngToContainerPoint(c.getLatLng()), o = c.options; return { hash: c.u.r.hash, res: c.u.g, cert: c.u.ce, x: p.x, y: p.y, lat: c.getLatLng().lat, lon: c.getLatLng().lng, r: c._radius,
+      fill: o.fillColor, stroke: o.color, punteado: !!o.dashArray }; };
+    return { leaflet: true, dep: R.dep, volando: R.volando, activo: R.activo, rueda: m.scrollWheelZoom.enabled(), arrastre: m.dragging.enabled(), tactil: tactil(),
+      zoom: m.getZoom(), zProv: R.zProv, zDep: R.zDep, centro: [m.getCenter().lat, m.getCenter().lng], tam: [t.x, t.y], vista: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], ms: R.ms, tema: R.tema,
+      listo: !R.volando && !R.moviendo && !R.pendiente && (!R.dep || R.puntosDe === R.dep), densidad: cv && cv.clientWidth ? cv.width / cv.clientWidth : 0,
+      deps: [...R.polis].map(([clave, p]) => { const e = p.capa.getElement(), l = p.limites; return { clave, nombre: p.nombre, clase: p.clase, tono: p.tono, cls: e ? e.getAttribute('class') : '', fill: e ? getComputedStyle(e).fill : '',
+        caja: [l.getSouth(), l.getWest(), l.getNorth(), l.getEast()], rotulo: rotuloDep(p.nombre, R.deps.get(clave)) }; }),
+      puntos: R.capaPts.getLayers().map(pto),
+      burbujas: (R.burbujas || []).map(B => { const p = m.latLngToContainerPoint([B.la, B.lo]); return { k: B.k, loc: B.nombre, n: B.items.length, e: B.e, no: B.no, s: B.s, x: p.x, y: p.y, lat: B.la, lon: B.lo, hashes: B.items.map(u => u.r.hash),
+        tip: B.marca.getTooltip().getContent().innerText || B.marca.getTooltip().getContent().textContent, lineas: [...B.marca.getTooltip().getContent().childNodes].map(x => x.textContent) }; }),
+      flor: R.flor ? { k: R.flor.B.k, radio: R.flor.radio, lat: R.flor.B.la, lon: R.flor.B.lo, puntos: R.capaFlor.getLayers().filter(c => c.u).map(pto) } : null,
+      sinUbicar: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).sinUbicar : 0 };
+  },
+  /** Dónde cae un lugar en la caja del mapa, y qué departamento hay ahí. */
+  aPantalla(la, lo){ const p = MAPA_RES.mapa.latLngToContainerPoint([la, lo]); return [p.x, p.y]; },
+  depEn(la, lo){ const z = depEn(la, lo); return z ? z.clave : null; },
+};
 /** POR DEPARTAMENTO: los 8 con más expedientes (5 en el teléfono), cada uno con su barra 100 % (lleno: leído; rayado: estimado). */
 function pintarDepartamentosResumen(o){
   const lista = [...o.deps.values()].sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre)), n = lista.length;
@@ -4032,14 +4222,13 @@ function verDepartamentoEnMapa(d){
 }
 // Los clics del Resumen, delegados en la pantalla: lo que se dibuja de nuevo no pierde su manejador.
 $('v-resumen').addEventListener('click', e => {
-  const t = e.target.closest('[data-lista],[data-loc],[data-dep],[data-ir],[data-accion],[data-clave]'); if(!t) return;
+  const t = e.target.closest('[data-lista],[data-loc],[data-dep],[data-ir],[data-accion]'); if(!t) return;
   e.preventDefault();
   if(t.dataset.lista) abrirLista(t.dataset.lista);
   else if(t.dataset.loc) verElegiblesEnMapa(t.dataset.loc);
-  else if(t.dataset.dep) abrirDepDesdeFila(t.dataset.dep);
-  else if(t.dataset.clave){ if(t.dataset.clave !== MAPA_RES.dep) abrirDepMapa(t.dataset.clave); }
+  else if(t.dataset.dep) abrirDepDesdeFila(t.dataset.dep, e.detail === 0);
   else if(t.dataset.ir) ir(t.dataset.ir);
-  else if(t.dataset.accion === 'provincia') cerrarDepMapa({ porTeclado: e.detail === 0 });
+  else if(t.dataset.accion === 'provincia'){ if(MAPA_RES.dep) cerrarDepMapa({ porTeclado: e.detail === 0 }); else encuadrarRes(true); }
   else if(t.dataset.accion === 'mapa-dep'){ const y = MAPA_RES.deps.get(MAPA_RES.dep); if(y) verDepartamentoEnMapa(y.nombre); }
   else if(t.dataset.accion === 'deps-todos'){ depsTodos = !depsTodos; $('rsDeps').classList.toggle('todos', depsTodos);
     t.textContent = depsTodos ? 'Ver menos' : `Ver los ${$('rsDeps').querySelectorAll('a.rs-dep').length}`; t.setAttribute('aria-expanded', String(depsTodos)); }
