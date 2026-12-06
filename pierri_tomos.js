@@ -234,6 +234,12 @@
     extraido._fuente = 'modelo';
     return { extraido, tokens: tokensDe(data) };
   }
+  /**
+   * El límite de gasto de la cuenta de Anthropic: el que se fijó uno (400, «You have reached your specified API usage
+   * limits», o «… workspace API usage limits») o el tope mensual del nivel (429 con enforced_spend_limit_reached, «monthly
+   * API usage threshold»). No es culpa del PDF ni se arregla esperando unos minutos: hay que cortar la cola.
+   */
+  const RE_LIMITE_GASTO = /reached your specified (?:workspace )?API usage limits|enforced_spend_limit_reached|monthly API usage threshold/i;
   /** Convierte un error de la API en una frase que entienda cualquiera. `grave` = no tiene sentido seguir intentando. */
   function motivoModelo(err) {
     const m = String((err && err.message) || err || '');
@@ -246,6 +252,7 @@
     if (api) {
       const st = Number(api);
       if (st === 401) return { texto: 'la clave de API no es válida', grave: true };
+      if ((st === 400 || st === 429) && RE_LIMITE_GASTO.test(m)) return { texto: 'se llegó al límite de gasto de la cuenta de Anthropic', grave: true };
       if (st === 402 || (st === 400 && /credit balance|billing/i.test(m))) return { texto: 'la cuenta de Anthropic no tiene crédito', grave: true };
       if (st === 403) return { texto: 'la clave no tiene permiso para usar la IA', grave: true };
       if (st === 429) return { texto: 'demasiados pedidos seguidos; reintentar en unos minutos', grave: false };
@@ -256,6 +263,7 @@
     }
     if (/invalid x-api-key|API key is invalid|authentication_error/i.test(m)) return { texto: 'la clave de API no es válida', grave: true };
     if (/credit balance|billing/i.test(m)) return { texto: 'la cuenta de Anthropic no tiene crédito', grave: true };
+    if (RE_LIMITE_GASTO.test(m)) return { texto: 'se llegó al límite de gasto de la cuenta de Anthropic', grave: true };
     if (/no devolvió JSON/i.test(m)) return { texto: 'la IA contestó, pero no pudo leerla', grave: false, documento: true };
     if (/fetch failed|ENOTFOUND|ECONN|network|No hay conexión|error de red/i.test(m)) return { texto: 'no hay conexión a internet', grave: false };
     return { texto: 'la IA no respondió (' + m.slice(0, 120) + ')', grave: false };

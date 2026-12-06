@@ -76,7 +76,12 @@ async function leerConModelo(buf, opciones) {
       resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(cuerpo) });
     } catch (err) { ultimo = 'error de red: ' + err.message; await dormir(1500 * 2 ** intento); continue; }
-    if (resp.status === 429 || resp.status >= 500) { ultimo = 'la API respondió ' + resp.status; await dormir(1500 * 2 ** intento); continue; }
+    if (resp.status === 429 || resp.status >= 500) {
+      // Con el cuerpo: un 429 puede ser el tope de gasto de la cuenta, que no se arregla esperando (motivoModelo).
+      ultimo = 'la API respondió ' + resp.status + ': ' + (await resp.text().catch(() => '')).slice(0, 300);
+      if (resp.status === 429 && motivoModelo(new Error(ultimo)).grave) throw new Error(ultimo);
+      await dormir(1500 * 2 ** intento); continue;
+    }
     if (!resp.ok) throw new Error('la API respondió ' + resp.status + ': ' + (await resp.text()).slice(0, 300));
     const data = await resp.json(), leido = PierriTomos.respuestaModelo(data);
     // Contestó pero sin los datos: se reintenta una sola vez (cada respuesta se cobra, y se suma).

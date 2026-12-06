@@ -1265,7 +1265,12 @@
         resp = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
           headers: Object.assign({ 'content-type': 'application/json' }, ENCABEZADOS_API(k)), body: JSON.stringify(cuerpo) });
       } catch (err) { ultimo = 'error de red: ' + err.message; await dormir(1500 * 2 ** intento); continue; }
-      if (resp.status === 429 || resp.status >= 500) { ultimo = 'la API respondió ' + resp.status; await dormir(1500 * 2 ** intento); continue; }
+      if (resp.status === 429 || resp.status >= 500) {
+        // Con el cuerpo: un 429 puede ser el tope de gasto de la cuenta, que no se arregla esperando (motivoModelo).
+        ultimo = 'la API respondió ' + resp.status + ': ' + (await resp.text().catch(() => '')).slice(0, 300);
+        if (resp.status === 429 && T.motivoModelo(new Error(ultimo)).grave) { const e = new Error(ultimo); e.tokens = cobrados; throw e; }
+        await dormir(1500 * 2 ** intento); continue;
+      }
       if (!resp.ok) { const e = new Error('la API respondió ' + resp.status + ': ' + (await resp.text()).slice(0, 300)); e.tokens = cobrados; throw e; }
       const data = await resp.json(), leido = T.respuestaModelo(data);
       if (!leido) { cobrados += T.tokensDe(data); ultimo = 'el modelo no devolvió JSON válido'; if (++sinDatos >= 2) break; continue; }
