@@ -502,6 +502,7 @@ body.mapa-completo{overflow:hidden}
    Los colores del resultado: rs-c-e celeste, rs-c-n rojo, rs-c-s gris; en cada uno, controlado oscuro con ✓, leído lleno y
    estimado rayado sobre su tinte. Las clases llevan «rs-» para no chocar con las de otras pantallas. */
 .rs-cuerpo{display:flex;flex-direction:column;gap:24px}
+#avisoCorte:empty{display:none}
 .rs-tarjeta{background:var(--blanco);border:1px solid var(--linea);border-radius:var(--r);padding:24px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .rs-c-e{--c:var(--eleg);--c-osc:var(--eleg-osc);--c-tinte:var(--eleg-tinte)}
 .rs-c-n{--c:var(--no-eleg);--c-osc:var(--no-eleg-osc);--c-tinte:var(--no-eleg-tinte)}
@@ -843,7 +844,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--marca);outline-offset:-2px}
     <!-- La respuesta primero: cuántos son elegibles, dónde están y qué puede cambiar todavía. Lo dibuja pintarMetricas; los
          clics van delegados en esta sección (data-lista, data-loc, data-dep, data-ir, data-accion). -->
     <div class="cab"><div><h1>¿Son elegibles?</h1><p id="avisoCorte"></p></div>
-      <div class="acciones"><button id="resExcel" class="sec ic oculto" title="Todos los expedientes, sin filtros, en un archivo que abre Excel: títulos y valores en castellano, fechas dd/mm/aaaa y de dónde sale cada fila"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Bajar todo en Excel</span></button></div></div>
+      <div class="acciones oculto" id="resAcciones"><button id="resExcel" class="sec ic" title="Todos los expedientes, sin filtros, en un archivo que abre Excel: títulos y valores en castellano, fechas dd/mm/aaaa y de dónde sale cada fila"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Bajar todo en Excel</span></button></div></div>
     <div class="panel rs-vacio oculto" id="resumenVacio"><div class="cuerpo" id="resumenVacioCuerpo"></div></div>
     <div id="resumenCuerpo" class="rs-cuerpo">
       <section class="rs-tarjeta rs-respuesta" id="protagonista" aria-label="La respuesta"></section>
@@ -3591,7 +3592,7 @@ function pintarMetricas(){
   const o = contarResumen(), T = o.T, nPlan = o.nPlan, vacio = !registros.length;
   const tot = k => T[k].controlado + T[k].leido + T[k].estimado, N = tot('ELEGIBLE'), M = N + tot('NO_ELEGIBLE') + tot('SIN_DATO');
   const cfg = config();
-  $('resumenVacio').classList.toggle('oculto', !vacio); $('resumenCuerpo').classList.toggle('oculto', vacio); $('resExcel').classList.toggle('oculto', vacio);
+  $('resumenVacio').classList.toggle('oculto', !vacio); $('resumenCuerpo').classList.toggle('oculto', vacio); $('resAcciones').classList.toggle('oculto', vacio);
   pintarEscenario(o.RL, o.DP, N, vacio);
   // La bajada, en una línea: cuántos expedientes (los anulados o archivados, aparte), cuántas resoluciones leídas y el criterio.
   $('avisoCorte').textContent = vacio ? '' : [!SERVIDOR && origenNombre ? 'archivo ' + origenNombre : null,
@@ -3748,7 +3749,7 @@ $('v-resumen').addEventListener('click', e => {
     t.textContent = depsTodos ? 'Ver menos' : `Ver los ${$('rsDeps').querySelectorAll('a.rs-dep').length}`; t.setAttribute('aria-expanded', String(depsTodos)); }
 });
 // «Bajar todo en Excel»: todos los expedientes, sin los filtros de Expedientes.
-$('resExcel').addEventListener('click', () => descargar('﻿' + planillaExcel(ordenar(registros)), 'expedientes_ley_pierri_todos.csv', 'text/csv;charset=utf-8'));
+$('resExcel').addEventListener('click', () => descargar('\ufeff' + planillaExcel(ordenar(registros)), 'expedientes_ley_pierri_todos.csv', 'text/csv;charset=utf-8'));
 /** Abre el mapa con las elegibles (de una localidad, o de todas), sin los filtros que había. */
 function verElegiblesEnMapa(localidad){
   guardados = null; vaciarFiltros(); ponerFiltro('ELEGIBLE');
