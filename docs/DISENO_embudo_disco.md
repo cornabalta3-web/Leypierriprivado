@@ -957,6 +957,8 @@ Siguen abiertas en el §13.A del diseño anterior (la 29, en el §13.D). Este di
 
 ### 10.2 Lo que se puede programar ya, antes de tener el disco
 
+**Hecho el 06/12/2026:** los puntos 2, 3 y 4 —el modo expediente, `perfilarPdf` (en `pierri_disco.js`, solo para la web: el kit no lo usa todavía) y el panel «Disco» con el diagnóstico—, con sus pruebas en `pruebas/`. También el 400 y el 429 del límite de gasto, que ahora cortan la cola en «Leer con IA» (parte del punto 6). La regresión con `banco_pruebas_texto.js` queda para la máquina de Balta, que es donde vive. Lo demás de esta lista sigue pendiente.
+
 Todo se prueba con PDF inventados de 43 páginas, con y sin capa de texto, en los ocho casos del relevamiento: con resolución al final, en el medio, con cédula, sin resolución, con una nota que cita el art. 1, con la resolución sin OCR, solo imágenes, y solo la resolución con OCR. Va en orden: cada punto sirve aunque no se haga el siguiente.
 
 1. **El pedido a la IA** (`pierri_tomos.js`, `web/pierri_web.js`):

@@ -19,7 +19,8 @@
  *     los PDF cifrados) y Catastro.
  *   - Las reglas de lectura van tal cual las usa el kit (pierri_texto.js, pierri_tomos.js, pierri_base.js; el motor
  *     pierri_core.js ya viene adentro del Tablero): la web y el kit leen igual. pierri_sia.js (la planilla de trámites
- *     de la UEST) es solo de la web.
+ *     de la UEST) es solo de la web, y pierri_disco.js (el diagnóstico del disco de SIPO) también: corre en
+ *     pierri_disco_worker.js, un proceso aparte que es un archivo del sitio y se barre como los demás.
  *
  * Uso:
  *   node armar_web.js --salida ../relevamiento-pierri [--owner cornabalta3-web] [--repo relevamiento-pierri] [--rama main]
@@ -32,7 +33,7 @@ const crypto = require('crypto');
 const vm = require('vm');
 
 // Las reglas de lectura que la web usa tal cual las usa el kit. Se cargan antes de pierri_web.js.
-const MODULOS = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_base.js', 'pierri_sia.js'];
+const MODULOS = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_base.js', 'pierri_sia.js', 'pierri_disco.js'];
 // Lo único que se publica de web/vendor. Cualquier otro archivo ahí (una planilla o un PDF de prueba olvidado) corta el armado.
 const VENDOR = ['leaflet/leaflet.js', 'leaflet/leaflet.css', 'leaflet/LICENSE', 'leaflet/images/layers.png', 'leaflet/images/layers-2x.png',
   'leaflet/images/marker-icon.png', 'leaflet/images/marker-icon-2x.png', 'leaflet/images/marker-shadow.png',
@@ -185,6 +186,15 @@ function main() {
   const planilla = fs.readFileSync(path.join(__dirname, 'web', 'leer_planilla.js'), 'utf8');
   if (web.split("const LECTOR_PLANILLAS = 'leer_planilla.js';").length !== 2) throw new Error('no encuentro dónde pierri_web.js nombra el lector de planillas');
   web = web.replace("const LECTOR_PLANILLAS = 'leer_planilla.js';", `const LECTOR_PLANILLAS = 'leer_planilla.js?v=${huellaDe(planilla)}';`);
+  // El proceso del disco (pierri_disco_worker.js) carga las reglas con importScripts: van con la misma huella que en la
+  // página, y él lleva la suya en la dirección que usa pierri_web.js. Es un archivo del sitio (la CSP no deja blob:).
+  const lineaDisco = "const MODULOS_DISCO = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_sia.js', 'pierri_disco.js'];";
+  let trabajador = fs.readFileSync(path.join(__dirname, 'web', 'pierri_disco_worker.js'), 'utf8');
+  if (trabajador.split(lineaDisco).length !== 2) throw new Error('no encuentro dónde pierri_disco_worker.js nombra las reglas');
+  const conHuella = f => `${f}?v=${huellaDe(fs.readFileSync(path.join(__dirname, f), 'utf8'))}`;
+  trabajador = trabajador.replace(lineaDisco, `const MODULOS_DISCO = ${JSON.stringify(['pierri_texto.js', 'pierri_tomos.js', 'pierri_sia.js', 'pierri_disco.js'].map(conHuella))};`);
+  if (web.split("const TRABAJADOR_DISCO = 'pierri_disco_worker.js';").length !== 2) throw new Error('no encuentro dónde pierri_web.js nombra el proceso del disco');
+  web = web.replace("const TRABAJADOR_DISCO = 'pierri_disco_worker.js';", `const TRABAJADOR_DISCO = 'pierri_disco_worker.js?v=${huellaDe(trabajador)}';`);
   const scripts = MODULOS.map(f => `<script src="${f}?v=${huellaDe(fs.readFileSync(path.join(__dirname, f), 'utf8'))}"></script>`)
     .concat([`<script src="pierri_web.js?v=${huellaDe(web)}"></script>`]).join('\n');
   html = html.replace(anclaMain, () => `<script>window.PIERRI_WEB_REPO = ${repo};</script>\n${scripts}\n` + anclaMain);
@@ -210,6 +220,7 @@ function main() {
   barrer('pierri_web.js', web, s.huellas);
   const modulos = MODULOS.map(f => [f, sinComentarios(f, fs.readFileSync(path.join(__dirname, f), 'utf8'))]);
   barrer('leer_planilla.js', planilla, s.huellas);
+  barrer('pierri_disco_worker.js', trabajador, s.huellas);
   const enVendor = listar(path.join(__dirname, 'web', 'vendor')).sort();
   const sobran = enVendor.filter(f => !VENDOR.includes(f)), faltan = VENDOR.filter(f => !enVendor.includes(f));
   if (sobran.length || faltan.length) throw new Error('web/vendor no tiene exactamente lo que se publica.' + (sobran.length ? ' Sobra: ' + sobran.join(', ') + '.' : '') + (faltan.length ? ' Falta: ' + faltan.join(', ') + '.' : ''));
@@ -220,12 +231,13 @@ function main() {
   fs.writeFileSync(path.join(O.salida, 'pierri_web.js'), web);
   for (const [f, txt] of modulos) fs.writeFileSync(path.join(O.salida, f), txt);
   fs.writeFileSync(path.join(O.salida, 'leer_planilla.js'), planilla);
+  fs.writeFileSync(path.join(O.salida, 'pierri_disco_worker.js'), trabajador);
   // Puntos de las localidades de Catastro (datos geográficos públicos): ubican por localidad lo que no trae cuenta.
   fs.copyFileSync(path.join(__dirname, 'localidades_cordoba.json'), path.join(O.salida, 'localidades_cordoba.json'));
   for (const f of VENDOR) { fs.mkdirSync(path.dirname(path.join(O.salida, 'vendor', f)), { recursive: true }); fs.copyFileSync(path.join(__dirname, 'web', 'vendor', f), path.join(O.salida, 'vendor', f)); }
   fs.writeFileSync(path.join(O.salida, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   fs.writeFileSync(path.join(O.salida, '.nojekyll'), '');
-  console.log(`Listo en ${O.salida}: index.html, pierri_web.js, ${MODULOS.join(', ')}, localidades_cordoba.json, vendor/, robots.txt, .nojekyll (barrido de datos personales sin hallazgos; ${s.huellas.size} huellas de los ejemplos verificadas afuera).`);
+  console.log(`Listo en ${O.salida}: index.html, pierri_web.js, ${MODULOS.join(', ')}, leer_planilla.js, pierri_disco_worker.js, localidades_cordoba.json, vendor/, robots.txt, .nojekyll (barrido de datos personales sin hallazgos; ${s.huellas.size} huellas de los ejemplos verificadas afuera).`);
 }
 
 try { main(); } catch (e) { console.error('No se pudo armar la web: ' + e.message); process.exit(1); }
