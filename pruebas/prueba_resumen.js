@@ -222,7 +222,7 @@ const ROL = { admin: 'Administración', editor: 'Revisión', veedor: 'Consulta' 
 
 // ───────────────────────────── El navegador ─────────────────────────────
 /** Una página con el Tablero servido como el kit, con este usuario y estos datos. */
-async function abrir(nav, { rol, D, ancho, alto, oscuro, quieto, dedo, densidad, sinCss }) {
+async function abrir(nav, { rol, D, ancho, alto, oscuro, quieto, dedo, densidad, sinCss, fallaL }) {
   const ctx = await nav.newContext(Object.assign({ viewport: { width: ancho, height: alto || (dedo ? 780 : 1000) }, colorScheme: oscuro ? 'dark' : 'light', reducedMotion: quieto ? 'reduce' : 'no-preference' },
     dedo ? { hasTouch: true, isMobile: true } : {}, densidad ? { deviceScaleFactor: densidad } : {}));
   const pg = await ctx.newPage(); pg.errores = [];
@@ -230,7 +230,8 @@ async function abrir(nav, { rol, D, ancho, alto, oscuro, quieto, dedo, densidad,
   pg.on('dialog', d => d.dismiss());
   await ctx.route(/^https?:\/\//, r => r.abort());
   const LEAF = path.join(R, 'web', 'vendor', 'leaflet');
-  await ctx.route(/cdnjs\.cloudflare\.com\/.*leaflet.*\.js/, r => r.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(path.join(LEAF, 'leaflet.js')) }));
+  await ctx.route(/cdnjs\.cloudflare\.com\/.*leaflet.*\.js/, r => r.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(path.join(LEAF, 'leaflet.js'), 'utf8')
+    + (fallaL ? "\n;L.geoJSON = function(){ throw new Error('falla inventada'); };" : '') }));   // fallaL: Leaflet carga, pero falla al armar el mapa
   await ctx.route(/cdnjs\.cloudflare\.com\/.*leaflet.*\.css/, r => sinCss ? r.abort() : r.fulfill({ status: 200, contentType: 'text/css', body: fs.readFileSync(path.join(LEAF, 'leaflet.css')) }));
   // El fondo del mapa (las teselas del IGN) lo contesta la prueba: un cuadrado claro con una grilla. Nada sale a internet.
   pg.teselas = 0;
@@ -1372,6 +1373,10 @@ async function main() {
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pierri-resumen-'));
       try {
         const D = datos({ conPlanilla: true }), archivo = path.join(tmp, 'copia_inventada.json');
+        // Una leída elegible con los dos criterios, cuya estimación (2010) es no elegible con el corte y elegible con el plazo móvil.
+        const choca = leida('ELEGIBLE', { r: { hash: 'choca-1', planilla_estimaba: { posee_desde: '2010-06-15', clasificacion: 'NO_ELEGIBLE', coincide: false } } }); D.registros.push(choca);
+        const filaChoca = async () => { await irA(pg, 'expedientes'); await pg.fill('#buscar', choca.derivado.expediente); await pg.waitForTimeout(700);
+          const t = await pg.evaluate(() => (document.querySelector('#filas tr.fila') || {}).textContent || ''); await pg.fill('#buscar', ''); await pg.waitForTimeout(500); return t.replace(/\s+/g, ' '); };
         fs.writeFileSync(archivo, JSON.stringify({ sistema: 'Relevamiento Ley Pierri', fecha: '2026-11-01T10:00:00Z', resumen: D.resumen, config: D.config, resultados: D.registros }));
         const ctx = await nav.newContext({ viewport: { width: 1360, height: 1000 } }), pg = await ctx.newPage(), errores = [];
         pg.on('pageerror', e => errores.push(e.message));
@@ -1381,9 +1386,12 @@ async function main() {
         const regla = async v => { await pg.evaluate(v => { const e = document.getElementById('regla'); e.value = v; e.dispatchEvent(new Event('change')); }, v); await pg.waitForTimeout(600); await irA(pg, 'resumen'); return (await leerResumen(pg)).acierto || ''; };
         const a0 = (await leerResumen(pg)).acierto || '';
         control('suelto con la copia: el acierto que trae, con su criterio', /^\s*91 %/.test(a0) && /En todo lo leído: 85 % de 52/.test(a0), a0.replace(/\n/g, ' | '));
-        const a1 = await regla('PLAZO_MOVIL');
+        const f0 = await filaChoca();
+        const a1 = await regla('PLAZO_MOVIL'), f1 = await filaChoca();
+        control('suelto con otro criterio: «la planilla estimaba…» se vuelve a clasificar con el criterio en uso', /la planilla estimaba no elegible \(2010\)/.test(f0) && /Elegible/.test(f1) && !/la planilla estimaba/.test(f1), f0 + ' ‖ ' + f1);
         control('suelto con otro criterio: el acierto no se muestra, dice con qué criterio se midió', /se midió con el criterio de la copia \(posesión anterior al 01\/01\/2006\); con este criterio se vuelve a medir en la web/.test(a1) && !/%/.test(a1), a1.replace(/\n/g, ' | '));
         const a2 = await regla('CORTE_FIJO');
+        const f2 = await filaChoca(); control('suelto, de vuelta al criterio de la copia: «la planilla estimaba no elegible» vuelve', /la planilla estimaba no elegible \(2010\)/.test(f2), f2);
         control('suelto, de vuelta al criterio de la copia: el acierto vuelve', /^\s*91 %/.test(a2), a2.replace(/\n/g, ' | '));
         control('sin errores de JavaScript (suelto con la copia)', !errores.length, errores.slice(0, 4).join(' | '));
         await ctx.close();
@@ -1549,6 +1557,75 @@ async function main() {
       const corrida = await pg3.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       control('Leaflet sin su hoja de estilos: el Resumen no queda corrido de costado a 390', corrida <= 0, 'corrida ' + corrida);
       await pg3.context().close();
+    }
+    // ── 13. La segunda revisión de la junta: la marca del PDF sin leer en la lista y el mapa grande, las cuentas que cierran y el mapa de «Dónde» ──
+    {
+      const D = datos({ conPlanilla: true });
+      const sl = leida('ELEGIBLE', { r: { fuente: 'texto_incompleto', hash: 'sinleer-2' } }); sl.derivado.geo = { localidad: 'CORDOBA', dep_nombre: 'CAPITAL', lat: -31.4, lon: -64.2 }; D.registros.push(sl);
+      // Una resolución de trámite que va con la estimación de su expediente: ese expediente se cuenta, y ella no va en «no ordenan la inscripción».
+      D.registros.push(leida('SIN_DATO', { d: { tipo_documento: 'RESOLUCION_TRAMITE', sigue_estimada: true } }));
+      D.resumen.archivos = 3; D.resumen.resoluciones = D.registros.filter(r => r.fuente !== 'planilla').length; D.resumen.incompletas = D.registros.filter(r => r.fuente === 'texto_incompleto').length; D.resumen.repetidas = 0; D.resumen.errores = 0;
+      const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 }); await esperarMapa(pg);
+      const noOrd = D.registros.filter(r => r.fuente === 'texto' && /^RESOLUCION_(DESESTIMA|CANCELA|TRAMITE)$/.test(r.derivado.tipo_documento) && !r.derivado.sigue_estimada).length;
+      const nota = await pg.evaluate(() => [...document.querySelectorAll('#protagonista .rs-nota')].map(p => p.textContent).join(' | '));
+      control('«no ordenan la inscripción» no suma la resolución que va con la estimación de su expediente', noOrd === 3 && new RegExp(`(^|\\| )${noOrd} resoluciones leídas no ordenan`).test(nota), nota);
+      // Cargar y cruzar: las cédulas aparte, así la tira cierra con las «resoluciones leídas» del Resumen.
+      const nCed = D.registros.filter(r => r.fuente === 'texto' && r.derivado.tipo_documento === 'CEDULA_NOTIFICACION').length, leidasRes = num(((await leerResumen(pg)).aviso.match(/([\d.]+) resoluciones leídas/) || [])[1]);
+      const tira = await pg.evaluate(() => document.getElementById('origen').textContent);
+      control('Cargar y cruzar: la tira dice las cédulas aparte y cierra con las resoluciones leídas del Resumen', nCed > 0 && new RegExp(`${D.resumen.resoluciones} resoluciones y cédulas \\(${D.resumen.incompletas} sin leer, ${nCed} cédulas\\)`).test(tira)
+        && D.resumen.resoluciones - D.resumen.incompletas - nCed === leidasRes, `${tira} · leídas en el Resumen: ${leidasRes}`);
+      // La lista: la etiqueta hueca con su cartel, la bajada con el PDF sin leer aparte y la leyenda.
+      await irA(pg, 'expedientes'); await pg.fill('#buscar', sl.derivado.expediente); await pg.waitForTimeout(700);
+      const fila = await pg.evaluate(() => { const t = document.querySelector('#filas tr.fila .tag'), l = document.querySelector('#v-lista .ley-sinleer'); return { cls: t.className, title: t.title, fondo: getComputedStyle(t).backgroundColor, borde: getComputedStyle(t).borderTopStyle,
+        sub: document.getElementById('subTabla').textContent, ley: !!(l && l.offsetParent) }; });
+      control('la lista: el PDF sin leer lleva la etiqueta hueca y el cartel «PDF cargado, sin leer del todo»', /tag-sinleer/.test(fila.cls) && fila.title === 'PDF cargado, sin leer del todo' && /rgba\(0, 0, 0, 0\)|transparent/.test(fila.fondo) && fila.borde === 'solid' && fila.ley, JSON.stringify(fila));
+      control('la lista: la bajada no lo da por «con la resolución leída»', /todos con el PDF sin leer/.test(fila.sub) && !/resolución leída/.test(fila.sub), fila.sub);
+      // El mapa grande: el globo y la leyenda.
+      await pg.click('#filas tr.fila .col-sec a[data-ver-mapa]'); await pg.waitForTimeout(1500);
+      const globo = await pg.evaluate(() => { const g = document.querySelector('#v-mapa .leaflet-popup-content'), l = document.querySelector('#leyendaMapa .ley-sinleer'); return { t: g ? g.textContent.replace(/\s+/g, ' ') : '', ley: !!(l && l.offsetParent) }; });
+      control('el mapa grande: el globo del PDF sin leer dice «PDF sin leer», no «resolución leída», y la leyenda trae la marca hueca', /Un expediente, con el PDF cargado, sin leer del todo/.test(globo.t) && /Elegible[^·]* · PDF sin leer/.test(globo.t) && !/resolución leída/.test(globo.t) && globo.ley, JSON.stringify(globo));
+      await irA(pg, 'resumen'); await pg.click('#protagonista a[data-lista="SIN_DATO"]'); await pg.waitForTimeout(600);
+      const sub2 = await pg.evaluate(() => document.getElementById('subTabla').textContent);
+      control('la lista de una cifra del Resumen: «con el PDF sin leer» aparte de «con la resolución leída»', /estimados con la planilla · 6 con el PDF sin leer · [\d.]+ con la resolución leída/.test(sub2), sub2);
+      control('sin errores de JavaScript (la segunda revisión de la junta, las cifras)', !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
+      await pg.context().close();
+      // Con uno solo, en singular (la barra y los carteles de las cifras).
+      const Du = datos({ conPlanilla: true }); Du.registros = [leida('ELEGIBLE'), leida('ELEGIBLE', { d: { revision: { revisado: true } } }), planilla('NO_ELEGIBLE')];
+      const pu = await abrir(nav, { rol: 'admin', D: Du, ancho: 1360 }), vu = await leerResumen(pu);
+      control('con uno solo, la barra y los carteles van en singular', /Elegibles: 2 \(1 controlado, 1 leído sin controlar\)\. No elegibles: 1 \(1 estimado con la planilla\)/.test(vu.barraAria) && /: 1 estimado con la planilla\./.test(vu.titulos.NO_ELEGIBLE), vu.barraAria + ' · ' + vu.titulos.NO_ELEGIBLE);
+      await pu.context().close();
+      // El mapa de «Dónde».
+      const Dm = datos({ conPlanilla: true }), contiene = e => { const c = (e.deps.find(d => d.clave === e.dep) || {}).caja, v = e.vista; return !!c && v[0] <= c[0] && v[1] <= c[1] && v[2] >= c[2] && v[3] >= c[3]; };
+      const pm = await abrir(nav, { rol: 'admin', D: Dm, ancho: 1360 }); await esperarMapa(pm);
+      // Irse del Resumen en pleno vuelo: al volver, el departamento queda encuadrado.
+      await pm.click('#rsDeps a.rs-dep[data-dep="CAPITAL"]'); await pm.waitForTimeout(120); await irA(pm, 'expedientes'); await pm.waitForTimeout(1900); await irA(pm, 'resumen'); await pm.waitForTimeout(500); await esperarMapa(pm);
+      const ev = await estado(pm);
+      control('salir del Resumen en pleno vuelo: al volver, el departamento abierto queda encuadrado', ev.dep === 'CAPITAL' && contiene(ev) && Math.abs(ev.zoom - ev.zDep) < 0.01, `zoom ${ev.zoom} / ${ev.zDep} · vista ${ev.vista.map(x => x.toFixed(2))}`);
+      // El rótulo de la burbuja, para el teclado: dice lo que hace Enter.
+      const arias = await pm.evaluate(() => [...document.querySelectorAll('#rsMapaL [data-burbuja]')].map(e => e.getAttribute('aria-label')));
+      control('el rótulo de una burbuja dice lo que hace Enter (no «tocá para verlos uno por uno»)', arias.length > 0 && arias.every(a => /\. Enter (abre la lista|abre su ficha|acerca)$/.test(a) && !/Tocá/.test(a)), arias.slice(0, 2).join(' ‖ '));
+      // Con el departamento abierto, al cambiar el ancho se vuelve a encuadrar.
+      await pm.setViewportSize({ width: 390, height: 780 }); await pm.waitForTimeout(700); await esperarMapa(pm);
+      const e390 = await estado(pm);
+      control('con un departamento abierto, al pasar a 390 px se vuelve a encuadrar', e390.dep === 'CAPITAL' && contiene(e390), `tam ${e390.tam} · vista ${e390.vista.map(x => x.toFixed(2))}`);
+      control('sin errores de JavaScript (la segunda revisión de la junta, el mapa)', !pm.errores.length, pm.errores.slice(0, 3).join(' | '));
+      await pm.context().close();
+      // Una burbuja tapa los puntos con parcela que caen cerca del centro de la localidad: la nota dice cuántos y que al acercar aparecen.
+      const B = ev.burbujas.slice().sort((a, b) => b.n - a.n)[0];
+      for (let i = 0; i < 2; i++) { const r = leida('ELEGIBLE', { r: { hash: 'tapado-' + i } }); r.derivado.geo = { localidad: 'CORDOBA', dep_nombre: 'CAPITAL', lat: B.lat + 0.0004 * i, lon: B.lon }; Dm.registros.push(r); }
+      const pt = await abrir(nav, { rol: 'admin', D: Dm, ancho: 1360 }); await esperarMapa(pt);
+      await pt.click('#rsDeps a.rs-dep[data-dep="CAPITAL"]'); await esperarMapa(pt);
+      const et = await estado(pt), diam = n => Math.round(Math.min(54, 26 + 9 * Math.log10(n)));
+      const tapados = et.puntos.filter(p => et.burbujas.some(b => Math.hypot(b.x - p.x, b.y - p.y) < diam(b.n) / 2 + p.r)).length;
+      control('los puntos que quedan debajo de una burbuja: la nota dice cuántos y que al acercar aparecen', tapados >= 2 && new RegExp(`Hay ${tapados} puntos debajo de una burbuja: al acercar aparecen\\.`).test(et.nota), `${tapados} · ${et.nota}`);
+      await pt.context().close();
+      // Leaflet carga pero falla al armar el mapa: queda el dibujo de respaldo, no la tarjeta vacía.
+      const pf = await abrir(nav, { rol: 'veedor', D: datos({ conPlanilla: true }), ancho: 1360, fallaL: true }); await pf.waitForTimeout(600);
+      const rf = await pf.evaluate(() => ({ caminos: document.querySelectorAll('#rsMapaSvg .rs-deps-mapa path').length, cab: !!document.querySelector('#rsDondeCab h2'), mapa: !!document.querySelector('#rsMapaL') }));
+      await irA(pf, 'expedientes'); await irA(pf, 'resumen');
+      const rf2 = await pf.evaluate(() => document.querySelectorAll('#rsMapaSvg .rs-deps-mapa path').length);
+      control('si Leaflet falla al armar el mapa del Resumen, queda el dibujo de respaldo', rf.caminos > 20 && rf.cab && !rf.mapa && rf2 === rf.caminos && !pf.errores.length, JSON.stringify(rf) + ' · ' + pf.errores.slice(0, 2).join(' | '));
+      await pf.context().close();
     }
     const mal = resultados.filter(r => !r.ok);
     console.log(`\n${resultados.length - mal.length} de ${resultados.length} controles bien · Chromium ${nav.version()} · ${Math.round((Date.now() - t0) / 1000)} s`);
