@@ -507,7 +507,7 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-mapa-caja{position:relative;width:100%;margin:4px 0 0;flex:1 1 auto;display:flex;flex-direction:column;max-height:max(340px,calc(100vh - 230px))}
 @media (min-width:1101px){.rs-donde-cab{position:sticky;top:0;z-index:2;background:var(--blanco);padding:10px 0 8px;margin:-10px 0 -8px}}
 .rs-mapa-caja.sin-l{max-width:460px;margin:4px auto 0}
-.rs-mapa-l{flex:1 1 auto;min-height:clamp(340px,56vh,580px);border-radius:var(--r3);border:1px solid var(--linea);background:var(--suave);z-index:0;outline-offset:2px}
+.rs-mapa-l{position:relative;overflow:hidden;flex:1 1 auto;min-height:clamp(340px,56vh,580px);border-radius:var(--r3);border:1px solid var(--linea);background:var(--suave);z-index:0;outline-offset:2px}
 .rs-mapa-l:focus-visible{outline:2px solid var(--foco)}
 .rs-mapa-l.activo{border-color:var(--acento)}
 .rs-mapa-l.sobre-dep{cursor:pointer}
@@ -536,7 +536,7 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 /* Los puntos de las leyendas, dibujados como en el lienzo: «sin fecha» es un cuadrado (no depende solo del color). */
 .rs-pto{width:11px;height:11px;border-radius:50%;background:var(--c);box-sizing:border-box;flex:none}
 .rs-c-s .rs-pto{border-radius:2px}
-.rs-pto.rs-m-est{background:var(--cert-tinte);border:1.5px dashed var(--cert)} .rs-pto.rs-m-lei{background:var(--cert)} .rs-pto.rs-m-ctrl{background:var(--cert);border:1.5px solid var(--texto)}
+.rs-pto.rs-m-est{background:var(--cert-tinte);border:1.5px dashed var(--cert)} .rs-pto.rs-m-lei{background:var(--cert)} .rs-pto.rs-m-sinleer{background:var(--blanco);border:2px solid var(--cert)} .rs-pto.rs-m-ctrl{background:var(--cert);border:1.5px solid var(--texto)}
 .rs-sin-ubicar{color:var(--texto2)}
 /* El aviso corto del mapa: que hay que tocarlo para moverlo (no atrapa la página). */
 .rs-mapa-aviso{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 24px);padding:7px 12px;border-radius:999px;background:var(--texto);color:var(--blanco);font-size:12.5px;font-weight:600;text-align:center;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.2)}
@@ -3258,7 +3258,9 @@ const nombreCerrado = d => CERRADO_NOMBRE[d.tramite_cerrado] || 'Trámite anulad
 const evaluable = d => !cerrado(d) && (d.tipo_documento === 'RESOLUCION_INSCRIPCION' || d.tipo_documento === 'PLANILLA_UEST');
 const deLaPlanilla = r => r.fuente === 'planilla';
 /** ¿Se dibuja en el mapa? Solo lo que tiene parcela de Catastro (o coordenadas de la lectura): lo ubicado solo por la localidad no se apila en el centro. */
-const enElMapa = r => { const g = r.derivado.geo; return !!g && g.lat != null && g.lon != null && !g.ubicacion_aproximada; };
+/** ¿Tiene coordenadas? Ni vacías ni un texto que no es un número (en una copia vieja pueden venir como texto). */
+const tieneCoord = g => !!g && g.lat != null && g.lon != null && g.lat !== '' && g.lon !== '' && isFinite(Number(g.lat)) && isFinite(Number(g.lon));
+const enElMapa = r => { const g = r.derivado.geo; return tieneCoord(g) && !g.ubicacion_aproximada; };
 // Un trámite que según la planilla todavía no tiene resolución no tiene nada que inscribir: "no figura" no dice nada.
 const sinResolucionPlanilla = d => d.tipo_documento === 'PLANILLA_UEST' && !d.resolucion_fecha && !d.resolucion_numero;
 // Sea cual sea el cruce por nombre: un trámite sin resolución no tiene nada inscripto (si el nombre aparece, puede ser un homónimo u otro inmueble).
@@ -3917,8 +3919,8 @@ const depLindo = n => { if(!DEP_LINDO) DEP_LINDO = new Map(DEPS_NOMBRE.map(x => 
 /**
  * El contorno de la provincia para el mapa del Resumen: los 26 departamentos del GeoJSON de IDECOR que ya lleva el
  * Tablero, proyectados a un dibujo de 430 de ancho (la longitud achicada por el coseno de la latitud media). Se arma una
- * sola vez. Cada departamento lleva su nombre bien escrito, su clave (claveDep, la misma de los registros) y su caja
- * [x, y, ancho, alto], para acercarse. proyectar(lat, lon) da [x, y], o null si el punto cae fuera de la provincia.
+ * sola vez. Cada departamento lleva su nombre bien escrito, su clave (claveDep, la misma de los registros)
+ * y su camino para el dibujo sin Leaflet.
  */
 let FORMA_PROV;
 function formaProvincia(){
@@ -3930,13 +3932,10 @@ function formaProvincia(){
   if(!(x1 > x0 && y1 > y0)) return FORMA_PROV = null;
   const W = 430, PAD = 8, kx = Math.cos((y0 + y1) / 2 * Math.PI / 180), s = (W - 2 * PAD) / ((x1 - x0) * kx), H = Math.round((y1 - y0) * s + 2 * PAD);
   const xy = (lo, la) => [PAD + (lo - x0) * kx * s, PAD + (y1 - la) * s];
-  const caminos = feats.map(f => { const n = f.properties && f.properties.n; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-    const d = anillosDe(f.geometry).map(a => 'M' + a.map(([lo, la]) => { const [x, y] = xy(lo, la);
-      a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y); return x.toFixed(1) + ',' + y.toFixed(1); }).join('L') + 'Z').join('');
-    return { nombre: depLindo(n), clave: claveDep(n), d, caja: [a0, b0, a1 - a0, b1 - b0] }; });
-  const M = 0.3;   // un poco de tolerancia en el borde de la provincia
-  const proyectar = (la, lo) => la < y0 - M || la > y1 + M || lo < x0 - M || lo > x1 + M ? null : xy(lo, la);
-  return FORMA_PROV = { W, H, caminos, proyectar };
+  const caminos = feats.map(f => { const n = f.properties && f.properties.n;
+    const d = anillosDe(f.geometry).map(a => 'M' + a.map(([lo, la]) => { const [x, y] = xy(lo, la); return x.toFixed(1) + ',' + y.toFixed(1); }).join('L') + 'Z').join('');
+    return { nombre: depLindo(n), clave: claveDep(n), d }; });
+  return FORMA_PROV = { W, H, caminos };
 }
 /** Un número redondo para los cortes de la leyenda: 37 → 35, 123 → 120, 3.456 → 3.500 (y de 1 a 9, tal cual). */
 function numeroLindo(x){
@@ -3981,7 +3980,7 @@ function contarResumen(){
   // por leído, pero no lo está (el pie lo cuenta «para leer» y la ficha dice «Leído: falta»).
   const vacio3 = () => ({ controlado: 0, leido: 0, estimado: 0, sinLeer: 0 });
   const o = { T: { ELEGIBLE: vacio3(), NO_ELEGIBLE: vacio3(), SIN_DATO: vacio3() }, noAplica: 0, cerrados: 0, leidas: 0, total: 0, nPlan: 0,
-    borde: { eleg: 0, no: 0, est: 0, lei: 0, ctrl: 0 }, pasos: {}, deps: new Map(), fuera: new Map(), sinDep: 0, RL: [], DP: [] };
+    borde: { eleg: 0, no: 0, est: 0, lei: 0, sinLeer: 0, ctrl: 0 }, pasos: {}, deps: new Map(), fuera: new Map(), sinDep: 0, RL: [], DP: [] };
   PASOS.forEach(p => o.pasos[p] = 0);
   for(const r of registros){
     const d = r.derivado, est = deLaPlanilla(r);
@@ -3996,15 +3995,16 @@ function contarResumen(){
     if(!g || g === 'NO_APLICA'){ const kf = dep(d), f = o.fuera.get(kf) || o.fuera.set(kf, { n: 0, doc: 0 }).get(kf); f.n++; if(d.sigue_estimada) f.doc++; }
     if(!g) continue;
     if(g === 'NO_APLICA'){ if(res) o.noAplica++; continue; }
-    const ce = certeza(r); o.T[g][ce === 'leido' && r.fuente === 'texto_incompleto' ? 'sinLeer' : ce]++;
+    // La marca es una sola en la barra, en el borde y en los puntos del mapa: el PDF sin leer va aparte de lo leído.
+    const c0 = certeza(r), ce = c0 === 'leido' && r.fuente === 'texto_incompleto' ? 'sinLeer' : c0; o.T[g][ce]++;
     const eleg = g === 'ELEGIBLE';
-    if(cl(d).endsWith('_BORDE')){ const b = o.borde; if(ce === 'controlado') b.ctrl++; else { b[eleg ? 'eleg' : 'no']++; b[est ? 'est' : 'lei']++; } }
+    if(cl(d).endsWith('_BORDE')){ const b = o.borde; if(ce === 'controlado') b.ctrl++; else { b[eleg ? 'eleg' : 'no']++; b[est ? 'est' : ce === 'sinLeer' ? 'sinLeer' : 'lei']++; } }
     // Dónde: el departamento. Los que tienen coordenadas quedan guardados con su resultado y su certeza, para los
     // puntos del departamento abierto en el mapa (así no se vuelve a recorrer ni a clasificar nada al tocarlo).
     const k = dep(d), x = k === '(SIN DEPARTAMENTO)' ? null : (o.deps.get(k) || o.deps.set(k, { nombre: k, n: 0, ELEGIBLE: [0, 0], NO_ELEGIBLE: [0, 0], SIN_DATO: [0, 0], ub: [] }).get(k));
     if(!x){ o.sinDep++; continue; }
     x.n++; x[g][est ? 1 : 0]++;
-    const gg = d.geo; if(gg && gg.lat != null && gg.lon != null) x.ub.push({ r, g, ce });
+    if(tieneCoord(d.geo)) x.ub.push({ r, g, ce });
   }
   return o;
 }
@@ -4106,6 +4106,8 @@ function pintarDondeResumen(o){
   }
   const hay = !!F2 && F2.caminos.some(c => deps.has(c.clave));
   R.deps = deps; R.F2 = F2; R.sinDep = o.sinDep;
+  // Los de un departamento que no está entre los del dibujo (un nombre mal escrito o de otra provincia): tampoco están en el mapa.
+  const dibujados = new Set(F2 ? F2.caminos.map(c => c.clave) : []); R.sinDibujo = 0; for(const y of deps.values()) if(!dibujados.has(y.clave)) R.sinDibujo += y.n;
   $('rsDonde').classList.toggle('oculto', !hay); document.querySelector('#v-resumen .rs-fila').classList.toggle('sin-mapa', !hay);
   // Con el mapa, a la izquierda; sin él, el departamento ocupa su lugar.
   if(hay){ $('rsIzq').append($('rsDonde')); $('rsDer').prepend($('rsDeps')); } else { $('rsIzq').append($('rsDeps')); quitarMapaRes(); return; }
@@ -4152,7 +4154,7 @@ function armarMapaRes(){
     zoomAnimation: !quieto, fadeAnimation: !quieto, markerZoomAnimation: !quieto, inertia: !quieto });
   if(quieto){ const correrMapa = m.panBy; m.panBy = (d, op) => correrMapa.call(m, d, Object.assign({}, op, { animate: false })); }
   L.control.zoom({ zoomInTitle: 'Acercar', zoomOutTitle: 'Alejar' }).addTo(m);
-  try{ m.attributionControl.setPrefix('<a href="https://leafletjs.com" title="Biblioteca de mapas">Leaflet</a>'); }catch(e){}
+  try{ m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener" title="Biblioteca de mapas (se abre en otra pestaña)">Leaflet</a>'); }catch(e){}
   // El fondo: el gris del mapa grande (IGN), tenue, para orientarse al acercar.
   L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/mapabase_gris@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 17, maxNativeZoom: 16, tms: true, attribution: '© IGN Argentina' }).addTo(m);
   // Los departamentos, en SVG (su color es de la hoja de estilos) y con mucho margen, para que al alejarse no se vean cortados.
@@ -4365,7 +4367,8 @@ function pintarCabDonde(){
       <div class="rs-ley-mapa"><b>Elegibles por departamento${R.hayEst ? ' (incluye estimados)' : ''}:</b>${clases}${R.hayVacio ? '<span data-clase="0"><i class="rs-sw rs-d0" aria-hidden="true"></i>sin evaluables</span>' : ''}</div>`;
     // Los que no tienen departamento no están en este mapa (los que tienen parcela se ven en el mapa grande): se dice.
     if(nota) nota.textContent = (R.mapa ? 'Tocá un departamento para ver sus expedientes.' : 'Sin conexión, el mapa no se acerca ni muestra los expedientes.')
-      + (R.sinDep ? ` ${plural(R.sinDep, 'expediente sin departamento no está', 'expedientes sin departamento no están')} en este mapa.` : '');
+      + (R.sinDep ? ` ${plural(R.sinDep, 'expediente sin departamento no está', 'expedientes sin departamento no están')} en este mapa.` : '')
+      + (R.sinDibujo ? ` ${plural(R.sinDibujo, 'expediente de un departamento que no está en el mapa', 'expedientes de un departamento que no está en el mapa')}.` : '');
     marcarAcercado();
     return;
   }
@@ -4375,12 +4378,12 @@ function pintarCabDonde(){
   cab.innerHTML = `<div class="rs-cab"><button class="sec rs-volver" data-accion="provincia" title="Volver a toda la provincia (Esc)">‹ Toda la provincia</button><a href="#mapa" data-accion="mapa-dep" title="El mapa con calles y parcelas, con este departamento${y.fuera.n ? `. Trae también ${fraseFuera(y.fuera)}` : ''}">Abrir en el mapa grande</a></div>
     <h2 id="hDonde">${esc(p ? p.nombre : depLindo(y.nombre))}</h2>
     <p class="rs-dep-cifras">${cifra(y.e, 'e', 'elegible', 'elegibles')}${cifra(y.no, 'n', 'no elegible', 'no elegibles')}${cifra(y.s, 's', 'sin fecha', 'sin fecha')}</p>
-    <div class="rs-ley-mapa">${hay('estimado') ? marca('est', 'estimado con la planilla') : ''}${hay('leido') ? marca('lei', 'leído') : ''}${hay('controlado') ? marca('ctrl', 'controlado') : ''}${G.burbujas.length ? '<span><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: ubicación aproximada</span>' : ''}${G.sinUbicar ? `<span class="rs-sin-ubicar">${miles(G.sinUbicar)} sin ubicar</span>` : ''}${G.fuera ? `<span class="rs-sin-ubicar" data-fuera="${G.fuera}" title="La parcela cae en otro departamento: no se dibuja${G.fuera === 1 ? '' : 'n'} acá. Conviene controlar la cuenta.">${miles(G.fuera)} con la parcela en otro departamento</span>` : ''}${G.fueraLoc ? `<span class="rs-sin-ubicar" data-fuera-loc="${G.fueraLoc}" title="La localidad que se encontró con ese nombre está en otro departamento: no se dibuja${G.fueraLoc === 1 ? '' : 'n'} acá.">${miles(G.fueraLoc)} con la localidad en otro departamento</span>` : ''}</div>`;
+    <div class="rs-ley-mapa">${hay('estimado') ? marca('est', 'estimado con la planilla') : ''}${hay('sinLeer') ? marca('sinleer', 'PDF sin leer') : ''}${hay('leido') ? marca('lei', 'leído') : ''}${hay('controlado') ? marca('ctrl', 'controlado') : ''}${G.burbujas.length ? '<span><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: ubicación aproximada</span>' : ''}${G.sinUbicar ? `<span class="rs-sin-ubicar">${miles(G.sinUbicar)} sin ubicar</span>` : ''}${G.fuera ? `<span class="rs-sin-ubicar" data-fuera="${G.fuera}" title="La parcela cae en otro departamento: no se dibuja${G.fuera === 1 ? '' : 'n'} acá. Conviene controlar la cuenta.">${miles(G.fuera)} con la parcela en otro departamento</span>` : ''}${G.fueraLoc ? `<span class="rs-sin-ubicar" data-fuera-loc="${G.fueraLoc}" title="La localidad que se encontró con ese nombre está en otro departamento: no se dibuja${G.fueraLoc === 1 ? '' : 'n'} acá.">${miles(G.fueraLoc)} con la localidad en otro departamento</span>` : ''}</div>`;
   if(nota) nota.textContent = G.sueltos.length || G.burbujas.length ? 'Tocá un punto para abrir su ficha.' : 'Ninguno de estos expedientes tiene ubicación todavía.';
 }
-const NOMBRE_RES = { ELEGIBLE: 'Elegible', NO_ELEGIBLE: 'No elegible', SIN_DATO: 'Sin fecha' }, NOMBRE_CERT = { estimado: 'estimado con la planilla', leido: 'leído', controlado: 'controlado' };
+const NOMBRE_RES = { ELEGIBLE: 'Elegible', NO_ELEGIBLE: 'No elegible', SIN_DATO: 'Sin fecha' }, NOMBRE_CERT = { estimado: 'estimado con la planilla', sinLeer: 'PDF sin leer', leido: 'leído', controlado: 'controlado' };
 const RES_TOKEN = { ELEGIBLE: 'eleg', NO_ELEGIBLE: 'no-eleg', SIN_DATO: 'sin-fecha' };
-const ORDEN_CERT = ['estimado', 'leido', 'controlado'], ORDEN_RES = ['SIN_DATO', 'NO_ELEGIBLE', 'ELEGIBLE'];
+const ORDEN_CERT = ['estimado', 'sinLeer', 'leido', 'controlado'], ORDEN_RES = ['SIN_DATO', 'NO_ELEGIBLE', 'ELEGIBLE'];
 const FLOR_MAX = 300, M_GRADO = 111320;
 /** Un lugar corrido tantos metros al este y al norte. */
 const correr = (la, lo, dx, dy) => [la + dy / M_GRADO, lo + dx / (M_GRADO * Math.cos(la * Math.PI / 180))];
@@ -4409,7 +4412,7 @@ function prepararGrupos(y){
   const cerca = (la, lo) => !zona || enZona(zona, la, lo) || [[2000, 0], [-2000, 0], [0, 2000], [0, -2000]].some(([dx, dy]) => { const p = correr(la, lo, dx, dy); return enZona(zona, p[0], p[1]); });
   let con = 0, fuera = 0;
   for(const u of y.ub){
-    const g = u.r.derivado.geo, la = Number(g.lat), lo = Number(g.lon); if(!isFinite(la) || !isFinite(lo)) continue;
+    const g = u.r.derivado.geo, la = Number(g.lat), lo = Number(g.lon);
     con++;
     if(g.ubicacion_aproximada){
       const nombre = loc(u.r.derivado), k = la.toFixed(4) + ',' + lo.toFixed(4); let B = burb.get(k);
@@ -4444,6 +4447,8 @@ function estilosPuntos(){
     // El gris de «sin fecha» queda cerca de los otros dos colores (más para quien no distingue rojo y verde): va como un
     // cuadrado, en las tres certezas, para no depender solo del color.
     E[ce + g] = Object.assign({ forma: g === 'SIN_DATO' ? 'cuadro' : 'punto' }, ce === 'estimado' ? { fillColor: v(`--${t}-tinte`), color: v(`--${t}`), weight: 1.2, dashArray: '3 2.4', fillOpacity: 1, opacity: 1 }
+      // El PDF sin leer (el texto no alcanzó): hueco, como en la barra.
+      : ce === 'sinLeer' ? { fillColor: v('--blanco'), color: v(`--${t}`), weight: 1.8, dashArray: null, fillOpacity: 1, opacity: 1 }
       : ce === 'controlado' ? { fillColor: v(`--${t}`), color: v('--texto'), weight: 1.2, aro: true, dashArray: null, fillOpacity: 1, opacity: 1 }
       : { fillColor: v(`--${t}`), color: v('--blanco'), weight: 1, dashArray: null, fillOpacity: 1, opacity: 1 }); }
   E.cerco = { color: v('--texto2'), fillColor: v('--blanco') };
@@ -4521,7 +4526,10 @@ function armarBurbujas(){
     const mk = L.marker([K.la, K.lo], { icon: icono, keyboard: true, zIndexOffset: 1000 - i, riseOnHover: true }).bindTooltip(lineasTip(lineas), { direction: 'top', offset: [0, -tam / 2], className: 'rs-tipl', opacity: 1 });
     mk.on('click', () => { if(!R.recienBurbuja()) tocarBurbuja(K); }).on('tooltipopen', e => acomodarTip(e.tooltip, mk.getLatLng(), tam / 2));
     R.capaBurb.addLayer(mk);
-    const e = mk.getElement(); if(e){ e.setAttribute('aria-label', lineas.join('. ')); e.dataset.burbuja = K.k; e.dataset.partes = P.length; if(foco === K.k && R.conTeclado) try{ e.focus({ preventScroll: true }); }catch(err){} }
+    const e = mk.getElement(); if(e){ 
+      // Con el teclado, Enter o Espacio hacen lo mismo que el clic (Leaflet no lo hace solo).
+      e.addEventListener('keydown', ev => { if(ev.key !== 'Enter' && ev.key !== ' ') return; ev.preventDefault(); ev.stopPropagation(); tocarBurbuja(K, true); });
+      e.setAttribute('aria-label', lineas.join('. ')); e.dataset.burbuja = K.k; e.dataset.partes = P.length; if(foco === K.k && R.conTeclado) try{ e.focus({ preventScroll: true }); }catch(err){} }
     return K.marca = mk, K; });
   verBurbujaFlor(false);
 }
@@ -4532,14 +4540,15 @@ function verBurbujaFlor(si){
 }
 /**
  * Tocar una burbuja: una sola abre su ficha; varias localidades juntas, acerca hasta separarlas; pocos expedientes se
- * abren alrededor como una flor; muchos, la lista con esos mismos expedientes.
+ * abren alrededor como una flor; muchos, la lista con esos mismos expedientes. Con el teclado (Enter o Espacio), siempre la
+ * lista: a los puntos de la flor no se llega con el teclado.
  */
-function tocarBurbuja(B){
+function tocarBurbuja(B, porTeclado){
   const R = MAPA_RES, m = R.mapa, n = B.items.length, y = R.deps.get(R.dep);
   if(n === 1) return abrirExpediente(B.items[0].r.hash, B.items[0].r);
   if(B.seAcerca){ const b = L.latLngBounds(B.partes.map(P => [P.la, P.lo])), z = Math.min(m.getMaxZoom(), Math.max(m.getZoom() + 1, m.getBoundsZoom(b, false, L.point(90, 90))));
     return void (sinMovimiento() ? m.setView(b.getCenter(), z, { animate: false }) : m.flyTo(b.getCenter(), z, { duration: 0.45 })); }
-  if(n > FLOR_MAX) return abrirListaLugar(y ? y.nombre : '', '', { regs: new Set(B.items.map(u => u.r)), hashes: B.items.every(u => u.r.hash) ? new Set(B.items.map(u => u.r.hash)) : null,
+  if(n > FLOR_MAX || porTeclado) return abrirListaLugar(y ? y.nombre : '', '', { regs: new Set(B.items.map(u => u.r)), hashes: B.items.every(u => u.r.hash) ? new Set(B.items.map(u => u.r.hash)) : null,
     texto: 'ubicación aproximada: ' + (B.partes.length > 1 ? `${B.partes.length} localidades` : B.nombre ? depLindo(B.nombre) : 'sin localidad') });
   abrirFlor(B);
 }
@@ -4699,8 +4708,9 @@ function pintarDepartamentosResumen(o){
   const barra = x => RES_RESUMEN.map(([k, , c]) => { const [f, e] = x[k]; return f + e ? `<span class="rs-g rs-c-${c}" style="flex:${f + e} 1 0">${f ? `<i class="lei" style="flex:${f} 1 0"></i>` : ''}${e ? `<i class="est" style="flex:${e} 1 0"></i>` : ''}</span>` : ''; }).join('');
   const fila = (x, i) => { const nom = depLindo(x.nombre), e = x.ELEGIBLE[0] + x.ELEGIBLE[1], no = x.NO_ELEGIBLE[0] + x.NO_ELEGIBLE[1], s = x.SIN_DATO[0] + x.SIN_DATO[1];
     const est = x.ELEGIBLE[1] + x.NO_ELEGIBLE[1] + x.SIN_DATO[1], f = o.fuera.get(x.nombre) || { n: 0, doc: 0 };
-    const fuera = f.n ? `. El mapa grande trae también ${fraseFuera(f)}` : '';
-    return `<a href="#" class="rs-dep${i >= 8 ? ' rs-extra' : ''}${i >= 5 ? ' rs-extra-movil' : ''}" data-dep="${esc(x.nombre)}" title="Ver ${esc(nom)} en el mapa: ${plural(e, 'elegible', 'elegibles')}, ${plural(no, 'no elegible', 'no elegibles')} y ${miles(s)} sin fecha${est ? ` (${plural(est, 'estimado', 'estimados')} con la planilla)` : ''}${fuera}">`
+    // Sin Leaflet la fila abre la lista de Expedientes, no un mapa: el cartel lo dice.
+    const fuera = f.n ? `. ${window.L ? 'El mapa grande' : 'La lista'} trae también ${fraseFuera(f)}` : '';
+    return `<a href="#" class="rs-dep${i >= 8 ? ' rs-extra' : ''}${i >= 5 ? ' rs-extra-movil' : ''}" data-dep="${esc(x.nombre)}" title="Ver ${esc(nom)} en ${window.L ? 'el mapa' : 'Expedientes'}: ${plural(e, 'elegible', 'elegibles')}, ${plural(no, 'no elegible', 'no elegibles')} y ${miles(s)} sin fecha${est ? ` (${plural(est, 'estimado', 'estimados')} con la planilla)` : ''}${fuera}">`
       + `<span class="rs-dep-n">${esc(nom)}</span><span class="rs-dbarra" aria-hidden="true">${barra(x)}</span><b>${Math.round(e / x.n * 100)} %</b><span class="rs-dep-t">${miles(x.n)}</span></a>`; };
   const ver = n > 5 ? `<a href="#" data-accion="deps-todos" class="${n <= 8 ? 'rs-solo-movil' : ''}" aria-expanded="${depsTodos}">${depsTodos ? 'Ver menos' : `Ver los ${n}`}</a>` : '';
   $('rsDeps').classList.toggle('todos', depsTodos);
@@ -4725,9 +4735,14 @@ function pintarBorde(b){
   const n = b.eleg + b.no, hace = puedeCargar(), c = $('rsBorde'), fijo = config().regla === 'CORTE_FIJO', cerca = fraseBorde();
   c.classList.toggle('lleno', hace && n > 0); c.classList.toggle('claro', !(hace && n > 0));
   if(!n){ c.innerHTML = `<h2 id="hBorde">Lo que todavía puede cambiar</h2><p class="rs-bsub">Nada cerca ${fijo ? 'del corte' : 'de la fecha límite'} sin confirmar.</p>${b.ctrl ? `<p class="rs-blinea">${plural(b.ctrl, 'expediente en el borde ya está controlado', 'expedientes en el borde ya están controlados')}.</p>` : ''}`; return; }
-  const que = b.est && !b.lei ? `${b.est === 1 ? 'estimado' : 'estimados'} ${cerca}` : b.lei && !b.est ? `${b.lei === 1 ? 'leído' : 'leídos'} sin controlar, ${cerca}` : `${cerca}, sin controlar`;
-  const porque = b.est && !b.lei ? 'La resolución dice de qué lado caen.' : b.lei && !b.est ? 'Controlarlos contra el PDF lo confirma.'
-    : `${b.est === 1 ? 'Del estimado, la resolución dice de qué lado cae' : `De los ${miles(b.est)} estimados, la resolución dice de qué lado caen`}; ${b.lei === 1 ? 'el leído se confirma' : `los ${miles(b.lei)} leídos se confirman`} contra el PDF.`;
+  // El PDF sin leer no es un leído (su paso es Leer, no Controlar): va aparte, con su frase.
+  const sl = b.sinLeer, soloEst = b.est && !b.lei && !sl, soloLei = b.lei && !b.est && !sl, soloSl = sl && !b.est && !b.lei;
+  const que = soloEst ? `${b.est === 1 ? 'estimado' : 'estimados'} ${cerca}` : soloLei ? `${b.lei === 1 ? 'leído' : 'leídos'} sin controlar, ${cerca}` : soloSl ? `con el PDF sin leer, ${cerca}` : `${cerca}, sin controlar`;
+  const porque = soloEst ? (b.est === 1 ? 'La resolución dice de qué lado cae.' : 'La resolución dice de qué lado caen.') : soloLei ? (b.lei === 1 ? 'Controlarlo contra el PDF lo confirma.' : 'Controlarlos contra el PDF lo confirma.')
+    : soloSl ? (sl === 1 ? 'Falta leerlo.' : 'Falta leerlos.')
+    : (t => t[0].toUpperCase() + t.slice(1))([b.est && (b.est === 1 ? 'del estimado, la resolución dice de qué lado cae' : `de los ${miles(b.est)} estimados, la resolución dice de qué lado caen`),
+      b.lei && (b.lei === 1 ? 'el leído se confirma contra el PDF' : `los ${miles(b.lei)} leídos se confirman contra el PDF`),
+      sl && (sl === 1 ? 'el del PDF sin leer falta leerlo' : `los ${miles(sl)} con el PDF sin leer falta leerlos`)].filter(Boolean).join('; ')) + '.';
   // «En el borde» no tiene un filtro que saque los controlados y deje lo estimado: la lista los trae, y se dice a la vista.
   const tambien = b.ctrl ? `<p class="rs-blinea rs-btambien">La lista trae también ${b.ctrl === 1 ? 'el que ya está controlado' : `los ${miles(b.ctrl)} ya controlados`}.</p>` : '';
   c.innerHTML = `<h2 id="hBorde">Lo que todavía puede cambiar</h2><span class="rs-bn">${miles(n)}</span><p class="rs-bsub">${que}</p>
@@ -5310,13 +5325,14 @@ function planillaExcel(lista){
     const f = P.aFilaPlanilla(r), d = r.derivado, g = d.geo || {}, est = deLaPlanilla(r), rev = d.revision || {};
     const o = Object.assign({}, f, {
       certeza: certezaExcel(r),
-      clasificacion: cerrado(d) ? mayus1(nombreDe(d)) : conEstimado(mayus1(nombreClase(f.clasificacion)), est),
+      // Un documento que va con la estimación de su expediente no suma aparte en el Resumen: lo dice la fila (su expediente sale en otra, estimada).
+      clasificacion: d.sigue_estimada ? 'Va con la estimación de su expediente (no se cuenta aparte)' : cerrado(d) ? mayus1(nombreDe(d)) : conEstimado(mayus1(nombreClase(f.clasificacion)), est),
       // Con o sin resolución, y de dónde sale: la resolución leída o lo que registra la planilla de trámites.
       con_resolucion: !est ? (r.fuente === 'texto_incompleto' ? 'Con resolución (el PDF está cargado, sin leer del todo)' : 'Con resolución (leída)') : conResolucion(d) ? 'Con resolución (según la planilla)' : 'Sin resolución (según la planilla)',
       posee_desde: fechaExcel(d.posee_desde, d.posee_desde_precision),
       precision: !d.posee_desde ? '' : ({ anio: 'año aproximado', mes: 'mes', fecha: 'día' })[d.posee_desde_precision] || '',
       criterio: d.posesion_criterio ? CRITERIOS[d.posesion_criterio] || String(d.posesion_criterio).replace(/_/g, ' ').toLowerCase() : '',
-      ubicacion: g.lat == null ? 'sin ubicar' : g.ubicacion_aproximada ? 'aproximada, por la localidad' : 'por la parcela de Catastro',
+      ubicacion: !tieneCoord(g) ? 'sin ubicar' : g.ubicacion_aproximada ? 'aproximada, por la localidad' : 'por la parcela de Catastro',
       lat: numExcel(f.lat), lon: numExcel(f.lon), superficie_poseida_m2: numExcel(f.superficie_poseida_m2), sup_mejoras_parcela: numExcel(f.sup_mejoras_parcela), valuacion_parcela: numExcel(f.valuacion_parcela),
       inscripcion: cerrado(d) ? `No se cuenta (${nombreCerrado(d).toLowerCase()})` : estadoInsc(d) === 'SIN_RESOLUCION' ? 'Sin resolución según la planilla (nada que inscribir)' : d.inscripcion ? REGISTRO_EXCEL[d.inscripcion.estado] || d.inscripcion.estado : est ? '' : 'Sin cruzar con el Padrón',
       fecha_resolucion: fechaExcel(d.resolucion_fecha),
@@ -5732,7 +5748,7 @@ function iniciarMapa(){
     L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); pantallaCompleta(); });
     return caja; } });
   new Completa().addTo(mapa); marcarPantallaCompleta();
-  try{ mapa.attributionControl.setPrefix('<a href="https://leafletjs.com" title="Biblioteca de mapas">Leaflet</a>'); }catch(e){}
+  try{ mapa.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener" title="Biblioteca de mapas (se abre en otra pestaña)">Leaflet</a>'); }catch(e){}
   const calles = L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 18, tms: true, attribution: '© IGN Argentina' });
   const gris = L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/mapabase_gris@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 18, tms: true, attribution: '© IGN Argentina' });
   const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imágenes © Esri' });

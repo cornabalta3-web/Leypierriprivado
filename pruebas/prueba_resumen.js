@@ -222,7 +222,7 @@ const ROL = { admin: 'Administración', editor: 'Revisión', veedor: 'Consulta' 
 
 // ───────────────────────────── El navegador ─────────────────────────────
 /** Una página con el Tablero servido como el kit, con este usuario y estos datos. */
-async function abrir(nav, { rol, D, ancho, alto, oscuro, quieto, dedo, densidad }) {
+async function abrir(nav, { rol, D, ancho, alto, oscuro, quieto, dedo, densidad, sinCss }) {
   const ctx = await nav.newContext(Object.assign({ viewport: { width: ancho, height: alto || (dedo ? 780 : 1000) }, colorScheme: oscuro ? 'dark' : 'light', reducedMotion: quieto ? 'reduce' : 'no-preference' },
     dedo ? { hasTouch: true, isMobile: true } : {}, densidad ? { deviceScaleFactor: densidad } : {}));
   const pg = await ctx.newPage(); pg.errores = [];
@@ -231,7 +231,7 @@ async function abrir(nav, { rol, D, ancho, alto, oscuro, quieto, dedo, densidad 
   await ctx.route(/^https?:\/\//, r => r.abort());
   const LEAF = path.join(R, 'web', 'vendor', 'leaflet');
   await ctx.route(/cdnjs\.cloudflare\.com\/.*leaflet.*\.js/, r => r.fulfill({ status: 200, contentType: 'application/javascript', body: fs.readFileSync(path.join(LEAF, 'leaflet.js')) }));
-  await ctx.route(/cdnjs\.cloudflare\.com\/.*leaflet.*\.css/, r => r.fulfill({ status: 200, contentType: 'text/css', body: fs.readFileSync(path.join(LEAF, 'leaflet.css')) }));
+  await ctx.route(/cdnjs\.cloudflare\.com\/.*leaflet.*\.css/, r => sinCss ? r.abort() : r.fulfill({ status: 200, contentType: 'text/css', body: fs.readFileSync(path.join(LEAF, 'leaflet.css')) }));
   // El fondo del mapa (las teselas del IGN) lo contesta la prueba: un cuadrado claro con una grilla. Nada sale a internet.
   pg.teselas = 0;
   await ctx.route(/^https:\/\/wms\.ign\.gob\.ar\//, r => { pg.teselas++; return r.fulfill({ status: 200, contentType: 'image/svg+xml', body: TESELA }); });
@@ -1360,6 +1360,8 @@ async function main() {
         control('suelto y sin Leaflet: al pasar, el cartel del departamento', /: [\d.]+ elegibles? de [\d.]+ evaluables? \(\d+ %\)/.test(tipS) || /sin evaluables/.test(tipS), tipS.replace(/\n/g, ' | '));
         await foto(pg, o.capturas, 'suelto_1360');
         await pg.click('#rsDeps a.rs-dep[data-dep]'); await pg.waitForTimeout(400);
+        const titS = await pg.evaluate(() => [...document.querySelectorAll('#rsDeps a.rs-dep[data-dep]')].map(a => a.title));
+        control('suelto y sin Leaflet: el cartel de la fila dice que abre Expedientes (y que la lista, no el mapa, trae lo que no se cuenta)', titS.length > 0 && titS.every(t => / en Expedientes: /.test(t) && !/mapa/.test(t)) && titS.some(t => /La lista trae también/.test(t)), titS[0]);
         control('suelto y sin Leaflet: la fila del departamento abre su lista', await pg.evaluate(() => location.hash) === '#expedientes' && (await pg.inputValue('#fDep')) !== '', await pg.inputValue('#fDep'));
         control('sin errores de JavaScript (suelto)', !errores.length, errores.slice(0, 4).join(' | '));
         await ctx.close();
@@ -1486,6 +1488,67 @@ async function main() {
       await pg.mouse.click(...await enPantalla(pg, -31.42, -64.19)); await esperarMapa(pg);
       control('el mapa del Resumen con la latitud como texto: Capital abre con sus puntos, sin errores', (await estado(pg)).puntos.length > 0 && !pg.errores.length, pg.errores.slice(0, 2).join(' | '));
       await pg.context().close();
+    }
+    // ── 12. La revisión de la junta: el PDF sin leer con una sola marca, lo que no está en el mapa, el teclado en las burbujas ──
+    {
+      const armar = vacias => { const D = datos({ conPlanilla: true });
+        const sl = leida('ELEGIBLE', { borde: true, r: { fuente: 'texto_incompleto', hash: 'sinleer-1' } }); sl.derivado.geo = { localidad: 'CORDOBA', dep_nombre: 'CAPITAL', lat: -31.4, lon: -64.2 }; D.registros.push(sl);
+        for (let i = 0; i < 5; i++) { const r = leida('ELEGIBLE'); r.derivado.geo = { localidad: 'PUEBLO INVENTADO', dep_nombre: 'DEPARTAMENTO INVENTADO' }; D.registros.push(r); }
+        if (vacias) for (let i = 0; i < 3; i++) { const r = leida('NO_ELEGIBLE', { r: { hash: 'vacia-' + i } }); r.derivado.geo = { localidad: 'CORDOBA', dep_nombre: 'CAPITAL', lat: '', lon: '' }; D.registros.push(r); }
+        return D; };
+      const D = armar(false), pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 }); await esperarMapa(pg);
+      const e0 = await estado(pg);
+      control('un departamento que no está en el dibujo: la nota del mapa dice cuántos expedientes quedan afuera', /5 expedientes de un departamento que no está en el mapa\./.test(e0.nota), e0.nota);
+      const enlace = sel => pg.evaluate(sel => { const a = document.querySelector(sel + ' .leaflet-control-attribution a[href*="leafletjs"]'); return a ? [a.target, a.rel] : null; }, sel);
+      const enl1 = await enlace('#rsMapaL');
+      control('el enlace «Leaflet» del mapa del Resumen se abre en otra pestaña', !!enl1 && enl1[0] === '_blank' && /noopener/.test(enl1[1]), JSON.stringify(enl1));
+      const borde = await pg.evaluate(() => document.getElementById('rsBorde').textContent.replace(/\s+/g, ' '));
+      control('el borde: el PDF sin leer no se suma a los leídos, va con su frase', /los [\d.]+ leídos se confirman contra el PDF; el del PDF sin leer falta leerlo\./.test(borde), borde);
+      await pg.focus('#rsDeps a.rs-dep[data-dep="CAPITAL"]'); await pg.keyboard.press('Enter'); await esperarMapa(pg);
+      const e1 = await estado(pg), psl = e1.puntos.find(p => p.hash === 'sinleer-1');
+      control('el PDF sin leer en el mapa de «Dónde»: punto hueco (no lleno como lo leído) y en la leyenda del departamento', !!psl && psl.cert === 'sinLeer' && hex(psl.fill) === e1.tok.blanco && hex(psl.stroke) === e1.tok.eleg && !psl.punteado && /PDF sin leer/.test(e1.leyTexto),
+        JSON.stringify(psl) + ' · ' + e1.leyTexto);
+      if (psl) { await pasarPor(pg, psl.x, psl.y); const tp = (await estado(pg)).tip || '';
+        control('el cartel del punto sin leer dice «PDF sin leer», no «leído»', /Elegible · PDF sin leer/.test(tp), tp.replace(/\n/g, ' | ')); await pg.mouse.move(5, 5); }
+      // Enter y Espacio en una burbuja: la lista con esos expedientes (a los puntos de la flor no se llega con el teclado).
+      for (const tecla of ['Enter', 'Space']) {
+        const B = e1.burbujas.filter(b => b.partes === 1 && b.n > 1).sort((a, b) => a.n - b.n)[0];
+        await pg.evaluate(k => document.querySelector(`#rsMapaL [data-burbuja="${k}"]`).focus(), B.k); await pg.keyboard.press(tecla); await pg.waitForTimeout(500);
+        const h = await pg.evaluate(() => location.hash), n = await cuantosEnLista(pg);
+        control(`con el teclado, ${tecla === 'Enter' ? 'Enter' : 'Espacio'} en una burbuja abre la lista con sus expedientes`, h === '#expedientes' && n === B.n, `${h} · ${n} / ${B.n}`);
+        await irA(pg, 'resumen'); await esperarMapa(pg);
+      }
+      // El Excel: el documento que va con la estimación de su expediente lo dice (no suma aparte en el Resumen).
+      const nDoc = D.registros.filter(r => r.derivado.sigue_estimada).length;
+      const [baja] = await Promise.all([pg.waitForEvent('download'), pg.click('#resExcel')]), LX = fs.readFileSync(await baja.path(), 'utf8').split('\r\n');
+      const xls = [LX.filter(l => /Va con la estimación de su expediente \(no se cuenta aparte\)/.test(l)).length, LX.length - 1];
+      control('el Excel: las filas que van con la estimación de su expediente lo dicen en Resultado', nDoc > 0 && xls[0] === nDoc && xls[1] === D.registros.length, `${xls[0]} / ${nDoc}`);
+      await irA(pg, 'mapa'); await pg.waitForTimeout(600);
+      const enl2 = await enlace('#v-mapa');
+      control('el enlace «Leaflet» del mapa grande se abre en otra pestaña', !!enl2 && enl2[0] === '_blank' && /noopener/.test(enl2[1]), JSON.stringify(enl2));
+      control('sin errores de JavaScript (la revisión de la junta)', !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
+      await pg.context().close();
+      // Las coordenadas vacías (texto vacío, no null) son «sin ubicar», no un punto en 0, 0 «en otro departamento».
+      const D2 = armar(true), pg2 = await abrir(nav, { rol: 'admin', D: D2, ancho: 1360 }); await esperarMapa(pg2);
+      const enMapa1 = D2.registros.filter(r => { const g = r.derivado.geo; return g && typeof g.lat === 'number' && !g.ubicacion_aproximada; }).length;
+      await pg2.focus('#rsDeps a.rs-dep[data-dep="CAPITAL"]'); await pg2.keyboard.press('Enter'); await esperarMapa(pg2);
+      const e2 = await estado(pg2); await irA(pg2, 'mapa'); await pg2.waitForTimeout(600);
+      const enMapa2 = num(await pg2.evaluate(() => (document.getElementById('subMapa').textContent.match(/([\d.]+) en el mapa/) || [])[1]));
+      control('latitud y longitud vacías: se cuentan «sin ubicar», no «con la parcela en otro departamento», y no van al mapa grande', e2.sinUbicar === e1.sinUbicar + 3 && e2.fuera === e1.fuera && enMapa1 > 0 && enMapa2 === enMapa1 && !pg2.errores.length,
+        `sin ubicar ${e1.sinUbicar} → ${e2.sinUbicar} · en otro departamento ${e1.fuera} → ${e2.fuera} · en el mapa grande ${enMapa1} → ${enMapa2}`);
+      await pg2.context().close();
+      // El borde con uno solo, en singular, y solo con PDF sin leer.
+      const bordeCon = async (conPlanilla, regs) => { const Db = datos({ conPlanilla }); Db.registros = regs; const p = await abrir(nav, { rol: 'admin', D: Db, ancho: 1360 });
+        const t = await p.evaluate(() => document.getElementById('rsBorde').textContent.replace(/\s+/g, ' ')); await p.context().close(); return t; };
+      const b1 = await bordeCon(false, [leida('ELEGIBLE', { borde: true }), leida('NO_ELEGIBLE')]), b2 = await bordeCon(true, [planilla('ELEGIBLE', { borde: true }), planilla('NO_ELEGIBLE')]);
+      const b3 = await bordeCon(false, [leida('ELEGIBLE', { borde: true, r: { fuente: 'texto_incompleto' } }), leida('NO_ELEGIBLE', { borde: true, r: { fuente: 'texto_incompleto' } }), leida('NO_ELEGIBLE')]);
+      control('el borde con uno solo: en singular («Controlarlo», «de qué lado cae»)', /leído sin controlar.*1 elegible\. Controlarlo contra el PDF lo confirma\./.test(b1) && /La resolución dice de qué lado cae\./.test(b2), b1 + ' ‖ ' + b2);
+      control('el borde solo con PDF sin leer: lo dice, y que falta leerlos', /con el PDF sin leer, a 12 meses o menos del corte.*Falta leerlos\./.test(b3), b3);
+      // Si Leaflet carga y su hoja de estilos no, el Resumen no se corre de costado en el teléfono.
+      const pg3 = await abrir(nav, { rol: 'veedor', D, ancho: 390, sinCss: true }); await pg3.waitForTimeout(900);
+      const corrida = await pg3.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      control('Leaflet sin su hoja de estilos: el Resumen no queda corrido de costado a 390', corrida <= 0, 'corrida ' + corrida);
+      await pg3.context().close();
     }
     const mal = resultados.filter(r => !r.ok);
     console.log(`\n${resultados.length - mal.length} de ${resultados.length} controles bien · Chromium ${nav.version()} · ${Math.round((Date.now() - t0) / 1000)} s`);
