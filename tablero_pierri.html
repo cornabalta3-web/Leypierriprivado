@@ -41,7 +41,7 @@
   --cert:#55657A; --cert-osc:#2E3A4C; --cert-tinte:#EFEBEA;
   /* El mapa del Resumen: elegibles por departamento, cinco clases de un solo tono (más oscuro, más elegibles) y, sin
      expedientes, el gris neutro. Validadas como rampa (un tono, luminosidad monótona, la punta clara a 2:1 de la tarjeta). */
-  --dep-0:#EFEBEA; --dep-1:#88BAE6; --dep-2:#5A9FDD; --dep-3:#2783D0; --dep-4:#1A609F; --dep-5:#00457F;
+  --dep-0:#EFEBEA; --dep-1:#78AEDF; --dep-2:#4E97DB; --dep-3:#2783D0; --dep-4:#1A609F; --dep-5:#00457F;
   --mapa-filtro:none;   /* el fondo del mapa del Resumen: tal cual en claro, invertido en oscuro */
   /* Nombres viejos, que siguen en uso: el verde era el de elegible; las barras, no elegible y sin fecha */
   --verde:var(--eleg); --verde2:var(--eleg-tinte); --verde-firme:var(--eleg-osc); --barra-no:var(--no-eleg); --barra-sin:var(--sin-fecha);
@@ -61,7 +61,7 @@
   --gris:#B5AFAB; --gris2:#2A2827; --dorado:#E2BD7A; --dorado2:#3A2F1C;
   --eleg:#4A9BE0; --eleg-osc:#2A70B5; --eleg-tinte:#1A3049; --eleg-texto:#8CC0EE;
   --no-eleg:#E0546A; --no-eleg-osc:#B83A50; --no-eleg-tinte:#47202A; --no-eleg-texto:#F29AA8;
-  --sin-fecha:#A39C98; --sin-fecha-osc:#736C69; --sin-fecha-tinte:#2E2B2C; --sin-fecha-texto:#C9C2BE;
+  --sin-fecha:#A79D8C; --sin-fecha-osc:#736C69; --sin-fecha-tinte:#2E2B2C; --sin-fecha-texto:#C9C2BE;
   --borde:#C39343; --borde-osc:#8A6424; --borde-relleno:#C39343; --borde-tinte:#3A2F1C; --borde-texto:#E2BD7A;
   --no-cuenta:#5A5552;
   --cert:#8A94A6; --cert-osc:#5D6B82; --cert-tinte:#262F42;
@@ -78,7 +78,7 @@
     --gris:#B5AFAB; --gris2:#2A2827; --dorado:#E2BD7A; --dorado2:#3A2F1C;
     --eleg:#4A9BE0; --eleg-osc:#2A70B5; --eleg-tinte:#1A3049; --eleg-texto:#8CC0EE;
     --no-eleg:#E0546A; --no-eleg-osc:#B83A50; --no-eleg-tinte:#47202A; --no-eleg-texto:#F29AA8;
-    --sin-fecha:#A39C98; --sin-fecha-osc:#736C69; --sin-fecha-tinte:#2E2B2C; --sin-fecha-texto:#C9C2BE;
+    --sin-fecha:#A79D8C; --sin-fecha-osc:#736C69; --sin-fecha-tinte:#2E2B2C; --sin-fecha-texto:#C9C2BE;
     --borde:#C39343; --borde-osc:#8A6424; --borde-relleno:#C39343; --borde-tinte:#3A2F1C; --borde-texto:#E2BD7A;
     --no-cuenta:#5A5552;
     --cert:#8A94A6; --cert-osc:#5D6B82; --cert-tinte:#262F42;
@@ -551,7 +551,10 @@ a.rs-cifra:focus-visible{outline:2px solid var(--marca);outline-offset:0}
 .rs-ley-mapa span{display:inline-flex;align-items:center;gap:6px}
 .rs-ley-mapa i.rs-sw{width:12px;height:12px;border-radius:3px;background:var(--p)}
 .rs-d0{--p:var(--dep-0)} .rs-d1{--p:var(--dep-1)} .rs-d2{--p:var(--dep-2)} .rs-d3{--p:var(--dep-3)} .rs-d4{--p:var(--dep-4)} .rs-d5{--p:var(--dep-5)}
-.rs-mapa-caja{position:relative;width:100%;margin:4px 0 0;flex:1 1 auto;display:flex;flex-direction:column}
+/* El mapa entra en la pantalla junto con su cabecera (no se estira más que eso), y en la computadora la cabecera queda
+   pegada arriba mientras el mapa está a la vista: el nombre, las cifras y «‹ Toda la provincia» no se pierden. */
+.rs-mapa-caja{position:relative;width:100%;margin:4px 0 0;flex:1 1 auto;display:flex;flex-direction:column;max-height:max(340px,calc(100vh - 230px))}
+@media (min-width:1101px){.rs-donde-cab{position:sticky;top:0;z-index:2;background:var(--blanco);padding:10px 0 8px;margin:-10px 0 -8px}}
 .rs-mapa-caja.sin-l{max-width:460px;margin:4px auto 0}
 .rs-mapa-l{flex:1 1 auto;min-height:clamp(340px,56vh,580px);border-radius:var(--r3);border:1px solid var(--linea);background:var(--suave);z-index:0;outline-offset:2px}
 .rs-mapa-l:focus-visible{outline:2px solid var(--acento)}
@@ -579,10 +582,10 @@ a.rs-cifra:focus-visible{outline:2px solid var(--marca);outline-offset:0}
 .rs-burb b{position:relative;font-size:11px;font-weight:700;color:var(--texto);line-height:1}
 .rs-burb:focus-visible{outline:2px solid var(--acento);outline-offset:2px}
 .rs-burb-ley{width:14px;height:14px;border-radius:50%;border:1.5px dashed var(--texto2);background:var(--blanco);box-sizing:border-box}
-/* Los puntos de las leyendas, dibujados como en el lienzo: «sin fecha» lleva además el borde del color del texto. */
+/* Los puntos de las leyendas, dibujados como en el lienzo: «sin fecha» es un cuadrado (no depende solo del color). */
 .rs-pto{width:11px;height:11px;border-radius:50%;background:var(--c);box-sizing:border-box;flex:none}
-.rs-c-s .rs-pto{border:1.5px solid var(--texto2)}
-.rs-pto.rs-m-est{background:var(--cert-tinte);border:1.5px dashed var(--cert)} .rs-pto.rs-m-lei{background:var(--cert)} .rs-pto.rs-m-ctrl{background:var(--cert);border:2.5px solid var(--texto)}
+.rs-c-s .rs-pto{border-radius:2px}
+.rs-pto.rs-m-est{background:var(--cert-tinte);border:1.5px dashed var(--cert)} .rs-pto.rs-m-lei{background:var(--cert)} .rs-pto.rs-m-ctrl{background:var(--cert);border:1.5px solid var(--texto)}
 .rs-sin-ubicar{color:var(--texto2)}
 /* El aviso corto del mapa: que hay que tocarlo para moverlo (no atrapa la página). */
 .rs-mapa-aviso{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:2;width:max-content;max-width:calc(100% - 24px);padding:7px 12px;border-radius:999px;background:var(--texto);color:var(--blanco);font-size:12.5px;font-weight:600;text-align:center;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.2)}
@@ -2135,7 +2138,7 @@ window.addEventListener('pierri-web-cargando', e => { const t = String(e.detail 
 async function cargarDesdeServidor(volverATraer, fresca){
   // En la web lo descifrado queda en la pestaña; "Volver a traer los datos" lo pide de nuevo (lo que cargaron otros).
   const d = await api(WEB && volverATraer === true ? '/api/web/recargar' : '/api/datos');
-  registros = unificarDepartamentos((d.registros || []).filter(r => r && r.derivado && !r.repetido_de));
+  registros = unificarDepartamentos((d.registros || []).filter(r => r && r.derivado && !r.repetido_de)); rehacerGrupo();
   resumenSrv = d.resumen || {};
   if(resumenSrv.aviso_datos) avisar(resumenSrv.aviso_datos, true);
   const res = resumenSrv;
@@ -2334,7 +2337,7 @@ async function cargarArchivo(f){
       if(todo && todo.config && typeof todo.config === 'object') cfgCopia = todo.config; }
     catch(e){ lista = txt.split('\n').filter(l => l.trim()).map(l => { try{ return JSON.parse(l); }catch(e2){ return null; } }).filter(Boolean); }
     if(lista.length && lista[0] && lista[0].resultados) lista = lista[0].resultados;
-    registros = unificarDepartamentos(lista.filter(r => r && r.derivado && !r.repetido_de));
+    registros = unificarDepartamentos(lista.filter(r => r && r.derivado && !r.repetido_de)); rehacerGrupo();
     if(!registros.length){ avisar('Ese archivo no tiene resoluciones adentro. Acá solo entra el resultados.jsonl o la copia de respaldo (.json). Para cargar PDF hay que abrir el programa con 2_abrir.bat y entrar a http://localhost:3777.', true); return; }
     origenNombre = f.name;
     $('origen').innerHTML = `<span>Archivo <b>${esc(f.name)}</b></span><span><b>${registros.length}</b> resoluciones</span>`;
@@ -3143,6 +3146,13 @@ function restaurarFiltros(){
 let mantenerEncuadre = false;
 /** Un grupo de expedientes elegido en el mapa del Resumen (una burbuja de «ubicación aproximada»): { hashes, texto }. Es un filtro más, y se va con «ver todas». */
 let grupoSel = null;
+/**
+ * El grupo de una burbuja del mapa del Resumen guarda los registros mismos (un archivo suelto puede no traer hash). Cuando
+ * los datos se vuelven a traer, los objetos son otros: se rehace por el hash si todos lo tenían; si no, el filtro se suelta.
+ */
+function rehacerGrupo(){
+  for(const g of new Set([grupoSel, guardados && guardados.grupoSel])) if(g && g.regs) g.regs = g.hashes ? new Set(registros.filter(x => g.hashes.has(x.hash))) : null;
+}
 function filtrar(desde){ guardados = null; pagina = 0; mantenerEncuadre = !!(desde && desde.classList && desde.classList.contains('chip') && mapaVisible()); try{ pintarFiltrado(); } finally { mantenerEncuadre = false; } }
 document.querySelectorAll(CHIPS).forEach(b => b.addEventListener('click', () => {
   const g = GRUPO_DE[b.dataset.f];
@@ -3210,7 +3220,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv){
   if(F.res === 'SIN_RESOLUCION' && conResolucion(d)) return false;
   // "Sin ubicar en el mapa": lo que el mapa no dibuja (sin parcela de Catastro ni coordenadas de la lectura).
   if(fv.sinUbic && enElMapa(r)) return false;
-  if(grupoSel && !grupoSel.hashes.has(r.hash)) return false;   // los de una burbuja del mapa del Resumen
+  if(grupoSel && grupoSel.regs && !grupoSel.regs.has(r)) return false;   // los de una burbuja del mapa del Resumen
   if(fv.dep && dep(d) !== fv.dep) return false;
   if(fv.loc && loc(d) !== fv.loc) return false;
   if(fv.sec && sec(d) !== fv.sec) return false;
@@ -3242,7 +3252,7 @@ function filtrosActivos(){
   if($('fInsc').value) a.push('Registro: ' + sel('fInsc').toLowerCase());
   if($('fAnioD').value || $('fAnioH').value) a.push('resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…'));
   if(localidadSel) a.push(localidadSel);
-  if(grupoSel) a.push(grupoSel.texto);
+  if(grupoSel && grupoSel.regs) a.push(grupoSel.texto);
   if($('buscar').value.trim()) a.push('búsqueda "' + $('buscar').value.trim() + '"');
   return a;
 }
@@ -3616,13 +3626,14 @@ function numeroLindo(x){
 }
 /**
  * Los cortes de las clases del mapa: los quintiles de los departamentos que tienen elegibles, redondeados. Cada corte es
- * el tope de una clase y la última es «más de»; sin cortes repetidos ni uno que deje vacía la última, así que con pocos
- * departamentos quedan menos de cinco clases. De menor a mayor.
+ * el tope de una clase y la última es «más de»; sin cortes repetidos ni uno que deje una clase sin ningún departamento
+ * (se une con la vecina), así que con pocos departamentos quedan menos de cinco clases. De menor a mayor.
  */
 function cortesDepartamentos(valores){
   const v = valores.filter(x => x > 0).sort((a, b) => a - b); if(!v.length) return [];
   const q = p => { const i = (v.length - 1) * p, a = Math.floor(i); return v[a] + (v[Math.ceil(i)] - v[a]) * (i - a); }, max = v[v.length - 1], cortes = [];
-  for(const p of [0.2, 0.4, 0.6, 0.8]){ const c = numeroLindo(q(p)); if(c < max && (!cortes.length || c > cortes[cortes.length - 1])) cortes.push(c); }
+  for(const p of [0.2, 0.4, 0.6, 0.8]){ const c = numeroLindo(q(p)); const piso = cortes.length ? cortes[cortes.length - 1] : 0;
+    if(c < max && c > piso && v.some(x => x > piso && x <= c)) cortes.push(c); }
   return cortes;
 }
 /** La clase de un departamento según sus elegibles (de 1 a cortes + 1) y el tono de cada clase entre los cinco de la rampa. */
@@ -3776,8 +3787,8 @@ function pintarDondeResumen(o){
   if(!$('rsMapaCaja') || !!R.mapa !== conL){
     quitarMapaRes();
     $('rsDonde').innerHTML = `<div class="rs-donde-cab" id="rsDondeCab"></div>
-      <div class="rs-mapa-caja${conL ? '' : ' sin-l'}" id="rsMapaCaja">${conL ? '<div class="rs-mapa-l" id="rsMapaL" aria-label="Mapa de la provincia por departamento: más oscuro, más elegibles. Con las flechas se mueve; con + y −, se acerca y se aleja."></div><div class="rs-mapa-aviso oculto" id="rsMapaAviso" aria-hidden="true"></div>'
-        : '<svg class="rs-mapa" id="rsMapaSvg" role="img" aria-label="Mapa de la provincia por departamento: más oscuro, más elegibles"><g class="rs-deps-mapa"></g><path class="rs-halo" d=""></path><path class="rs-resalte" d=""></path></svg><div class="rs-tip oculto" id="rsTip" role="tooltip"></div>'}</div>
+      <div class="rs-mapa-caja${conL ? '' : ' sin-l'}" id="rsMapaCaja">${conL ? '<div class="rs-mapa-l" id="rsMapaL" aria-label="Mapa de la provincia por departamento: más intenso el color, más elegibles. Con las flechas se mueve; con + y −, se acerca y se aleja."></div><div class="rs-mapa-aviso oculto" id="rsMapaAviso" aria-hidden="true"></div>'
+        : '<svg class="rs-mapa" id="rsMapaSvg" role="img" aria-label="Mapa de la provincia por departamento: más intenso el color, más elegibles"><g class="rs-deps-mapa"></g><path class="rs-halo" d=""></path><path class="rs-resalte" d=""></path></svg><div class="rs-tip oculto" id="rsTip" role="tooltip"></div>'}</div>
       <p class="rs-nota" id="rsMapaNota"></p>`;
     if(conL) try{ armarMapaRes(); }catch(err){ console.error('No se pudo armar el mapa del Resumen:', err); quitarMapaRes(); $('rsDonde').innerHTML = ''; return pintarDondeSinLeaflet(); }
   }
@@ -3789,7 +3800,7 @@ function pintarDondeResumen(o){
   const sigue = R.dep && (deps.get(R.dep) || {}).n && R.polis.has(R.dep);
   cerrarFlor();
   if(sigue){ marcarDeps(); pintarCabDonde(); ponerPuntos(); }
-  else { const habia = R.dep; R.dep = null; quitarPuntos(); marcarDeps(); pintarCabDonde(); if(habia || !R.encuadrado) encuadrarRes(false); }
+  else { const habia = R.dep; R.dep = null; R.mapa.doubleClickZoom.disable(); quitarPuntos(); marcarDeps(); pintarCabDonde(); if(habia || !R.encuadrado) encuadrarRes(false); }
 }
 /** Sin Leaflet: el dibujo de la provincia por departamento, sin puntos ni acercamiento, y un aviso de una línea. */
 function pintarDondeSinLeaflet(){
@@ -3834,8 +3845,43 @@ function armarMapaRes(){
     this.fire('update'); },
     // Mientras se ponen los puntos de un departamento (de a tandas), el lienzo no se redibuja entero cada vez: cada punto
     // se dibuja al ponerlo. Si en el medio el mapa se movió (el lienzo se vació), se redibuja una vez, al final.
-    _redraw(){ if(this.cargando){ this._redrawRequest = null; return; } L.Canvas.prototype._redraw.call(this); } });
-  R.lienzo = new Lienzo({ pane: 'rsPts', padding: 0.4, tolerance: tactil() ? 9 : 3 });
+    _redraw(){ if(this.cargando){ this._redrawRequest = null; return; } L.Canvas.prototype._redraw.call(this); },
+    // Con miles de puntos, el lienzo entero (después de acercar, alejar o arrastrar) se vuelve a dibujar de a tandas, como
+    // al abrir: en una computadora lenta o en un teléfono, de una sola vez congelaría la página casi un segundo.
+    _draw(){
+      const tk = this.turnoDibujo = (this.turnoDibujo || 0) + 1; this.dibujando = false;
+      if(this._redrawBounds || !this.muchos) return L.Canvas.prototype._draw.call(this);
+      let orden = this._drawFirst; this.dibujando = true;
+      const tanda = () => { if(tk !== this.turnoDibujo) return; if(!this._map || !this._ctx){ this.dibujando = false; return; }
+        const t = performance.now(); let i = 0;
+        this._drawing = true;
+        try{ for(; orden && (++i % 128 || performance.now() - t < 14); orden = orden.next) orden.layer._updatePath(); } finally { this._drawing = false; }
+        if(orden) setTimeout(tanda, 0); else this.dibujando = false; };
+      tanda();
+    },
+    // Cada punto se estampa con un sello ya dibujado (uno por color, marca y tamaño): con miles de puntos, volver a
+    // dibujar el lienzo después de cada movimiento cuesta una fracción de trazar cada círculo. «Sin fecha» es un cuadrado;
+    // el aro de lo controlado va por fuera del relleno, y más fino en los puntos chicos.
+    _updateCircle(c){
+      if(!c.u) return L.Canvas.prototype._updateCircle.call(this, c);
+      if(!this._drawing || c._empty()) return;
+      const o = c.options, r = c._radius, t = this._container, k = t.width / (parseFloat(t.style.width) || t.width), clave = [o.forma, o.fillColor, o.color, o.weight, o.dashArray, r, k].join('|');
+      if(!(k > 0) || !(r > 0)) return;   // el mapa escondido: no hay lienzo donde estampar
+      let s = this.sellos.get(clave);
+      if(!s){
+        if(this.sellos.size > 120) this.sellos.clear();
+        const w = o.aro ? (r < 4 ? 1 : o.weight) : o.weight, m = Math.ceil(r + w + 1), e = document.createElement('canvas'), x = e.getContext('2d');
+        e.width = e.height = Math.ceil(2 * m * k); x.scale(k, k); x.translate(m, m);
+        const forma = rr => { x.beginPath(); if(o.forma === 'cuadro'){ const q = rr * 0.89; x.rect(-q, -q, 2 * q, 2 * q); } else x.arc(0, 0, rr, 0, Math.PI * 2); };
+        forma(r); x.fillStyle = o.fillColor; x.fill();
+        if(o.dashArray) x.setLineDash(String(o.dashArray).split(/[\s,]+/).map(Number));
+        forma(o.aro ? r + w / 2 : r); x.lineWidth = w; x.strokeStyle = o.color; x.stroke();
+        this.sellos.set(clave, s = { e, m });
+      }
+      const p = c._point;
+      this._ctx.drawImage(s.e, Math.round((p.x - s.m) * k) / k, Math.round((p.y - s.m) * k) / k, s.e.width / k, s.e.height / k);
+    } });
+  R.lienzo = new Lienzo({ pane: 'rsPts', padding: 0.4, tolerance: tactil() ? 9 : 3 }); R.lienzo.sellos = new Map();
   R.tip = L.tooltip({ direction: 'top', offset: [0, -7], className: 'rs-tipl', opacity: 1 });
   R.tipDep = L.tooltip({ direction: 'top', offset: [0, -10], className: 'rs-tipl', opacity: 1 });
   // En el teléfono, el toque que activa el mapa no abre además una ficha (R.recien): hace falta tocar de nuevo.
@@ -3850,10 +3896,13 @@ function armarMapaRes(){
     if(!z || z.clave === R.dep){ sobreDep(null); return; }
     sobreDep(z.clave, !!(y && y.n)); R.tipDep.setContent(lineasTip(rotuloDep(R.polis.get(z.clave).nombre, y))); ponerTip(R.tipDep, e.latlng, 10); });
   m.on('mouseout', () => sobreDep(null));
-  m.on('click', e => { const z = depEn(e.latlng.lat, e.latlng.lng); if(z && z.clave !== R.dep && (R.deps.get(z.clave) || {}).n) abrirDepMapa(z.clave); });
+  // (En pleno vuelo no se abre otro: el segundo clic de un doble clic caería sobre un departamento que no es. Y el doble clic
+  // acerca recién con un departamento abierto y el vuelo terminado: si no, lo cortaría a mitad de camino.)
+  m.on('click', e => { if(R.volando) return; const z = depEn(e.latlng.lat, e.latlng.lng); if(z && z.clave !== R.dep && (R.deps.get(z.clave) || {}).n) abrirDepMapa(z.clave); });
+  m.doubleClickZoom.disable();
   // Al acercar o alejar, la flor se cierra, los puntos cambian un poco de tamaño y las burbujas que se pisan se juntan (o
   // se separan). Con un departamento abierto, alejarse hasta ver casi toda la provincia vuelve a la provincia.
-  m.on('zoomstart', () => { if(!R.florAbriendo) cerrarFlor(); sobreDep(null); });
+  m.on('zoomstart', () => { if(!R.florAbriendo) cerrarFlor(); sobreDep(null); (R.burbujas || []).forEach(B => B.marca && B.marca.closeTooltip()); });
   m.on('zoomend', () => { const d = R.dep; if(!d || R.volando) return;
     if(!R.florAbriendo && m.getZoom() <= Math.min(R.zProv + 0.5, R.zDep - 1)){ setTimeout(() => { if(R.mapa === m && R.dep === d && !R.volando) cerrarDepMapa(); }, 0); return; }
     tamanoPuntos(); if(R.puntosDe === d || R.cargandoDe === d) armarBurbujas(); });
@@ -3865,8 +3914,13 @@ function armarMapaRes(){
   afuera.addEventListener('click', e => { if(R.activo) return; const boton = e.target.closest && e.target.closest('.leaflet-control');
     activarMapaRes(true); if(tactil() && R.dep && !boton){ R.recien = true; setTimeout(() => { R.recien = false; }, 0); } }, true);
   // (No es «passive»: si lo fuera, el navegador resolvería la rueda con Ctrl por su cuenta, agrandando la página, sin preguntar.)
-  afuera.addEventListener('wheel', e => { if(R.activo) return; if(e.ctrlKey || e.metaKey){ e.preventDefault(); activarMapaRes(true); } else avisarMapaRes('Ctrl + rueda acerca el mapa (o hacé clic en él)'); }, { capture: true, passive: false });
+  // Activo y ya en el tope de alejamiento, la rueda hacia abajo pasa a la página (el mapa no tiene más para alejar).
+  afuera.addEventListener('wheel', e => { if(R.activo){ if(e.deltaY > 0 && !e.ctrlKey && !e.metaKey && !m._animatingZoom && m.getZoom() <= m.getMinZoom() + 0.01) e.stopPropagation(); return; } if(e.ctrlKey || e.metaKey){ e.preventDefault(); activarMapaRes(true); } else avisarMapaRes('Ctrl + rueda acerca el mapa (o hacé clic en él)'); }, { capture: true, passive: false });
   m.on('dragstart', () => activarMapaRes(true));
+  // Cuando el mouse sale del mapa, la rueda vuelve a ser de la página: si no, al bajar la página y pasar por encima del
+  // mapa, quedaría atrapada (y lo alejaría hasta cerrar el departamento).
+  caja.addEventListener('mouseleave', () => { if(!tactil() && !R.arrastrando) activarMapaRes(false); });
+  m.on('dragstart', () => { R.arrastrando = true; }); m.on('dragend', () => { R.arrastrando = false; if(!tactil() && !caja.matches(':hover')) activarMapaRes(false); });
   caja.addEventListener('touchmove', e => { if(!R.activo && e.touches.length === 1) avisarMapaRes('Tocá el mapa para moverlo, o usá dos dedos'); }, { passive: true });
   // El tamaño: al volver a la pantalla (o al cambiar el ancho) el mapa se acomoda y, si hacía falta, se encuadra o toma el tema nuevo.
   if(window.ResizeObserver){ R.obs = new ResizeObserver(() => { if(!R.mapa) return; const z = R.mapa.getZoom(), enProv = !R.dep && R.encuadrado && Math.abs(z - R.zProv) < 0.3;
@@ -3957,14 +4011,16 @@ function encuadrarRes(animar){
 function activarMapaRes(si){
   const R = MAPA_RES, m = R.mapa; if(!m || R.activo === si) return;
   R.activo = si; m.getContainer().classList.toggle('activo', si);
-  if(si){ m.scrollWheelZoom.enable(); m.dragging.enable(); avisarMapaRes(''); }
+  if(si){ m.scrollWheelZoom.enable(); m.dragging.enable(); avisarMapaRes(tactil() ? 'Tocá afuera del mapa para volver a bajar la página' : '', 2600); }
   else { m.scrollWheelZoom.disable(); if(tactil()) m.dragging.disable(); }
 }
-document.addEventListener('pointerdown', e => { const c = $('rsMapaL'); if(MAPA_RES.activo && c && !c.contains(e.target)) activarMapaRes(false); });
-function avisarMapaRes(texto){
+// El foco vuelve a una burbuja (al rearmarlas) solo si se llegó con el teclado: después de un toque, abriría su cartel.
+document.addEventListener('keydown', () => { MAPA_RES.conTeclado = true; }, true);
+document.addEventListener('pointerdown', e => { MAPA_RES.conTeclado = false; const c = $('rsMapaL'); if(MAPA_RES.activo && c && !c.contains(e.target)) activarMapaRes(false); });
+function avisarMapaRes(texto, ms){
   const a = $('rsMapaAviso'); if(!a) return;
   clearTimeout(MAPA_RES.avisoT); a.textContent = texto; a.classList.toggle('oculto', !texto);
-  if(texto) MAPA_RES.avisoT = setTimeout(() => a.classList.add('oculto'), 1800);
+  if(texto) MAPA_RES.avisoT = setTimeout(() => a.classList.add('oculto'), ms || 1800);
 }
 /** La cabecera de la tarjeta: en la provincia, la leyenda de las clases; con un departamento abierto, volver, sus cifras y la leyenda de los puntos. */
 function pintarCabDonde(){
@@ -3985,7 +4041,7 @@ function pintarCabDonde(){
   cab.innerHTML = `<div class="rs-cab"><button class="sec rs-volver" data-accion="provincia" title="Volver a toda la provincia (Esc)">‹ Toda la provincia</button><a href="#mapa" data-accion="mapa-dep" title="El mapa con calles y parcelas, con este departamento">Abrir en el mapa grande</a></div>
     <h2 id="hDonde">${esc(p ? p.nombre : depLindo(y.nombre))}</h2>
     <p class="rs-dep-cifras">${cifra(y.e, 'e', 'elegible', 'elegibles')}${cifra(y.no, 'n', 'no elegible', 'no elegibles')}${cifra(y.s, 's', 'sin fecha', 'sin fecha')}</p>
-    <div class="rs-ley-mapa">${hay('estimado') ? marca('est', 'estimado con la planilla') : ''}${hay('leido') ? marca('lei', 'leído') : ''}${hay('controlado') ? marca('ctrl', 'controlado') : ''}${G.burbujas.length ? '<span><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: ubicación aproximada</span>' : ''}${G.sinUbicar ? `<span class="rs-sin-ubicar">${miles(G.sinUbicar)} sin ubicar</span>` : ''}${G.fuera ? `<span class="rs-sin-ubicar" data-fuera="${G.fuera}" title="La parcela cae en otro departamento: no se dibuja${G.fuera === 1 ? '' : 'n'} acá. Conviene controlar la cuenta.">${miles(G.fuera)} con la parcela en otro departamento</span>` : ''}</div>`;
+    <div class="rs-ley-mapa">${hay('estimado') ? marca('est', 'estimado con la planilla') : ''}${hay('leido') ? marca('lei', 'leído') : ''}${hay('controlado') ? marca('ctrl', 'controlado') : ''}${G.burbujas.length ? '<span><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: ubicación aproximada</span>' : ''}${G.sinUbicar ? `<span class="rs-sin-ubicar">${miles(G.sinUbicar)} sin ubicar</span>` : ''}${G.fuera ? `<span class="rs-sin-ubicar" data-fuera="${G.fuera}" title="La parcela cae en otro departamento: no se dibuja${G.fuera === 1 ? '' : 'n'} acá. Conviene controlar la cuenta.">${miles(G.fuera)} con la parcela en otro departamento</span>` : ''}${G.fueraLoc ? `<span class="rs-sin-ubicar" data-fuera-loc="${G.fueraLoc}" title="La localidad que se encontró con ese nombre está en otro departamento: no se dibuja${G.fueraLoc === 1 ? '' : 'n'} acá.">${miles(G.fueraLoc)} con la localidad en otro departamento</span>` : ''}</div>`;
   if(nota) nota.textContent = G.sueltos.length || G.burbujas.length ? 'Tocá un punto para abrir su ficha.' : 'Ninguno de estos expedientes tiene ubicación todavía.';
 }
 const NOMBRE_RES = { ELEGIBLE: 'Elegible', NO_ELEGIBLE: 'No elegible', SIN_DATO: 'Sin fecha' }, NOMBRE_CERT = { estimado: 'estimado con la planilla', leido: 'leído', controlado: 'controlado' };
@@ -4009,6 +4065,7 @@ function enZona(z, la, lo){
  *  - burbujas: los que solo tienen la localidad (ubicación aproximada), juntos en un grupo por LUGAR (dos nombres de
  *    localidad que caen en el mismo punto son una sola burbuja: si no, una taparía a la otra), con su composición;
  *  - fuera: los que tienen la parcela en otro departamento (a más de 2 km del contorno): no se dibujan, se cuentan aparte;
+ *  - fueraLoc: lo mismo con los de una burbuja cuya localidad cae en otro departamento (una localidad del mismo nombre);
  *  - sinUbicar: los que no tienen coordenadas.
  * En un orden fijo (por el registro), mezclados los tres resultados, y lo firme después de lo estimado, para que quede encima.
  */
@@ -4036,22 +4093,25 @@ function prepararGrupos(y){
   // Dentro de cada certeza, por el registro y no por el resultado: si los elegibles fueran siempre encima, un departamento
   // lleno de puntos se vería más celeste de lo que es.
   sueltos.sort((a, b) => ORDEN_CERT.indexOf(a.u.ce) - ORDEN_CERT.indexOf(b.u.ce) || porHash(a.u, b.u));
+  let fueraLoc = 0;
+  for(const B of [...burb.values()]) if(!cerca(B.la, B.lo)){ fueraLoc += B.items.length; burb.delete(B.k); }
   const burbujas = [...burb.values()].sort((a, b) => b.items.length - a.items.length || a.k.localeCompare(b.k));
   for(const B of burbujas){ B.items.sort(porHash);
     // El nombre de la burbuja: el que más expedientes tiene; los demás (el mismo lugar escrito de otra manera) van en el cartel.
     B.nombres = [...B.nombres].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]); B.nombre = B.nombres[0] || ''; }
-  return y.grupos = { sueltos, burbujas, fuera, sinUbicar: y.n - con };
+  return y.grupos = { sueltos, burbujas, fuera, fueraLoc, sinUbicar: y.n - con };
 }
 /** Cómo se dibuja cada punto según su resultado y su certeza, con los colores del tema (los de la barra y la lista). */
 function estilosPuntos(){
   const css = getComputedStyle(document.documentElement), v = t => css.getPropertyValue(t).trim(), E = {};
   for(const ce of ORDEN_CERT) for(const g of ORDEN_RES){ const t = RES_TOKEN[g];
     // La certeza no se dice con el tono (en un punto de 5 px no se distingue): lo estimado, relleno claro y borde punteado;
-    // lo leído, lleno; lo controlado, lleno y con un aro firme del color del texto. El gris de «sin fecha» queda cerca de
-    // los otros dos colores: leído, lleva un aro fino gris, para no depender solo del color.
-    E[ce + g] = ce === 'estimado' ? { fillColor: v(`--${t}-tinte`), color: v(`--${t}`), weight: 1.2, dashArray: '3 2.4', fillOpacity: 1, opacity: 1 }
-      : ce === 'controlado' ? { fillColor: v(`--${t}`), color: v('--texto'), weight: 1.8, dashArray: null, fillOpacity: 1, opacity: 1 }
-      : { fillColor: v(`--${t}`), color: g === 'SIN_DATO' ? v('--texto2') : v('--blanco'), weight: 1, dashArray: null, fillOpacity: 1, opacity: 1 }; }
+    // lo leído, lleno; lo controlado, lleno y con un aro fino del color del texto, por fuera del relleno (no se lo come).
+    // El gris de «sin fecha» queda cerca de los otros dos colores (más para quien no distingue rojo y verde): va como un
+    // cuadrado, en las tres certezas, para no depender solo del color.
+    E[ce + g] = Object.assign({ forma: g === 'SIN_DATO' ? 'cuadro' : 'punto' }, ce === 'estimado' ? { fillColor: v(`--${t}-tinte`), color: v(`--${t}`), weight: 1.2, dashArray: '3 2.4', fillOpacity: 1, opacity: 1 }
+      : ce === 'controlado' ? { fillColor: v(`--${t}`), color: v('--texto'), weight: 1.2, aro: true, dashArray: null, fillOpacity: 1, opacity: 1 }
+      : { fillColor: v(`--${t}`), color: v('--blanco'), weight: 1, dashArray: null, fillOpacity: 1, opacity: 1 }); }
   E.cerco = { color: v('--texto2'), fillColor: v('--blanco') };
   return E;
 }
@@ -4076,7 +4136,7 @@ const bajoFlor = (la, lo) => { const F = MAPA_RES.flor; return !!F && MAPA_RES.m
 function ponerPuntos(){
   const R = MAPA_RES, y = R.dep && R.deps.get(R.dep); quitarPuntos(); if(!y || !R.mapa) return;
   const t0 = performance.now(), G = prepararGrupos(y), E = estilosPuntos(), S = G.sueltos, lz = R.lienzo, dep = R.dep, tk = R.turnoPts;
-  R.nPts = S.length; const r = R.radio = radioPuntos(S.length); R.tema = temaActual(); R.cargandoDe = dep;
+  R.nPts = S.length; lz.muchos = S.length > 3000; const r = R.radio = radioPuntos(S.length); R.tema = temaActual(); R.cargandoDe = dep;
   if(R.flor) R.flor.tapados = [];
   armarBurbujas();
   // El lienzo entra al mapa antes de empezar (si entrara con el primer punto, se vaciaría con la tanda a medio dibujar), y sin los puntos de antes.
@@ -4127,7 +4187,7 @@ function armarBurbujas(){
     const mk = L.marker([K.la, K.lo], { icon: icono, keyboard: true, zIndexOffset: 1000 - i, riseOnHover: true }).bindTooltip(lineasTip(lineas), { direction: 'top', offset: [0, -tam / 2], className: 'rs-tipl', opacity: 1 });
     mk.on('click', () => { if(!R.recienBurbuja()) tocarBurbuja(K); }).on('tooltipopen', e => acomodarTip(e.tooltip, mk.getLatLng(), tam / 2));
     R.capaBurb.addLayer(mk);
-    const e = mk.getElement(); if(e){ e.setAttribute('aria-label', lineas.join('. ')); e.dataset.burbuja = K.k; e.dataset.partes = P.length; if(foco === K.k) try{ e.focus({ preventScroll: true }); }catch(err){} }
+    const e = mk.getElement(); if(e){ e.setAttribute('aria-label', lineas.join('. ')); e.dataset.burbuja = K.k; e.dataset.partes = P.length; if(foco === K.k && R.conTeclado) try{ e.focus({ preventScroll: true }); }catch(err){} }
     return K.marca = mk, K; });
   verBurbujaFlor(false);
 }
@@ -4145,7 +4205,7 @@ function tocarBurbuja(B){
   if(n === 1) return abrirExpediente(B.items[0].r.hash, B.items[0].r);
   if(B.seAcerca){ const b = L.latLngBounds(B.partes.map(P => [P.la, P.lo])), z = Math.min(m.getMaxZoom(), Math.max(m.getZoom() + 1, m.getBoundsZoom(b, false, L.point(90, 90))));
     return void (sinMovimiento() ? m.setView(b.getCenter(), z, { animate: false }) : m.flyTo(b.getCenter(), z, { duration: 0.45 })); }
-  if(n > FLOR_MAX) return abrirListaLugar(y ? y.nombre : '', '', { hashes: new Set(B.items.map(u => u.r.hash)),
+  if(n > FLOR_MAX) return abrirListaLugar(y ? y.nombre : '', '', { regs: new Set(B.items.map(u => u.r)), hashes: B.items.every(u => u.r.hash) ? new Set(B.items.map(u => u.r.hash)) : null,
     texto: 'ubicación aproximada: ' + (B.partes.length > 1 ? `${B.partes.length} localidades` : B.nombre ? depLindo(B.nombre) : 'sin localidad') });
   abrirFlor(B);
 }
@@ -4201,10 +4261,10 @@ function abrirDepMapa(clave, { animar = true, porTeclado = false } = {}){
   if(!R.mapa || !y || !y.n || !R.polis.has(clave)) return false;
   cerrarFlor(); quitarPuntos(); sobreDep(null);
   R.dep = clave; R.porTeclado = porTeclado; marcarDeps(); pintarCabDonde();
-  let hecho = false; const tk = ++R.turno, fin = () => { if(hecho || tk !== R.turno || R.dep !== clave) return; hecho = true; R.volando = false; ponerPuntos(); };
+  let hecho = false; const tk = ++R.turno, fin = () => { if(hecho || tk !== R.turno || R.dep !== clave) return; hecho = true; R.volando = false; R.mapa.doubleClickZoom.enable(); ponerPuntos(); };
   // Los puntos se ponen al llegar. (Se espera el final del vuelo, no cualquier movimiento: al acomodar el tamaño del mapa
   // antes de volar también se avisa «terminó de moverse», y los puntos saldrían antes de tiempo, para rehacerse al llegar.)
-  R.volando = true; setTimeout(fin, 1500);
+  R.volando = true; R.mapa.doubleClickZoom.disable(); setTimeout(fin, 1500);
   if(encuadrarRes(animar) === 'volando') R.mapa.once('moveend', fin); else fin();   // sin vuelo (o con la pantalla escondida: se encuadra al volver), ya
   if(porTeclado){ const b = $('rsDondeCab').querySelector('[data-accion="provincia"]'); if(b) b.focus(); }
   return true;
@@ -4212,7 +4272,7 @@ function abrirDepMapa(clave, { animar = true, porTeclado = false } = {}){
 /** Vuelve a toda la provincia. Con el teclado, el foco vuelve a la fila del departamento que estaba abierto (o al mapa). */
 function cerrarDepMapa({ porTeclado = false } = {}){
   const R = MAPA_RES, clave = R.dep; if(!clave || !R.mapa) return;
-  cerrarFlor(); quitarPuntos(); R.dep = null; R.volando = false; R.turno++; marcarDeps(); pintarCabDonde(); encuadrarRes(true);
+  cerrarFlor(); quitarPuntos(); R.dep = null; R.volando = false; R.turno++; R.mapa.doubleClickZoom.disable(); marcarDeps(); pintarCabDonde(); encuadrarRes(true);
   if(porTeclado){ const f = [...document.querySelectorAll('#rsDeps a.rs-dep[data-dep]')].find(a => claveDep(a.dataset.dep) === clave && a.offsetParent); (f || R.mapa.getContainer()).focus(); }
 }
 /** Una fila de «Por departamento»: lo mismo que tocar el departamento en el mapa, y en el teléfono lleva la vista hasta el mapa. Sin Leaflet, abre su lista. */
@@ -4264,12 +4324,12 @@ try{ new MutationObserver(() => repintarTemaRes()).observe(document.documentElem
 // Para las pruebas: qué hay en el mapa (el encuadre, los departamentos, los puntos con su color y su marca, las burbujas y la flor).
 window.PierriMapaResumen = {
   /** ¿El mapa terminó de moverse y de poner los puntos? (liviano: no recorre los puntos) */
-  listo(){ const R = MAPA_RES, m = R.mapa; return !m || (!R.volando && !R.moviendo && !R.pendiente && !m._animatingZoom && (!R.dep || R.puntosDe === R.dep)); },
+  listo(){ const R = MAPA_RES, m = R.mapa; return !m || (!R.volando && !R.moviendo && !R.pendiente && !m._animatingZoom && (!R.dep || R.puntosDe === R.dep) && !(R.lienzo && R.lienzo.dibujando)); },
   estado(){
     const R = MAPA_RES, m = R.mapa; if(!m) return { leaflet: false, dep: R.dep };
     const cv = R.lienzo && R.lienzo._container, t = m.getSize(), b = m.getBounds();
     const pto = c => { const p = m.latLngToContainerPoint(c.getLatLng()), o = c.options; return { hash: c.u.r.hash, res: c.u.g, cert: c.u.ce, x: p.x, y: p.y, lat: c.getLatLng().lat, lon: c.getLatLng().lng, r: c._radius,
-      fill: o.fillColor, stroke: o.color, punteado: !!o.dashArray, peso: o.weight }; };
+      fill: o.fillColor, stroke: o.color, punteado: !!o.dashArray, peso: o.weight, forma: o.forma }; };
     return { leaflet: true, dep: R.dep, volando: R.volando, activo: R.activo, rueda: m.scrollWheelZoom.enabled(), arrastre: m.dragging.enabled(), tactil: tactil(),
       zoom: m.getZoom(), zProv: R.zProv, zDep: R.zDep, centro: [m.getCenter().lat, m.getCenter().lng], tam: [t.x, t.y], vista: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], ms: R.ms, tema: R.tema,
       listo: this.listo(), densidad: cv && cv.clientWidth ? cv.width / cv.clientWidth : 0,
@@ -4279,12 +4339,15 @@ window.PierriMapaResumen = {
       burbujas: (R.burbujas || []).map(B => { const p = m.latLngToContainerPoint([B.la, B.lo]); return { k: B.k, loc: B.nombre, nombres: B.nombres, partes: B.partes.length, n: B.items.length, e: B.e, no: B.no, s: B.s, x: p.x, y: p.y, lat: B.la, lon: B.lo, hashes: B.items.map(u => u.r.hash),
         tip: B.marca.getTooltip().getContent().innerText || B.marca.getTooltip().getContent().textContent, lineas: [...B.marca.getTooltip().getContent().childNodes].map(x => x.textContent) }; }),
       flor: R.flor ? { k: R.flor.k, radio: R.flor.radio, lat: R.flor.la, lon: R.flor.lo, tapados: R.flor.tapados.length, puntos: R.capaFlor.getLayers().filter(c => c.u).map(pto) } : null,
-      sinUbicar: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).sinUbicar : 0, fuera: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).fuera : 0 };
+      sinUbicar: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).sinUbicar : 0, fuera: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).fuera : 0, fueraLoc: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).fueraLoc : 0,
+      dobleClic: m.doubleClickZoom.enabled(), sellos: R.lienzo ? R.lienzo.sellos.size : 0 };
   },
   /** Dónde cae un lugar en la caja del mapa, y qué departamento hay ahí. */
   aPantalla(la, lo){ const p = MAPA_RES.mapa.latLngToContainerPoint([la, lo]); return [p.x, p.y]; },
   depEn(la, lo){ const z = depEn(la, lo); return z ? z.clave : null; },
   dep(){ return MAPA_RES.dep; },
+  /** Los cortes de la leyenda para unos valores, y cuántos caen en cada clase. */
+  cortes(v){ const c = cortesDepartamentos(v), n = Array(c.length + 1).fill(0); v.filter(x => x > 0).forEach(x => n[claseDep(x, c) - 1]++); return { c, n }; },
   opciones(){ const o = MAPA_RES.mapa.options; return { zoomAnimation: o.zoomAnimation, fadeAnimation: o.fadeAnimation, markerZoomAnimation: o.markerZoomAnimation, inertia: o.inertia }; },
 };
 /** POR DEPARTAMENTO: los 8 con más expedientes (5 en el teléfono), cada uno con su barra 100 % (lleno: leído; rayado: estimado). */
