@@ -531,7 +531,8 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
    composición (elegibles, no elegibles, sin fecha) y la cantidad adentro. */
 .rs-burb{display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--blanco);border:1.5px dashed var(--texto2);box-shadow:0 1px 5px rgba(0,0,0,.25);cursor:pointer;box-sizing:border-box}
 .rs-burb i{position:absolute;inset:2px;border-radius:50%;background:radial-gradient(closest-side,var(--blanco) calc(100% - 5px),transparent calc(100% - 4.5px)),conic-gradient(var(--eleg) 0 var(--a),var(--no-eleg) var(--a) var(--b),var(--sin-fecha) var(--b) 360deg)}
-.rs-burb b{position:relative;font-size:11px;font-weight:700;color:var(--texto);line-height:1}
+.rs-burb b{position:relative;display:flex;flex-direction:column;align-items:center;font-size:11px;font-weight:700;color:var(--texto);line-height:1}
+.rs-burb small{font-size:8px;font-weight:600;color:var(--texto2);line-height:1;margin-top:1px}
 .rs-burb:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 .rs-burb-ley{width:14px;height:14px;border-radius:50%;border:1.5px dashed var(--texto2);background:var(--blanco);box-sizing:border-box}
 /* Los puntos de las leyendas, dibujados como en el lienzo: «sin fecha» es un cuadrado (no depende solo del color). */
@@ -552,6 +553,9 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-tip span{display:block;opacity:.85}
 /* El departamento abierto: volver, su nombre con las cifras, la leyenda de colores y marcas. */
 .rs-volver{padding:7px 12px;font-size:13.5px}
+/* «‹ Volver», a la izquierda del título: chico y secundario; en el teléfono, con lugar para el dedo. */
+.btn-volver{padding:6px 12px;font-size:13.5px;min-height:36px;flex:none;align-self:center}
+@media (max-width:760px){.btn-volver{min-height:40px;padding:6px 12px}}
 .rs-cab-acc{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
 .rs-dep-cifras{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:14px;color:var(--texto2)}
 .rs-dep-cifras span{display:inline-flex;align-items:center;gap:6px}
@@ -2402,7 +2406,8 @@ function ir(v){
   document.querySelectorAll('.interruptor a').forEach(a => { if(a.dataset.irVista === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.querySelectorAll('nav a.item').forEach(a => { const si = a.dataset.vista === v; a.classList.toggle('on', si); if(si) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   // Abierto con doble clic (file://) algunos navegadores no dejan tocar la dirección: no debe cortar la navegación.
-  try { if(location.hash !== '#' + v) history.replaceState(null, '', '#' + v); } catch(e) { /* sin historial */ }
+  // Lo que no es un paso de la persona reemplaza la entrada (la pantalla inicial, un desvío); un paso la agrega (conPaso).
+  if(!NAV.enPaso && !NAV.aplicando) navReemplazar(v);
   if(v !== 'expedientes' && !$('visor').classList.contains('oculto')) cerrarVisor();   // el PDF va con la ficha
   // Sin conexión (abierto suelto, sin internet) Leaflet no carga: el mapa lo dice y la lista sigue andando.
   if(v === 'mapa' && !window.L){ pendienteMapa = null; $('subMapa').textContent = 'El mapa no cargó: necesita conexión a internet. La lista anda igual.'; }
@@ -2412,12 +2417,152 @@ function ir(v){
   window.scrollTo(0, 0);
   // #padron o #inventario (direcciones viejas, o "Ir a cargar el Padrón"): se abre "Cargar y cruzar" en esa caja.
   if(vieja && v === 'cargar'){ const c = $(vieja[1]); if(c) setTimeout(() => { try{ c.scrollIntoView({ block: 'start' }); }catch(e){} }, 30); }
+  pintarVolver();
 }
-document.querySelectorAll('nav a.item').forEach(a => a.addEventListener('click', e => { e.preventDefault(); ir(a.dataset.vista); }));
-document.querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => ir(b.dataset.ir)));
+/** Cambiar de pantalla por un toque de la persona: deja su entrada en el historial («atrás» vuelve). */
+const irPaso = v => conPaso(() => ir(v));
+document.querySelectorAll('nav a.item').forEach(a => a.addEventListener('click', e => { e.preventDefault(); irPaso(a.dataset.vista); }));
+document.querySelectorAll('[data-ir]').forEach(b => b.addEventListener('click', () => irPaso(b.dataset.ir)));
 // El interruptor "Lista | Mapa" de Expedientes: la misma barra de filtros para las dos.
-document.querySelectorAll('[data-ir-vista]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); ir(a.dataset.irVista); }));
-window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
+document.querySelectorAll('[data-ir-vista]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); irPaso(a.dataset.irVista); }));
+
+/*
+ * «Atrás» y «‹ Volver». Cada paso que da la persona (cambiar de pantalla, abrir una lista con filtros, un departamento
+ * del mapa del Resumen, una ficha, el PDF, la pantalla completa, la flor de una burbuja) deja una entrada en el historial
+ * del navegador con su número (i: cuántos pasos hay dados), y en NAV.pila queda cómo deshacerlo y rehacerlo. «Atrás»
+ * deshace exactamente ese paso y «adelante» lo rehace. Lo que no hace la persona (la pantalla inicial, los desvíos, volver
+ * a dibujar con datos nuevos) reemplaza la entrada. Un paso que termina solo (la × del PDF, Esc, tocar de nuevo la fila de
+ * la ficha, alejarse del departamento) saca su entrada: nunca queda un «atrás» que no hace nada.
+ * Abierto con doble clic el historial puede no andar: todo sigue igual con la pila propia, que usa el botón.
+ */
+const NAV = { ses: '', pila: [], prof: 0, aplicando: false, enPaso: false, ignorar: null, sinHistoria: false, revisando: 0 };
+const nuevaSesionNav = () => { NAV.ses = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); NAV.pila = []; NAV.prof = 0; NAV.ignorar = null; };
+nuevaSesionNav();
+/** Con la pantalla de ingreso a la vista no hay pasos: el «atrás» no toca nada. */
+const navActivo = () => $('ingreso').classList.contains('oculto');
+function navReemplazar(v){
+  try{ const s = history.state; if(location.hash !== '#' + v || !s || s.pierri !== NAV.ses || s.i !== NAV.prof) history.replaceState({ pierri: NAV.ses, i: NAV.prof }, '', '#' + v); }
+  catch(e){ /* sin historial: queda la pila propia */ }
+}
+/** Agrega un paso. otra: true cuando el navegador ya agregó la entrada (una dirección escrita a mano): solo se le pone el número. */
+function navEmpujar(paso, otra){
+  NAV.pila.length = NAV.prof; NAV.pila.push(paso); NAV.prof++;
+  const est = { pierri: NAV.ses, i: NAV.prof }, h = '#' + (vistaActual() || '');
+  if(!NAV.sinHistoria) try{ if(otra) history.replaceState(est, '', h); else history.pushState(est, '', h); }catch(e){ NAV.sinHistoria = true; }
+  pintarVolver();
+}
+/** El paso de arriba, si es de este tipo y sigue a la vista (para reemplazarlo en lugar de sumar otro). */
+const navTope = tipo => { const p = NAV.pila[NAV.prof - 1]; return p && p.tipo === tipo && p.vivo() ? p : null; };
+/** Un paso nuevo de tipo ficha, PDF, flor…: reemplaza al de arriba si es del mismo tipo (abrir otra ficha no suma un «atrás» más). */
+function navPaso(paso){
+  if(NAV.aplicando || NAV.enPaso || !navActivo()) return;
+  const t = NAV.pila[NAV.prof - 1];
+  if(t && t.tipo === paso.tipo && paso.reemplaza && paso.reemplaza(t)){ NAV.pila[NAV.prof - 1] = paso; pintarVolver(); return; }
+  navEmpujar(paso);
+  navRevisar();   // lo que abre el paso se ve recién al terminar: el botón se rehace entonces
+}
+
+/** Lo que se ve, para volver: la pantalla, los filtros (con lo guardado al abrir un expediente), la ficha y dónde estaba la página. */
+const fichaIdx = () => { const d = fichaAbierta(); return d && d.previousElementSibling ? d.previousElementSibling.dataset.i : null; };
+function fotoNav(){ return { vista: vistaActual(), filtros: estadoFiltros(), guardados, ficha: fichaIdx(), y: window.scrollY }; }
+const claveFiltros = g => JSON.stringify([g.F, g.sel, g.sinUbicar, g.buscar, g.localidadSel, g.pagina]);
+function ponerFoto(f){
+  const hoy = estadoFiltros();
+  if(claveFiltros(f.filtros) !== claveFiltros(hoy) || f.filtros.grupoSel !== hoy.grupoSel || (f.vista === 'mapa' && f.filtros.encuadre)){ guardados = f.filtros; restaurarFiltros(); }
+  guardados = f.guardados;
+  ir(f.vista);
+  if(f.ficha != null && f.vista === 'expedientes' && fichaIdx() !== f.ficha){ const tr = document.querySelector(`#filas tr.fila[data-i="${f.ficha}"]`); if(tr) abrirFicha(tr); }
+  const y = f.y; if(y) setTimeout(() => { if(vistaActual() === f.vista) window.scrollTo(0, y); }, 90);
+}
+const NOMBRE_VISTA = { resumen: 'al Resumen', expedientes: 'a la lista de Expedientes', mapa: 'al mapa', planilla: 'a la Planilla de trámites', cargar: 'a Cargar y cruzar', config: 'a Configuración' };
+/** Un paso de pantalla (o de filtros): se deshace volviendo a lo que se veía antes y se rehace con lo que se vio después. */
+function pasoVista(antes, despues){
+  return { tipo: 'vista', vivo: () => true, deshacer(){ ponerFoto(antes); return true; }, rehacer(){ ponerFoto(despues); },
+    etiqueta: () => antes.vista === despues.vista ? 'Volver a lo que estaba viendo' : 'Volver ' + (NOMBRE_VISTA[antes.vista] || 'a la pantalla anterior'), antes, despues };
+}
+/** Hace fn (que cambia de pantalla o de filtros) como un paso de la persona: si algo cambió, deja su entrada en el historial. */
+function conPaso(fn){
+  if(NAV.aplicando || NAV.enPaso || !navActivo()) return fn();
+  const antes = fotoNav(); NAV.enPaso = true; let r;
+  try{ r = fn(); } finally { NAV.enPaso = false; }
+  const despues = fotoNav();
+  if(antes.vista !== despues.vista || claveFiltros(antes.filtros) !== claveFiltros(despues.filtros) || antes.filtros.grupoSel !== despues.filtros.grupoSel) navEmpujar(pasoVista(antes, despues));
+  else navReemplazar(despues.vista);
+  return r;
+}
+/** abrirExpediente abre la ficha un momento después: el paso la anota, para que «adelante» la vuelva a abrir. */
+function navAnotarFicha(){ const p = NAV.pila[NAV.prof - 1]; if(p && p.tipo === 'vista' && p.despues.vista === 'expedientes') p.despues.ficha = fichaIdx(); }
+
+/** Va hasta el paso n: deshace (o rehace) uno por uno. Devuelve si algo cambió a la vista. */
+function moverA(n){
+  let hizo = false; NAV.aplicando = true;
+  try{
+    while(NAV.prof > n){ const p = NAV.pila[--NAV.prof]; if(p && p.vivo()){ try{ p.deshacer(); }catch(e){ console.error(e); } hizo = true; } }
+    while(NAV.prof < n && NAV.pila[NAV.prof]){ const p = NAV.pila[NAV.prof]; try{ p.rehacer(); }catch(e){ console.error(e); } NAV.prof++; hizo = true; }
+  } finally { NAV.aplicando = false; }
+  return hizo;
+}
+/** Vuelve en silencio hasta el paso n (sin deshacer nada: ya no se ve). */
+function navCallado(n){
+  const k = NAV.prof - n; if(k <= 0) return;
+  NAV.prof = n;
+  if(!NAV.sinHistoria) try{ NAV.ignorar = n; history.go(-k); }catch(e){ NAV.ignorar = null; }
+  pintarVolver();
+}
+/** El primer paso que sigue a la vista, de arriba para abajo (cuántos quedan dados hasta él, inclusive), o 0. */
+function navUltimoVivo(){ let j = NAV.prof; while(j > 0 && !NAV.pila[j - 1].vivo()) j--; return j; }
+/** Si los pasos de arriba ya no se ven (se cerraron solos), se sacan sus entradas. */
+function navLimpiar(){ if(NAV.aplicando || NAV.ignorar != null) return; const j = navUltimoVivo(); if(j < NAV.prof) navCallado(j); else pintarVolver(); }
+/** Después de cerrar algo: se mira en un momento (lo que se cierra dentro de un paso no debe sacar la entrada del paso). */
+function navRevisar(){ clearTimeout(NAV.revisando); NAV.revisando = setTimeout(navLimpiar, 0); }
+/** «‹ Volver»: lo mismo que «atrás». Sin historial, con la pila propia. */
+function navAtras(){
+  const j = navUltimoVivo(); if(!j) return;
+  if(NAV.sinHistoria){ moverA(j - 1); navLimpiar(); pintarVolver(); return; }
+  const tk = NAV.esperando = {};
+  history.go(-(NAV.prof - (j - 1)));
+  // Si el navegador no avisa (algún modo raro de abrir el archivo), se vuelve con la pila propia.
+  setTimeout(() => { if(NAV.esperando === tk){ NAV.esperando = null; NAV.sinHistoria = true; moverA(j - 1); navLimpiar(); pintarVolver(); } }, 900);
+}
+/** «Atrás», «adelante» o una dirección escrita a mano. Llega por popstate y por hashchange: se atiende una sola vez. */
+function alNavegar(){
+  NAV.esperando = null;
+  if(!navActivo()) return;
+  const s = history.state, h = location.hash.slice(1);
+  if(s && s.pierri === NAV.ses){
+    if(NAV.ignorar != null && s.i === NAV.ignorar){ NAV.ignorar = null; pintarVolver(); return; }
+    NAV.ignorar = null;
+    if(s.i === NAV.prof) return;   // ya está (el hashchange que sigue al popstate)
+    const atras = s.i < NAV.prof, hizo = moverA(s.i);
+    if(vistaActual() && location.hash !== '#' + vistaActual()) navReemplazar(vistaActual());
+    // Si lo que se deshizo ya no se veía, se sigue hasta algo que sí: un «atrás» siempre hace algo.
+    if(atras && !hizo){ const j = navUltimoVivo(); if(j > 0) history.go(-(NAV.prof - (j - 1))); else pintarVolver(); return; }
+    navLimpiar(); return;
+  }
+  if(s && s.pierri){   // una entrada de antes de recargar la página: se muestra su pantalla y empieza de nuevo la cuenta
+    nuevaSesionNav(); ir(h); navReemplazar(vistaActual()); pintarVolver(); return;
+  }
+  // Sin número: una dirección escrita a mano (#mapa, #expedientes). El navegador ya agregó la entrada: es un paso más.
+  const antes = fotoNav(); NAV.enPaso = true; try{ ir(h); } finally { NAV.enPaso = false; }
+  navEmpujar(pasoVista(antes, fotoNav()), true);
+}
+window.addEventListener('popstate', alNavegar);
+// Para las pruebas: los pasos dados (de qué tipo y si siguen a la vista) y la entrada del historial en la que se está.
+window.PierriNav = { estado: () => ({ prof: NAV.prof, pasos: NAV.pila.slice(0, NAV.prof).map(p => ({ tipo: p.tipo, vivo: !!p.vivo() })), adelante: NAV.pila.length - NAV.prof,
+  i: history.state && history.state.pierri === NAV.ses ? history.state.i : null, sinHistoria: NAV.sinHistoria, ignorar: NAV.ignorar }) };
+window.addEventListener('hashchange', alNavegar);
+/** El botón «‹ Volver», arriba a la izquierda del título de la pantalla que se ve. Solo cuando hay algo a qué volver. */
+const btnVolver = document.createElement('button');
+btnVolver.type = 'button'; btnVolver.className = 'sec btn-volver oculto'; btnVolver.id = 'btnVolver'; btnVolver.textContent = '‹ Volver';
+btnVolver.addEventListener('click', navAtras);
+// Cada título va en una fila (como el de Expedientes, con su interruptor): el botón entra a su izquierda.
+document.querySelectorAll('.vista > .cab h1').forEach(h => { if(h.parentElement.classList.contains('titulo-inter')) return; const f = document.createElement('div'); f.className = 'titulo-inter'; h.before(f); f.append(h); });
+function pintarVolver(){
+  const j = navActivo() ? navUltimoVivo() : 0, v = vistaActual(), sec = v && $('v-' + (v === 'mapa' ? 'expedientes' : v)), fila = sec && sec.querySelector('.cab .titulo-inter');
+  if(fila && btnVolver.parentElement !== fila) fila.prepend(btnVolver);
+  btnVolver.classList.toggle('oculto', !j);
+  if(j){ const p = NAV.pila[j - 1], t = typeof p.etiqueta === 'function' ? p.etiqueta() : p.etiqueta; btnVolver.title = t; btnVolver.setAttribute('aria-label', t); }
+}
 
 async function api(ruta, opciones){ if(WEB) return window.PIERRI_WEB.api(ruta, opciones); const r = await fetch(ruta, opciones); const j = await r.json().catch(() => ({})); if(!r.ok || j.error) throw new Error(j.error || ('respuesta ' + r.status)); return j; }
 /**
@@ -3488,7 +3633,7 @@ function ponerFiltro(f){
  * viendo: los filtros quedan guardados y vuelven al salir de Expedientes o con "volver a lo que estaba viendo".
  * Si mientras tanto se toca un filtro, lo guardado se descarta: ya se está mirando otra cosa.
  */
-const vistaActual = () => mapaVisible() ? 'mapa' : VISTAS.find(x => x !== 'mapa' && !$('v-' + x).classList.contains('oculto'));
+function vistaActual(){ return mapaVisible() ? 'mapa' : VISTAS.find(x => x !== 'mapa' && !$('v-' + x).classList.contains('oculto')); }
 /** ¿Se está viendo el mapa? Es la otra cara de Expedientes: las dos cosas tienen que estar a la vista. */
 function mapaVisible(){ return !$('v-expedientes').classList.contains('oculto') && !$('v-mapa').classList.contains('oculto'); }
 function estadoFiltros(){ return { F: Object.assign({}, F), sel: IDS_FILTRO.map(id => $(id).value), sinUbicar: $('fSinUbicar').checked, buscar: $('buscar').value, localidadSel, grupoSel, pagina, desde: vistaActual(),
@@ -3635,7 +3780,7 @@ function pintarAclaraExp(){
   if($('expAclara').textContent !== t) $('expAclara').textContent = t;
 }
 /** Todo: al traer los datos o cambiar el criterio. Además de lo filtrado, el Resumen, el Padrón, la Planilla y los últimos archivos. */
-function pintarTodo(){ pintarFiltrado(); pintarMetricas(); pintarPadron(); pintarPlanilla(); pintarUltimos(); }
+function pintarTodo(){ pintarFiltrado(); pintarMetricas(); pintarPadron(); pintarPlanilla(); pintarUltimos(); navRevisar(); }
 /** "21/09/2026 18:42", siempre con reloj de 24 horas (sin él, Chrome pone la tarde como "02:17" sin a. m. ni p. m.). */
 function fechaHora(iso){ const f = new Date(iso); return isNaN(f) ? '—' : f.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', ''); }
 /**
@@ -4401,7 +4546,7 @@ function pintarCabDonde(){
   cab.innerHTML = `<div class="rs-cab"><button class="sec rs-volver" data-accion="provincia" title="Volver a toda la provincia (Esc)">‹ Toda la provincia</button><a href="#mapa" data-accion="mapa-dep" title="El mapa con calles y parcelas, con este departamento${y.fuera.n ? `. Trae también ${fraseFuera(y.fuera)}` : ''}">Abrir en el mapa grande</a></div>
     <h2 id="hDonde">${esc(p ? p.nombre : depLindo(y.nombre))}</h2>
     <p class="rs-dep-cifras">${cifra(y.e, 'e', 'elegible', 'elegibles')}${cifra(y.no, 'n', 'no elegible', 'no elegibles')}${cifra(y.s, 's', 'sin fecha', 'sin fecha')}</p>
-    <div class="rs-ley-mapa">${hay('estimado') ? marca('est', 'estimado con la planilla') : ''}${hay('sinLeer') ? marca('sinleer', 'PDF sin leer') : ''}${hay('leido') ? marca('lei', 'leído') : ''}${hay('controlado') ? marca('ctrl', 'controlado') : ''}${G.burbujas.length ? '<span><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: ubicación aproximada</span>' : ''}${G.sinUbicar ? `<span class="rs-sin-ubicar">${miles(G.sinUbicar)} sin ubicar</span>` : ''}${G.fuera ? `<span class="rs-sin-ubicar" data-fuera="${G.fuera}" title="La parcela cae en otro departamento: no se dibuja${G.fuera === 1 ? '' : 'n'} acá. Conviene controlar la cuenta.">${miles(G.fuera)} con la parcela en otro departamento</span>` : ''}${G.fueraLoc ? `<span class="rs-sin-ubicar" data-fuera-loc="${G.fueraLoc}" title="La localidad que se encontró con ese nombre está en otro departamento: no se dibuja${G.fueraLoc === 1 ? '' : 'n'} acá.">${miles(G.fueraLoc)} con la localidad en otro departamento</span>` : ''}</div>`;
+    <div class="rs-ley-mapa">${hay('estimado') ? marca('est', 'estimado con la planilla') : ''}${hay('sinLeer') ? marca('sinleer', 'PDF sin leer') : ''}${hay('leido') ? marca('lei', 'leído') : ''}${hay('controlado') ? marca('ctrl', 'controlado') : ''}${G.burbujas.length ? '<span><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: expedientes sin parcela (todos los resultados), en el punto de su localidad</span>' : ''}${G.sinUbicar ? `<span class="rs-sin-ubicar">${miles(G.sinUbicar)} sin ubicar</span>` : ''}${G.fuera ? `<span class="rs-sin-ubicar" data-fuera="${G.fuera}" title="La parcela cae en otro departamento: no se dibuja${G.fuera === 1 ? '' : 'n'} acá. Conviene controlar la cuenta.">${miles(G.fuera)} con la parcela en otro departamento</span>` : ''}${G.fueraLoc ? `<span class="rs-sin-ubicar" data-fuera-loc="${G.fueraLoc}" title="La localidad que se encontró con ese nombre está en otro departamento: no se dibuja${G.fueraLoc === 1 ? '' : 'n'} acá.">${miles(G.fueraLoc)} con la localidad en otro departamento</span>` : ''}</div>`;
   notaDepMapa(G);
 }
 /** La nota al pie del departamento abierto: qué se puede tocar y, si una burbuja tapa puntos con parcela, que al acercar aparecen. */
@@ -4552,10 +4697,13 @@ function armarBurbujas(){
     if(varias) for(const B of P){ K.e += B.e; K.no += B.no; K.s += B.s; } else K.partes = P;
     K.seAcerca = varias && !tope;
     const otros = K.nombres.length - 1, a = K.e / n * 360, b = (K.e + K.no) / n * 360;
-    const titulo = (varias ? `${miles(P.length)} localidades` : (K.nombre ? depLindo(K.nombre) : 'Sin localidad') + (otros > 0 ? ` (y ${otros === 1 ? '1 nombre' : otros + ' nombres'} más)` : '')) + `: ${plural(n, 'expediente', 'expedientes')}`;
-    const lineas = [titulo, [K.e && plural(K.e, 'elegible', 'elegibles'), K.no && plural(K.no, 'no elegible', 'no elegibles'), K.s && `${miles(K.s)} sin fecha`].filter(Boolean).join(' · '),
-      'ubicación aproximada: la localidad', K.seAcerca ? 'Tocá para acercar' : n === 1 ? 'Tocá para abrir su ficha' : n <= FLOR_MAX ? 'Tocá para verlos uno por uno' : 'Tocá para abrir la lista'];
-    const icono = L.divIcon({ className: 'rs-burb', iconSize: [tam, tam], html: `<i style="--a:${a.toFixed(1)}deg;--b:${b.toFixed(1)}deg"></i><b>${miles(n)}</b>` });
+    const titulo = varias ? `${miles(P.length)} localidades` : (K.nombre ? depLindo(K.nombre) : 'Sin localidad') + (otros > 0 ? ` (y ${otros === 1 ? '1 nombre' : otros + ' nombres'} más)` : '');
+    // El número de la burbuja no es de elegibles: es el total de los que solo tienen la localidad, de todos los
+    // resultados. Adentro va con su unidad («exp.») y el cartel lo dice con palabras, con la composición.
+    const compo = [K.e && plural(K.e, 'elegible', 'elegibles'), K.no && plural(K.no, 'no elegible', 'no elegibles'), K.s && `${miles(K.s)} sin fecha`].filter(Boolean).join(', ');
+    const lineas = [titulo, `${plural(n, 'expediente ubicado', 'expedientes ubicados')} solo por la localidad: ${compo}`,
+      K.seAcerca ? 'Tocá para acercar' : n === 1 ? 'Tocá para abrir su ficha' : n <= FLOR_MAX ? 'Tocá para verlos uno por uno' : 'Tocá para abrir la lista'];
+    const icono = L.divIcon({ className: 'rs-burb', iconSize: [tam, tam], html: `<i style="--a:${a.toFixed(1)}deg;--b:${b.toFixed(1)}deg"></i><b>${miles(n)}<small>exp.</small></b>` });
     const mk = L.marker([K.la, K.lo], { icon: icono, keyboard: true, zIndexOffset: 1000 - i, riseOnHover: true }).bindTooltip(lineasTip(lineas), { direction: 'top', offset: [0, -tam / 2], className: 'rs-tipl', opacity: 1 });
     mk.on('click', () => { if(!R.recienBurbuja()) tocarBurbuja(K); }).on('tooltipopen', e => acomodarTip(e.tooltip, mk.getLatLng(), tam / 2));
     R.capaBurb.addLayer(mk);
@@ -4593,6 +4741,8 @@ function tocarBurbuja(B, porTeclado){
  */
 function abrirFlor(B){
   const R = MAPA_RES, m = R.mapa; cerrarFlor();
+  navPaso({ tipo: 'flor', k: B.k, vivo(){ return !!MAPA_RES.flor && MAPA_RES.flor.k === this.k; }, reemplaza: () => true, etiqueta: 'Cerrar los expedientes de la burbuja',
+    deshacer(){ cerrarFlor(); }, rehacer(){ const K = (MAPA_RES.burbujas || []).find(x => x.k === this.k); if(K && vistaActual() === 'resumen') abrirFlor(K); } });
   const n = B.items.length, radio = Math.max(120, 53 * Math.sqrt(n)), E = estilosPuntos(), centro = L.latLng(B.la, B.lo);
   const cerco = L.circle(centro, { renderer: R.lienzo, pane: 'rsPts', radius: radio * 1.14, interactive: false, color: E.cerco.color, weight: 1, dashArray: '4 4', fillColor: E.cerco.fillColor, fillOpacity: 0.8 });
   R.flor = { k: B.k, la: B.la, lo: B.lo, radio, cerco, tapados: [] };
@@ -4611,7 +4761,7 @@ function abrirFlor(B){
 function cerrarFlor(){
   const R = MAPA_RES, F = R.flor; if(!F) return;
   verBurbujaFlor(true);
-  R.flor = null; R.florAbriendo = false; if(R.capaFlor) R.capaFlor.clearLayers();
+  R.flor = null; R.florAbriendo = false; if(R.capaFlor) R.capaFlor.clearLayers(); navRevisar();
   if(R.tip && R.mapa) R.mapa.removeLayer(R.tip); R.sobrePunto = false;
   if(R.capaPts && (R.puntosDe === R.dep || R.cargandoDe === R.dep)) for(const c of F.tapados){ if(R.radio) c.options.radius = c._radius = R.radio; R.capaPts.addLayer(c); }
 }
@@ -4636,7 +4786,9 @@ function tipPunto(u){
 function abrirDepMapa(clave, { animar = true, porTeclado = false } = {}){
   const R = MAPA_RES, y = R.deps.get(clave);
   if(!R.mapa || !y || !y.n || !R.polis.has(clave)) return false;
-  cerrarFlor(); quitarPuntos(); sobreDep(null);
+  // Un paso de la persona: «atrás» (o «‹ Toda la provincia») vuelve a la provincia. Abrir otro departamento no suma otro.
+  navPaso({ tipo: 'dep', clave, vivo(){ return MAPA_RES.dep === this.clave; }, reemplaza: t => t.vivo(), etiqueta: 'Volver a toda la provincia',
+    deshacer(){ if(vistaActual() !== 'resumen') ir('resumen'); cerrarDepMapa(); }, rehacer(){ if(vistaActual() !== 'resumen') ir('resumen'); abrirDepMapa(this.clave); } });
   R.dep = clave; R.porTeclado = porTeclado; marcarDeps(); pintarCabDonde();
   let hecho = false; const tk = ++R.turno, fin = () => { if(hecho || tk !== R.turno || R.dep !== clave) return; hecho = true; R.volando = false; R.mapa.doubleClickZoom.enable(); ponerPuntos(); };
   // Los puntos se ponen al llegar. (Se espera el final del vuelo, no cualquier movimiento: al acomodar el tamaño del mapa
@@ -4649,7 +4801,7 @@ function abrirDepMapa(clave, { animar = true, porTeclado = false } = {}){
 /** Vuelve a toda la provincia. Con el teclado, el foco vuelve a la fila del departamento que estaba abierto (o al mapa). */
 function cerrarDepMapa({ porTeclado = false } = {}){
   const R = MAPA_RES, clave = R.dep; if(!clave || !R.mapa) return;
-  cerrarFlor(); quitarPuntos(); R.dep = null; R.volando = false; R.turno++; R.mapa.doubleClickZoom.disable(); marcarDeps(); pintarCabDonde(); encuadrarRes(true);
+  cerrarFlor(); quitarPuntos(); R.dep = null; R.volando = false; R.turno++; R.mapa.doubleClickZoom.disable(); marcarDeps(); pintarCabDonde(); encuadrarRes(true); navRevisar();
   if(porTeclado){ const f = [...document.querySelectorAll('#rsDeps a.rs-dep[data-dep]')].find(a => claveDep(a.dataset.dep) === clave && a.offsetParent); (f || R.mapa.getContainer()).focus(); }
 }
 /** Una fila de «Por departamento»: lo mismo que tocar el departamento en el mapa, y en el teléfono lleva la vista hasta el mapa. Sin Leaflet, abre su lista. */
@@ -4661,12 +4813,12 @@ function abrirDepDesdeFila(nombre, porTeclado){
   if(b.top < 0 || b.top > window.innerHeight * 0.5) try{ $('rsDonde').scrollIntoView({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'start' }); }catch(e){}
 }
 /** Abre Expedientes con un departamento y, si se dice, una localidad (todos los resultados) o un grupo de expedientes (los de una burbuja del mapa del Resumen), sin los filtros que había. */
-function abrirListaLugar(d, localidad, grupo){
+function abrirListaLugar(d, localidad, grupo){ return conPaso(() => {
   guardados = null; vaciarFiltros(); grupoSel = grupo || null;
   const pon = (id, v) => { const s = $(id); if(![...s.options].some(o => o.value === v)) s.add(new Option(v, v)); s.value = v; };
   if(d) pon('fDep', d); if(localidad) pon('fLoc', localidad);
   pagina = 0; pintarFiltrado(); ir('expedientes');
-}
+}); }
 // Sin Leaflet: el cartel de cada departamento al pasar por el dibujo.
 function mostrarTip(lineas, x, y){
   const t = $('rsTip'), caja = $('rsMapaCaja'); if(!t || !caja) return;
@@ -4813,19 +4965,19 @@ function pintarPieResumen(n){
   $('rsPie').innerHTML = partes.length ? 'Para afinar la respuesta: ' + partes.concat(cargar || []).join(' · ') : 'Nada pendiente para afinar la respuesta. ' + cargar;
 }
 /** Abre el mapa grande con un departamento (todos los resultados), sin los filtros que había. */
-function verDepartamentoEnMapa(d){
+function verDepartamentoEnMapa(d){ return conPaso(() => {
   guardados = null; vaciarFiltros();
   const s = $('fDep'); if(![...s.options].some(o => o.value === d)) s.add(new Option(d, d)); s.value = d;
   pagina = 0; pintarFiltrado(); ir('mapa');
-}
+}); }
 // Los clics del Resumen, delegados en la pantalla: lo que se dibuja de nuevo no pierde su manejador.
 $('v-resumen').addEventListener('click', e => {
   const t = e.target.closest('[data-lista],[data-dep],[data-ir],[data-accion]'); if(!t) return;
   e.preventDefault();
   if(t.dataset.lista) abrirLista(t.dataset.lista);
   else if(t.dataset.dep) abrirDepDesdeFila(t.dataset.dep, e.detail === 0);
-  else if(t.dataset.ir) ir(t.dataset.ir);
-  else if(t.dataset.accion === 'mapa-grande'){ guardados = null; vaciarFiltros(); pagina = 0; pintarFiltrado(); ir('mapa'); }   // toda la provincia
+  else if(t.dataset.ir) irPaso(t.dataset.ir);
+  else if(t.dataset.accion === 'mapa-grande') conPaso(() => { guardados = null; vaciarFiltros(); pagina = 0; pintarFiltrado(); ir('mapa'); });   // toda la provincia
   else if(t.dataset.accion === 'provincia'){ if(MAPA_RES.dep) cerrarDepMapa({ porTeclado: e.detail === 0 }); else encuadrarRes(true); }
   else if(t.dataset.accion === 'mapa-dep'){ const y = MAPA_RES.deps.get(MAPA_RES.dep); if(y) verDepartamentoEnMapa(y.nombre); }
   else if(t.dataset.accion === 'deps-todos'){ depsTodos = !depsTodos; $('rsDeps').classList.toggle('todos', depsTodos);
@@ -4942,6 +5094,7 @@ function pintarTabla(){
       <td>${pildoraPaso(proximoPaso(r))}</td>
     </tr>`;
   }).join('');
+  navRevisar();   // la ficha que estaba abierta ya no está: su «atrás» se saca
 }
 /**
  * El próximo paso en la lista, como una pastilla: ámbar lo que falta hacer (conseguir el PDF, leer, confirmar en el
@@ -4976,9 +5129,16 @@ $('filas').addEventListener('click', e => {
   const caja = e.target.closest('.revision');
   if(caja){ const m = e.target.closest('.rv-modo'); if(m) elegirModo(caja, m.dataset.modo); else if(e.target.classList.contains('rv-guardar')) guardarRevision(caja); return; }
   const tr = e.target.closest('tr.fila'); if(!tr) return;
-  const sig = tr.nextElementSibling; if(sig && sig.classList.contains('det')){ sig.remove(); return; }
-  abrirFicha(tr);
+  const sig = tr.nextElementSibling; if(sig && sig.classList.contains('det')){ sig.remove(); pintarBarraControl(); navRevisar(); return; }
+  const habia = !!fichaAbierta();
+  if(abrirFicha(tr) && e.isTrusted) navFicha(tr.dataset.i, habia);
 });
+/** Abrir una ficha con un toque es un paso: «atrás» la cierra. Abrir otra con una ya abierta la reemplaza (no suma otro «atrás»). */
+function navFicha(i, habia){
+  navPaso({ tipo: 'ficha', i, vivo: () => !!fichaAbierta(), reemplaza: () => habia, etiqueta: 'Cerrar la ficha',
+    deshacer(){ const d = fichaAbierta(); if(d){ d.remove(); pintarBarraControl(); } },
+    rehacer(){ const tr = document.querySelector(`#filas tr.fila[data-i="${this.i}"]`); if(tr) abrirFicha(tr); } });
+}
 // Al escribir la fecha o cambiar el tipo, el aviso dice antes de guardar si cambia el resultado (solo ese renglón: no se
 // redibuja nada más, así el foco y el cursor quedan donde estaban).
 // Va en el documento, después de la máscara de la fecha (mascaraFecha): así ve la fecha ya con sus barras.
@@ -5192,7 +5352,8 @@ function fichaMapa(r){
  * ficha y marca el renglón que dice por qué. Si no pasa los filtros puestos, lo busca por su número.
  */
 let pendienteMapa = null;
-function verEnMapa(hash){
+function verEnMapa(hash){ return conPaso(() => verEnMapa1(hash)); }
+function verEnMapa1(hash){
   const r = registros.find(x => x.hash === hash); if(!r) return;
   if(!enElMapa(r)){
     const marcar = () => { const m = document.querySelector('tr.det .sin-mapa'); if(m){ m.classList.add('resalte'); setTimeout(() => m.classList.remove('resalte'), 2200); try{ m.scrollIntoView({ block: 'center', behavior: 'smooth' }); }catch(e){} } };
@@ -5212,11 +5373,11 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-ubic
  * Abre Expedientes con exactamente estos filtros ("ELEGIBLE+ESTIMADA", "LEIDA+INSC:TRABADA", "SIN_UBICAR"…), sin
  * arrastrar los que había. La bajada de Expedientes los nombra, con "ver todas".
  */
-function abrirLista(filtros){
+function abrirLista(filtros){ return conPaso(() => {
   guardados = null; vaciarFiltros();
   for(const x of String(filtros).split('+')){ if(x.startsWith('INSC:')) $('fInsc').value = x.slice(5); else ponerFiltro(x); }
   marcarChips(); pagina = 0; pintarFiltrado(); ir('expedientes');
-}
+}); }
 /**
  * La planilla de trámites (SIA): cuántos elegibles estima (la cifra que manda, siempre rotulada «Estimado»), el reparto
  * —elegibles con y sin resolución, no elegibles y sin fecha; aparte, los anulados o archivados y lo ya leído—, cuánto
@@ -5322,7 +5483,7 @@ function pintarPlanilla(){
     + `. El cruce es por nombre: antes de dar uno por no inscripto, falta confirmarlo.${puedeCargar() ? ' <a href="#" data-ir="cargar">Más en Cargar y cruzar</a>' : ''}`;
 }
 ['siaReparto','siaPadronCuerpo'].forEach(id => $(id).addEventListener('click', e => { const t = e.target.closest('[data-lista]'), b = e.target.closest('[data-ir]');
-  if(t){ e.preventDefault(); abrirLista(t.dataset.lista); } else if(b){ e.preventDefault(); ir(b.dataset.ir); } }));
+  if(t){ e.preventDefault(); abrirLista(t.dataset.lista); } else if(b){ e.preventDefault(); irPaso(b.dataset.ir); } }));
 /**
  * Lo que se está viendo, para abrir con Excel (en la web, el kit y el modo suelto, siempre con los filtros puestos):
  * títulos y valores con los mismos nombres de la pantalla, fechas dd/mm/aaaa y, en cada fila, de dónde sale: la
@@ -5396,6 +5557,9 @@ $('btnSIALista').addEventListener('click', () => {
 let visorTarea = 0;
 let visorReg = null;   // la resolución cuyo PDF está abierto: al abrir la ficha de otra, el visor se cierra
 async function abrirVisor(ds){
+  const dsCopia = Object.assign({}, ds);
+  navPaso({ tipo: 'visor', vivo: () => !$('visor').classList.contains('oculto'), reemplaza: t => t.vivo(), etiqueta: 'Cerrar el PDF',
+    deshacer(){ cerrarVisor(); }, rehacer(){ if(vistaActual() === 'expedientes') abrirVisor(dsCopia); } });
   const yo = ++visorTarea; visorReg = ds.reg || null;
   $('visor').classList.remove('oculto'); document.body.classList.add('con-visor');
   $('visorTitulo').textContent = ds.exp ? 'Expediente ' + ds.exp : (ds.nombre || 'Resolución original');
@@ -5428,6 +5592,7 @@ async function abrirVisor(ds){
 function cerrarVisor(){
   visorTarea++; visorReg = null; $('visor').classList.add('oculto'); document.body.classList.remove('con-visor'); $('visorPaginas').innerHTML = '';
   const det = fichaAbierta(); if(det) try{ det.previousElementSibling.scrollIntoView({ block: 'start' }); }catch(e){}
+  navRevisar();
 }
 $('visorCerrar').addEventListener('click', cerrarVisor);
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('visor').classList.contains('oculto')) cerrarVisor(); });
@@ -5689,7 +5854,8 @@ $('invDetalle').addEventListener('toggle', () => {
  * Abre la ficha de un expediente: lo busca en la tabla, despliega su detalle y lo trae a la vista. Los filtros que había
  * quedan guardados y vuelven al salir de Expedientes (al volver al mapa, por ejemplo).
  */
-function abrirExpediente(hash, reg){
+function abrirExpediente(hash, reg){ return conPaso(() => abrirExpediente1(hash, reg)); }
+function abrirExpediente1(hash, reg){
   const r = reg || registros.find(x => x.hash === hash); if(!r) return;   // reg: el registro mismo (un archivo suelto puede no traer hash)
   if(mapa) mapa.closePopup();
   if(!guardados) guardados = estadoFiltros();
@@ -5705,12 +5871,13 @@ function abrirExpediente(hash, reg){
     if(fila && !(fila.nextElementSibling && fila.nextElementSibling.classList.contains('det'))) fila.click();
     const f = document.querySelector(`#filas tr.fila[data-i="${idx}"]`);
     if(f){ f.classList.add('rc-resalte'); setTimeout(() => f.classList.remove('rc-resalte'), 2200); try{ f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }catch(e){} }
+    navAnotarFicha();
   }, 80);
 }
 document.addEventListener('click', e => { const a = e.target.closest('[data-abrir]'); if(!a) return; e.preventDefault(); abrirExpediente(a.dataset.abrir); });
 /** Los expedientes de una misma parcela, juntos en la lista (se buscan por la cuenta). Lo que se estaba viendo vuelve con "volver". */
 document.addEventListener('click', e => { const a = e.target.closest('[data-cuenta]'); if(!a) return; e.preventDefault();
-  if(mapa) mapa.closePopup(); if(!guardados) guardados = estadoFiltros(); ir('expedientes'); vaciarFiltros(); pagina = 0; $('buscar').value = a.dataset.cuenta; pintarFiltrado(); });
+  conPaso(() => { if(mapa) mapa.closePopup(); if(!guardados) guardados = estadoFiltros(); ir('expedientes'); vaciarFiltros(); pagina = 0; $('buscar').value = a.dataset.cuenta; pintarFiltrado(); }); });
 /** Lleva a la tabla de Expedientes filtrada por estado en el Registro, para ver cuáles son. Las tarjetas del Registro cuentan lo leído. */
 /** Los nombres de Catastro y los del inventario difieren en abreviaturas: Gral./General, Pte./Presidente. */
 const CLAVE_DEP = new Map();   // son 26 departamentos: se normaliza cada nombre una sola vez
@@ -5765,11 +5932,19 @@ function salirPantallaCompleta(){
 }
 function pantallaCompleta(){
   if(enPantallaCompleta()) return salirPantallaCompleta();
-  const panel = $('panelMapa');
+  const panel = $('panelMapa'), desde = Date.now();
+  // Un paso: «atrás» sale. (Entrar tarda un momento: mientras tanto cuenta como adentro.)
+  navPaso({ tipo: 'completa', vivo(){ return enPantallaCompleta() || (!this.entro && Date.now() - desde < 1200); }, etiqueta: 'Salir de la pantalla completa',
+    deshacer(){ salirPantallaCompleta(); }, rehacer(){ if(mapaVisible()) pantallaCompleta(); } });
   const respaldo = () => { panel.classList.add('completo'); document.body.classList.add('mapa-completo'); alCambiarPantallaCompleta(); };
   if(panel.requestFullscreen) panel.requestFullscreen().catch(respaldo); else respaldo();
 }
-function alCambiarPantallaCompleta(){ marcarPantallaCompleta(); if(mapa) setTimeout(() => mapa.invalidateSize(), 80); }
+function alCambiarPantallaCompleta(){
+  marcarPantallaCompleta(); if(mapa) setTimeout(() => mapa.invalidateSize(), 80);
+  // Ya entró: desde ahora, el paso sigue a la vista solo mientras dure la pantalla completa. Al salir (Esc, el botón), se saca su entrada.
+  const p = NAV.pila[NAV.prof - 1]; if(p && p.tipo === 'completa' && enPantallaCompleta()) p.entro = true;
+  if(!enPantallaCompleta()) navRevisar();
+}
 document.addEventListener('fullscreenchange', alCambiarPantallaCompleta);
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('panelMapa').classList.contains('completo')) salirPantallaCompleta(); });
 function iniciarMapa(){
@@ -5921,9 +6096,9 @@ function pintarMapa(){
 }
 /** "ver los de esta localidad en la lista" (globo con muchos): la lista con los mismos filtros, más esa localidad. */
 document.addEventListener('click', e => { const a = e.target.closest('[data-ver-loc]'); if(!a) return; e.preventDefault();
-  if(mapa) mapa.closePopup(); guardados = estadoFiltros();
+  conPaso(() => { if(mapa) mapa.closePopup(); guardados = estadoFiltros();
   const s = $('fLoc'), v = a.dataset.verLoc; $('fDep').value = ''; $('fSec').value = ''; if(![...s.options].some(o => o.value === v)) s.add(new Option(v, v)); s.value = v;
-  ir('expedientes'); pagina = 0; pintarFiltrado(); });
+  ir('expedientes'); pagina = 0; pintarFiltrado(); }); });
 
 $('expJson').addEventListener('click', () => descargar(JSON.stringify({ sistema: 'Relevamiento Ley Pierri', autor: 'Baltasar Corna Fantin', organismo: 'Escribanía General de Gobierno de Córdoba', fecha: new Date().toISOString(), origen: origenNombre, config: config(), resumen: resumenSrv, resultados: registros }, null, 1), 'relevamiento_ley_pierri.json', 'application/json'));
 /**

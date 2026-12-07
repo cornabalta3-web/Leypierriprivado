@@ -381,6 +381,15 @@ function estado(pg) {
     return e;
   });
 }
+/**
+ * Lo que tiene que decir el cartel de una burbuja, armado acá: «109 expedientes ubicados solo por la localidad: 80
+ * elegibles, 20 no elegibles, 9 sin fecha» (singular y plural; lo que es cero no se nombra). Y las partes suman la cantidad.
+ */
+function composicionBurbuja(b) {
+  if (b.e + b.no + b.s !== b.n) return 'no suman: ' + [b.e, b.no, b.s, b.n].join('/');
+  const p = [b.e && `${ar(b.e)} ${b.e === 1 ? 'elegible' : 'elegibles'}`, b.no && `${ar(b.no)} ${b.no === 1 ? 'no elegible' : 'no elegibles'}`, b.s && `${ar(b.s)} sin fecha`].filter(Boolean).join(', ');
+  return `${ar(b.n)} ${b.n === 1 ? 'expediente ubicado' : 'expedientes ubicados'} solo por la localidad: ${p}`;
+}
 const hex = c => String(c || '').toUpperCase();
 const rgbDe = h => { h = String(h).trim().replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
 const rgbTexto = c => (String(c).match(/\d+(\.\d+)?/g) || []).slice(0, 3).map(Number);
@@ -503,18 +512,21 @@ async function probarMapa(pg, D, quien) {
     mal.length ? JSON.stringify(mal[0]) : [...new Set(A.puntos.map(p => p.res + '/' + p.cert))].sort().join(' · '));
   // Las burbujas: los que solo tienen la localidad, una por localidad, con su cantidad y su composición.
   const aprox = x.aprox, locs = Object.keys(aprox);
-  const malB = A.burbujas.filter(b => { const a = aprox[b.loc]; return !a || a.n !== b.n || a.e !== b.e || a.no !== b.no || a.s !== b.s || b.hashes.some(h => !a.hashes[h]) || !b.lineas.includes('ubicación aproximada: la localidad')
-    || !b.lineas[0].endsWith(`: ${ar(b.n)} ${b.n === 1 ? 'expediente' : 'expedientes'}`) || !(b.e ? b.lineas[1].includes(`${ar(b.e)} ${b.e === 1 ? 'elegible' : 'elegibles'}`) : true); });
+  const malB = A.burbujas.filter(b => { const a = aprox[b.loc]; return !a || a.n !== b.n || a.e !== b.e || a.no !== b.no || a.s !== b.s || b.hashes.some(h => !a.hashes[h]) || b.lineas[1] !== composicionBurbuja(b); });
   // El orden en que se dibujan: lo firme encima de lo estimado y, dentro de cada certeza, por el registro (no los elegibles siempre encima).
   const CERT = ['estimado', 'leido', 'controlado'], enOrden = A.puntos.every((p, i) => !i || CERT.indexOf(A.puntos[i - 1].cert) < CERT.indexOf(p.cert) || (A.puntos[i - 1].cert === p.cert && A.puntos[i - 1].hash < p.hash));
   control(`${quien}: los puntos se dibujan con lo firme encima y, dentro de cada certeza, mezclados los resultados (por el registro)`, enOrden, A.puntos.slice(0, 6).map(p => p.cert[0] + p.res[0]).join(' '));
-  control(`${quien}: los que solo tienen la localidad van en una burbuja por localidad, con la cantidad, la composición y «ubicación aproximada: la localidad»`, A.burbujas.length === locs.length && locs.length > 0 && !malB.length
+  control(`${quien}: los que solo tienen la localidad van en una burbuja por localidad, con la cantidad y la composición dichas con palabras («N expedientes ubicados solo por la localidad: …»), que suman la cantidad`, A.burbujas.length === locs.length && locs.length > 0 && !malB.length
     && A.puntos.every(p => !Object.values(aprox).some(a => a.hashes[p.hash])), A.burbujas.map(b => `${b.loc}: ${b.n} (${b.e}/${b.no}/${b.s})`).join(' · '));
-  const enBurb = await pg.evaluate(() => [...document.querySelectorAll('#rsMapaL [data-burbuja]')].map(e => e.querySelector('b').textContent));
-  control(`${quien}: la burbuja lleva la cantidad adentro`, enBurb.length === A.burbujas.length && A.burbujas.every(b => enBurb.includes(ar(b.n))), enBurb.join(', '));
+  const enBurb = await pg.evaluate(() => [...document.querySelectorAll('#rsMapaL [data-burbuja]')].map(e => { const b = e.querySelector('b'), u = b.querySelector('small'), r = e.getBoundingClientRect(), ru = u ? u.getBoundingClientRect() : null;
+    return { n: b.firstChild ? b.firstChild.textContent : '', unidad: u ? u.textContent : '', entra: !!ru && ru.width > 0 && ru.left >= r.left && ru.right <= r.right && ru.bottom <= r.bottom, aria: e.getAttribute('aria-label') || '', k: e.dataset.burbuja }; }));
+  control(`${quien}: la burbuja lleva adentro la cantidad con su unidad («exp.»), que entra en el círculo: nunca un número suelto`, enBurb.length === A.burbujas.length && A.burbujas.every(b => enBurb.some(x => x.k === b.k && x.n === ar(b.n) && x.unidad === 'exp.' && x.entra)),
+    enBurb.map(x => `${x.n} ${x.unidad}${x.entra ? '' : ' (no entra)'}`).join(', '));
+  control(`${quien}: el rótulo accesible de la burbuja dice que son expedientes ubicados solo por la localidad, con la composición`, A.burbujas.every(b => { const x = enBurb.find(y => y.k === b.k); return x && x.aria.startsWith(b.lineas[0] + '. ' + composicionBurbuja(b) + '. '); }),
+    (enBurb[0] || {}).aria);
   control(`${quien}: dice cuántos quedan sin ubicar, y la leyenda nombra las marcas y la burbuja`, A.sinUbicar === x.sinCoord && (x.sinCoord ? A.cabTexto.includes(`${ar(x.sinCoord)} sin ubicar`) : true)
     && /estimado con la planilla/.test(A.cabTexto) === A.puntos.concat(A.burbujas.flatMap(b => b.hashes.map(h => ({ cert: aprox[b.loc].hashes[h].cert })))).some(p => p.cert === 'estimado')
-    && /burbuja: ubicación aproximada/.test(A.cabTexto) && !/punteado: estimado$|rayado/.test(A.cabTexto) && /Tocá un punto para abrir su ficha/.test(A.nota), A.cabTexto.slice(-150));
+    && /burbuja: expedientes sin parcela \(todos los resultados\), en el punto de su localidad/.test(A.cabTexto) && !/punteado: estimado$|rayado/.test(A.cabTexto) && /Tocá un punto para abrir su ficha/.test(A.nota), A.cabTexto.slice(-150));
   // El color de verdad, en los píxeles: el centro de los puntos sueltos (sin otro cerca ni una burbuja encima).
   const libres = pts => vecinos(pts.filter(p => p.x > 12 && p.y > 12 && p.x < A.tam[0] - 12 && p.y < A.tam[1] - 24)).filter(p => p.nn > 2 * p.r + 3 && A.burbujas.every(b => Math.hypot(b.x - p.x, b.y - p.y) > 40));
   const sueltos = libres(A.puntos);
@@ -569,7 +581,7 @@ async function probarMapa(pg, D, quien) {
   if (B) {
     await pg.hover(`#rsMapaL [data-burbuja="${B.k}"]`); await pg.waitForTimeout(150);
     const TB = (await estado(pg)).tip || '';
-    control(`${quien}: el cartel de la burbuja dice la localidad, la cantidad, la composición y que la ubicación es aproximada`, TB.split('\n')[0] === B.lineas[0] && TB.includes('ubicación aproximada: la localidad') && /Tocá para verlos uno por uno/.test(TB), TB.replace(/\n/g, ' | '));
+    control(`${quien}: el cartel de la burbuja dice la localidad y, con palabras, cuántos expedientes son ubicados solo por la localidad y de qué resultado`, TB.split('\n')[0] === B.lineas[0] && TB.split('\n')[1] === composicionBurbuja(B) && /Tocá para verlos uno por uno/.test(TB), TB.replace(/\n/g, ' | '));
     await pg.click(`#rsMapaL [data-burbuja="${B.k}"]`); await pg.waitForTimeout(250); await esperarMapa(pg);
     const F = await estado(pg), fl = F.flor || { puntos: [] }, a = aprox[B.loc];
     control(`${quien}: tocar una burbuja de ${B.n} los abre como una flor: uno por expediente, los mismos, y la burbuja deja su lugar`, !!F.flor && fl.puntos.length === B.n && fl.puntos.every(p => a.hashes[p.hash]) && new Set(fl.puntos.map(p => p.hash)).size === B.n
@@ -714,7 +726,7 @@ function cartelCortado(pg) {
 }
 /** Las burbujas como se ven: el centro y el diámetro de cada una, y cuáles se pisan con otra. */
 function burbujasEnPantalla(pg) {
-  return pg.evaluate(() => { const B = [...document.querySelectorAll('#rsMapaL [data-burbuja]')].filter(e => e.style.opacity !== '0').map(e => { const r = e.getBoundingClientRect(); return { k: e.dataset.burbuja, partes: Number(e.dataset.partes), n: e.querySelector('b').textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width }; });
+  return pg.evaluate(() => { const B = [...document.querySelectorAll('#rsMapaL [data-burbuja]')].filter(e => e.style.opacity !== '0').map(e => { const r = e.getBoundingClientRect(); return { k: e.dataset.burbuja, partes: Number(e.dataset.partes), n: e.querySelector('b').firstChild.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width }; });
     let pisadas = 0, mismas = 0; B.forEach((a, i) => B.forEach((b, j) => { if (j <= i) return; const dist = Math.hypot(a.x - b.x, a.y - b.y); if (dist < 0.5) mismas++; if (dist < (a.d + b.d) / 2) pisadas++; }));
     return { B, pisadas, mismas }; });
 }
@@ -756,7 +768,7 @@ async function probarDificiles(nav, o) {
     await tocarLugar(pg, -31.42, -64.19); await esperarMapa(pg);
     const A = await estado(pg), nAprox = Object.values(dep.CAPITAL.aprox).reduce((a, x) => a + x.n, 0), BP = await burbujasEnPantalla(pg);
     control(`${q}: tres nombres de localidad en el mismo punto van en una sola burbuja con todos (ninguna tapa a otra)`, A.dep === 'CAPITAL' && nAprox === 445 && A.burbujas.length === 1 && A.burbujas[0].n === 445 && BP.mismas === 0
-      && A.burbujas[0].nombres.length === 3 && A.burbujas[0].lineas[0] === 'Cordoba (y 2 nombres más): 445 expedientes', A.burbujas.map(b => `${b.lineas[0]}`).join(' · '));
+      && A.burbujas[0].nombres.length === 3 && A.burbujas[0].lineas[0] === 'Cordoba (y 2 nombres más)' && A.burbujas[0].lineas[1] === composicionBurbuja(A.burbujas[0]), A.burbujas.map(b => `${b.lineas[0]}`).join(' · '));
     await foto(pg, o.capturas, `dificiles_capital_${ancho}`);
     // P2. La lista que abre tiene esos mismos 445 (no los 537 de la localidad), y lo dice entre los filtros.
     await pg.click('#rsMapaL [data-burbuja]'); await pg.waitForTimeout(600);
@@ -775,7 +787,7 @@ async function probarDificiles(nav, o) {
       && /6 con la parcela en otro departamento/.test(P.cabTexto), `${P.puntos.length} puntos · ${P.fuera} fuera · ${P.cabTexto.slice(-60)}`);
     const B1 = await burbujasEnPantalla(pg);
     control(`${q}: con 31 localidades pegadas, las burbujas que se pisarían van juntas: ninguna pisa a otra, suman todos y dicen cuántas localidades`, P.burbujas.length < 31 && B1.pisadas === 0 && P.burbujas.reduce((a, b) => a + b.n, 0) === nApP
-      && P.burbujas.reduce((a, b) => a + b.partes, 0) === 31 && P.burbujas.some(b => b.partes > 1 && new RegExp(`^${b.partes} localidades: `).test(b.lineas[0]) && /Tocá para acercar/.test(b.lineas.join(' '))),
+      && P.burbujas.reduce((a, b) => a + b.partes, 0) === 31 && P.burbujas.some(b => b.partes > 1 && b.lineas[0] === `${b.partes} localidades` && b.lineas[1] === composicionBurbuja(b) && /Tocá para acercar/.test(b.lineas.join(' '))),
       `${P.burbujas.length} burbujas de 31 localidades · ${B1.pisadas} pisadas · ${P.burbujas.reduce((a, b) => a + b.n, 0)} / ${nApP}`);
     await foto(pg, o.capturas, `dificiles_punilla_${ancho}`);
     if (ancho === 1360) {
