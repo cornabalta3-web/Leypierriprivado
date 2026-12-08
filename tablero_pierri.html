@@ -2605,6 +2605,10 @@ const puedeCargar = () => !YO || !YO.permisos || !!YO.permisos.cargar;
 /** Al entrar: con datos, el Resumen; sin datos, lo primero que hay que cargar (la planilla en la web, los PDF en el kit). */
 const vistaInicial = () => registros.length || !puedeCargar() ? 'resumen' : WEB ? 'planilla' : 'cargar';
 function ir(v){
+  // «#expedientes?res=ELEGIBLE&loc=COSQUIN»: la pantalla y, después del «?», los filtros (filtrosDeDireccion).
+  const conQ = String(v || '').split('?'); v = conQ[0];
+  // (Abierto suelto, ir() corre una vez antes de que existan los filtros: ahí no se ponen; los pone el ir() del final, con HASH_INICIAL.)
+  if(conQ.length > 1 && (v === 'expedientes' || v === 'mapa')) try{ filtrosDeDireccion(conQ.slice(1).join('?')); }catch(e){ /* todavía no hay filtros */ }
   const vieja = VISTA_VIEJA[v]; if(vieja) v = vieja[0];
   if(!VISTAS.includes(v)) v = 'cargar';
   if(v === 'cargar' && !puedeCargar()) v = 'resumen';   // quien solo consulta no tiene nada que hacer en la carga
@@ -2633,6 +2637,7 @@ function ir(v){
   if(vieja && v === 'cargar' && vieja[2] && !(vieja[2] === 'detInv' && !(resumenSrv.inventario || {}).cargado)) verDetalle(vieja[2], true);
   if(vieja && v === 'cargar'){ const c = $(vieja[1]); if(c) setTimeout(() => { try{ c.scrollIntoView({ block: 'start' }); }catch(e){} }, 30); }
   pintarVolver();
+  DIR.lista = true;
 }
 /** Cambiar de pantalla por un toque de la persona: deja su entrada en el historial («atrás» vuelve). */
 const irPaso = v => conPaso(() => ir(v));
@@ -2656,13 +2661,66 @@ nuevaSesionNav();
 /** Con la pantalla de ingreso a la vista no hay pasos: el «atrás» no toca nada. */
 const navActivo = () => $('ingreso').classList.contains('oculto');
 function navReemplazar(v){
-  try{ const s = history.state; if(location.hash !== '#' + v || !s || s.pierri !== NAV.ses || s.i !== NAV.prof) history.replaceState({ pierri: NAV.ses, i: NAV.prof }, '', '#' + v); }
+  const h = hashDe(v);
+  try{ const s = history.state; if(location.hash !== h || !s || s.pierri !== NAV.ses || s.i !== NAV.prof) history.replaceState({ pierri: NAV.ses, i: NAV.prof }, '', h); }
   catch(e){ /* sin historial: queda la pila propia */ }
+}
+/*
+ * Los filtros en la dirección: en Expedientes (lista o mapa), después de la pantalla van los filtros puestos, para que al
+ * recargar la página (o al ingresar de nuevo, en la web) o al pasar el enlace vuelvan:
+ * #expedientes?res=ELEGIBLE,BORDE&loc=COSQUIN. Solo filtros de lista: el Resultado, el lugar, el próximo paso, la
+ * resolución, el Registro, los años, el orden. NUNCA lo escrito en el buscador ni un número de expediente, un nombre o un
+ * DNI: la dirección queda en el historial del navegador. Cada filtro que cambia reemplaza la entrada del historial (no
+ * suma un «atrás»); los pasos siguen siendo los de NAV.
+ */
+const DIR = { lista: false };   // la dirección se reescribe recién después de la primera pantalla (la inicial la lee ir())
+const DIR_SEL = [['dep', 'fDep'], ['loc', 'fLoc'], ['sec', 'fSec'], ['reg', 'fInsc'], ['desde', 'fAnioD'], ['hasta', 'fAnioH']];
+const DIR_ORDEN = ['expediente', 'rogante', 'posee_desde', 'clasif', 'localidad', 'manzana', 'fuente', 'cargado', 'paso'];
+/** La dirección de una pantalla: «#resumen», o «#expedientes?…» con los filtros puestos. */
+function hashDe(v){
+  if(v !== 'expedientes' && v !== 'mapa') return '#' + v;
+  try{ return '#' + v + consultaFiltros(); }catch(e){ return '#' + v; }   // (abierto suelto, antes de que existan los filtros)
+}
+function consultaFiltros(){
+  const q = new URLSearchParams();
+  if(F.elig !== 'TODOS') q.set('res', F.elig);
+  for(const g of ['origen', 'lect', 'ctrl']) if(F[g]) q.set(g, F[g]);
+  if(F.paso) q.set('paso', F.paso.slice(5));
+  if(F.res) q.set('resol', F.res);
+  for(const [k, id] of DIR_SEL){ const e = $(id); if(e && e.value) q.set(k, e.value); }
+  if($('fSinUbicar').checked) q.set('sinmapa', '1');
+  if(orden.k !== 'localidad' || !orden.asc) q.set('orden', orden.k + (orden.asc ? '' : ',desc'));
+  const t = q.toString().replace(/%2C/gi, ',');
+  return t ? '?' + t : '';
+}
+/** Pone los filtros que trae la dirección (lo que no se entiende se ignora). Lo de antes se vacía, también el buscador. */
+function filtrosDeDireccion(t){
+  let q; try{ q = new URLSearchParams(t); }catch(e){ return; }
+  guardados = null; vaciarFiltros();
+  const res = q.get('res'); if(res) F.elig = unirElig(res.split(','));
+  for(const g of ['origen', 'lect', 'ctrl']){ const x = q.get(g); if(x && GRUPO_DE[x] === g) F[g] = x; }
+  const paso = q.get('paso'); if(paso && GRUPO_DE['PASO_' + paso] === 'paso') F.paso = 'PASO_' + paso;
+  const rs = q.get('resol'); if(rs && GRUPO_DE[rs] === 'res') F.res = rs;
+  // Cada lugar se busca entre las opciones que dejó el anterior (departamento › localidad › sección), también sin tildes
+  // ni mayúsculas («RIO CUARTO» encuentra «RÍO CUARTO»). Lo que no está se pone igual (un enlace de antes de una carga).
+  for(const [k, id] of DIR_SEL){ const x = q.get(k), s = $(id); if(!x || !s) continue;
+    if(registros.length && id !== 'fInsc') poblarFiltros();
+    const op = [...s.options].find(o => o.value === x) || [...s.options].find(o => o.value && P.normalizarTexto(o.value) === P.normalizarTexto(x));
+    if(op) s.value = op.value; else if(id !== 'fInsc'){ s.add(new Option(x, x)); s.value = x; } }   // el Registro tiene sus opciones fijas
+  $('fSinUbicar').checked = q.get('sinmapa') === '1';
+  const [ok, od] = String(q.get('orden') || '').split(','); if(DIR_ORDEN.includes(ok)) orden = { k: ok, asc: od !== 'desc' };
+  marcarChips(); pagina = 0;
+  if(registros.length) pintarFiltrado();
+}
+/** Después de tocar un filtro o el orden: la dirección dice lo que se ve (sin sumar un «atrás»). */
+function dirActualizar(){
+  if(!DIR.lista || !navActivo() || NAV.aplicando || NAV.enPaso || NAV.ignorar != null || NAV.esperando) return;
+  const v = vistaActual(); if(v === 'expedientes' || v === 'mapa') navReemplazar(v);
 }
 /** Agrega un paso. otra: true cuando el navegador ya agregó la entrada (una dirección escrita a mano): solo se le pone el número. */
 function navEmpujar(paso, otra){
   NAV.pila.length = NAV.prof; NAV.pila.push(paso); NAV.prof++;
-  const est = { pierri: NAV.ses, i: NAV.prof }, h = '#' + (vistaActual() || '');
+  const est = { pierri: NAV.ses, i: NAV.prof }, h = hashDe(vistaActual() || '');
   if(!NAV.sinHistoria) try{ if(otra) history.replaceState(est, '', h); else history.pushState(est, '', h); }catch(e){ NAV.sinHistoria = true; }
   pintarVolver();
 }
@@ -2749,7 +2807,7 @@ function alNavegar(){
     NAV.ignorar = null;
     if(s.i === NAV.prof) return;   // ya está (el hashchange que sigue al popstate)
     const atras = s.i < NAV.prof, hizo = moverA(s.i);
-    if(vistaActual() && location.hash !== '#' + vistaActual()) navReemplazar(vistaActual());
+    if(vistaActual() && location.hash !== hashDe(vistaActual())) navReemplazar(vistaActual());
     // Si lo que se deshizo ya no se veía, se sigue hasta algo que sí: un «atrás» siempre hace algo.
     if(atras && !hizo){ const j = navUltimoVivo(); if(j > 0) history.go(-(NAV.prof - (j - 1))); else pintarVolver(); return; }
     navLimpiar(); return;
@@ -4154,6 +4212,7 @@ function pintarFiltrado(){
   $('fRes').closest('.grupo').classList.toggle('oculto', !hayPlan && !F.res);
   pintarEtiquetas(); pintarAclaraExp();
   pintarTabla(); if(mapaVisible()) pintarMapa();
+  dirActualizar();
 }
 /** La bajada de Expedientes: que el resultado es solo la antigüedad de la posesión, con el criterio en uso. */
 function pintarAclaraExp(){
@@ -5433,9 +5492,9 @@ const valorOrden = (r, k) => { const d = r.derivado;
   switch(k){ case 'expediente': return d.expediente || null; case 'rogante': return d.rogante_principal || null; case 'posee_desde': return d.posee_desde || null;
     case 'clasif': return ORDEN_CLASE[cl(d)] ?? null; case 'localidad': { const l = loc(d); return l === '(SIN LOCALIDAD)' ? null : l; } case 'manzana': return mz(d) || null;
     case 'fuente': return ORDEN_FUENTE[r.fuente] ?? null; case 'cargado': return r.cargado_en || null; case 'paso': { const p = proximoPaso(r); return p ? PASOS.indexOf(p) : null; } default: return null; } };
-document.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => { if(orden.k === th.dataset.k) orden.asc = !orden.asc; else orden = { k: th.dataset.k, asc: true }; pintarTabla(); }));
+document.querySelectorAll('th[data-k]').forEach(th => th.addEventListener('click', () => { if(orden.k === th.dataset.k) orden.asc = !orden.asc; else orden = { k: th.dataset.k, asc: true }; pintarTabla(); dirActualizar(); }));
 // La tabla tiene tres columnas: lo que no tiene cabecera propia (Lugar, Nombre, Posee desde) se ordena con «Ordenar por».
-$('ordenPor').addEventListener('change', e => { const [k, a] = e.target.value.split(':'); orden = { k, asc: a === '1' }; pagina = 0; pintarTabla(); });
+$('ordenPor').addEventListener('change', e => { const [k, a] = e.target.value.split(':'); orden = { k, asc: a === '1' }; pagina = 0; pintarTabla(); dirActualizar(); });
 /**
  * La lista en el orden elegido. La clave de orden se calcula una vez por fila, no en cada comparación. Lo que no tiene
  * el dato va al final; a igual valor, primero lo que tiene fecha de posesión y después por número de expediente.
