@@ -4121,8 +4121,8 @@ function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec
   aD: Number($('fAnioD').value), aH: Number($('fAnioH').value), q: palabrasBusca($('buscar').value) }; }
 /**
  * Lo escrito en el buscador, en palabras: cada una tiene que estar, en cualquier orden y sin importar mayúsculas ni tildes
- * («ESCUDERO COSQUIN» encuentra a Escudero en Cosquín). Lo que va pegado con guión o barra queda junto, como una frase:
- * «0999-705640/2011» y «0999-705640-2011» buscan ese expediente y no cualquiera que tenga esos tres números.
+ * («ESCUDERO COSQUIN» encuentra a Escudero en Cosquín). Lo que va pegado con guión o barra queda junto, como una frase: un
+ * número de expediente escrito con barra o con guiones busca ese expediente, y no cualquiera que tenga esos tres números.
  */
 function palabrasBusca(t){ return [...new Set(String(t || '').split(/\s+/).map(P.normalizarTexto).filter(Boolean))]; }
 // El texto en que se busca, normalizado una vez por expediente: con la planilla son decenas de miles.
