@@ -733,6 +733,15 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #filas .fila-lugar .ver-mapa{font-weight:600}
 #filas td.res .tag{white-space:normal}
 #filas .fila-desde{margin-top:5px;color:var(--texto2);font-size:12.5px}
+.anio-aprox{cursor:help;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--texto3)}
+#filas .fila-reg{margin-top:3px;color:var(--texto2);font-size:12px}
+.ficha-reg{margin:8px 0 0;font-size:13px;color:var(--texto2)} .ficha-reg span{color:var(--texto-medio);font-weight:600}
+/* El número de expediente es un botón: abre la ficha (con el teclado también). */
+#filas button.nro{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;border-radius:4px;min-height:0}
+#filas button.nro:hover{text-decoration:underline;text-underline-offset:3px}
+#filas button.nro:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+#v-lista th>button.th-orden{all:unset;cursor:pointer;border-radius:4px}
+#v-lista th>button.th-orden:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 @media (min-width:901px){#filas>tr.fila>td{padding:10px 14px}}
 /* En el teléfono cada fila es una tarjeta: arriba quién y dónde; abajo, el resultado y el próximo paso, uno al lado del otro. */
 @media (max-width:600px){
@@ -1482,7 +1491,7 @@ details.con-cuidado .acciones{margin-top:12px}
         <div class="tabla-scroll">
           <table>
             <thead><tr>
-              <th class="c-exp" data-k="expediente">Expediente</th><th class="c-res" data-k="clasif">Resultado</th><th class="c-paso" data-k="paso">Próximo paso</th>
+              <th class="c-exp" data-k="expediente"><button type="button" class="th-orden">Expediente</button></th><th class="c-res" data-k="clasif"><button type="button" class="th-orden">Resultado</button></th><th class="c-paso" data-k="paso"><button type="button" class="th-orden">Próximo paso</button></th>
             </tr></thead>
             <tbody id="filas"></tbody>
           </table>
@@ -5510,17 +5519,23 @@ function tagDe(c, est, ctrl, d, sinLeer){
   const titulo = est ? 'estimado con la planilla de trámites: no se leyó la resolución' : ctrl ? 'con la resolución leída y controlada contra el documento' : sinLeer ? 'PDF cargado, sin leer del todo' : 'con la resolución leída, todavía sin controlar';
   return `<span class="tag ${col}${est ? ' tag-est' : ctrl ? ' tag-ctrl' : sinLeer ? ' tag-sinleer' : ''}" title="${titulo}">${ctrl ? '<span class="tilde-c" aria-hidden="true">✓</span>' : ''}${conEstimado(texto, est)}</span>`;
 }
-function tagInsc(d){
-  const i = d.inscripcion; if(!i || cerrado(d)) return '';   // un trámite anulado o archivado no se cuenta: sin etiqueta del Registro
-  // Un trámite que la planilla no registra con resolución no tiene nada que inscribir: no lleva etiqueta del Registro
+/**
+ * El estado en el Padrón del Registro, en su línea aparte y rotulado («Registro: no figura»), con letra gris y sin color:
+ * el rojo es de No elegible, y esto no es el resultado. Las mismas palabras que el filtro Registro («Ambigua»).
+ */
+const REGISTRO_LINEA = { INSCRIPTA: 'inscripta', PROVISORIA: 'provisoria', OBSERVADA: 'observada', NO_FIGURA_EN_PADRON: 'no figura', AMBIGUO: 'ambigua' };
+const REGISTRO_TITULO = { NO_FIGURA_EN_PADRON: 'el nombre no aparece en el Padrón cargado (el cruce es por nombre: falta confirmarlo)', AMBIGUO: 'el nombre aparece más de una vez en el Padrón, o el año no cierra: falta ver cuál es' };
+function registroDe(d){
+  const i = d.inscripcion; if(!i || cerrado(d)) return '';   // un trámite anulado o archivado no se cuenta: sin línea del Registro
+  // Un trámite que la planilla no registra con resolución no tiene nada que inscribir: no lleva línea del Registro
   // (si el nombre aparece en el Padrón, puede ser un homónimo u otro inmueble; lo dice la ficha).
   if(sinResolucionPlanilla(d)) return '';
-  const e = i.estado;
-  if(e === 'INSCRIPTA') return ' <span class="tag p-m">Inscripta</span>';
-  if(e === 'PROVISORIA' || e === 'OBSERVADA') return ` <span class="tag p-a">${e === 'PROVISORIA' ? 'Provisoria' : 'Observada'}</span>`;
-  if(e === 'NO_FIGURA_EN_PADRON') return ' <span class="tag p-r" title="el nombre no aparece en el Padrón cargado (cruce por nombre)">No figura en el Padrón</span>';
-  if(e === 'AMBIGUO') return ' <span class="tag p-g">Ambiguo</span>';
-  return '';
+  return REGISTRO_LINEA[i.estado] || '';
+}
+function tagInsc(d){
+  const t = registroDe(d); if(!t) return '';
+  const ti = REGISTRO_TITULO[d.inscripcion.estado];
+  return `<div class="mini fila-reg"${ti ? ` title="${esc(ti)}"` : ''}>Registro: ${esc(t)}</div>`;
 }
 // Lo que falta (sin localidad, sin fecha, sin número) vale null: queda al final en los dos sentidos.
 const ORDEN_CLASE = { ELEGIBLE: 0, ELEGIBLE_BORDE: 1, NO_ELEGIBLE_BORDE: 2, NO_ELEGIBLE: 3, NO_APLICA: 4 };
@@ -5545,7 +5560,9 @@ function ordenar(lista){
     .sort((a, b) => a[4] - b[4] || (a[0] == null) - (b[0] == null) || (a[0] == null ? 0 : cmp(a[0], b[0]) * dir) || a[1] - b[1] || cmp(a[2], b[2])).map(x => x[3]);
 }
 function pintarTabla(){
-  document.querySelectorAll('th[data-k]').forEach(th => { th.classList.toggle('orden', th.dataset.k === orden.k); th.classList.toggle('asc', th.dataset.k === orden.k && orden.asc); });
+  document.querySelectorAll('th[data-k]').forEach(th => { const si = th.dataset.k === orden.k; th.classList.toggle('orden', si); th.classList.toggle('asc', si && orden.asc);
+    if(si) th.setAttribute('aria-sort', orden.asc ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
+    const b = th.querySelector('.th-orden'); if(b) b.title = `Ordenar por ${b.textContent.toLowerCase()}${si ? (orden.asc ? ' (está de menor a mayor: tocá para darlo vuelta)' : ' (está de mayor a menor: tocá para darlo vuelta)') : ''}`; });
   $('ordenPor').value = orden.k + ':' + (orden.asc ? 1 : 0);
   const lista = ordenar(vista), total = lista.length;
   // Si la lista se achicó (otro corte, una revisión, el Padrón), la página tiene que seguir existiendo.
@@ -5588,12 +5605,13 @@ function pintarTabla(){
     // el enlace la abre y lo marca).
     const verMapa = enElMapa(r) ? `<a href="#" class="ver-mapa" data-ver-mapa="${esc(r.hash)}" title="Ver este expediente en el mapa">Ver en el mapa</a>`
       : `<a href="#" class="ver-mapa sin-ubicar" data-ver-mapa="${esc(r.hash)}" title="La ficha dice por qué">no está en el mapa</a>`;
-    // Desde cuándo posee: lo estimado con la planilla sale del año de ingreso menos la antigüedad declarada, «año aprox.».
+    // Desde cuándo posee: lo estimado con la planilla sale del año de ingreso menos la antigüedad declarada, «año aprox.»
+    // (el cartel lo explica).
     const pd = d.posee_desde, aprox = est || d.posee_desde_precision === 'anio';
     const desde = !pd || cerrado(d) ? '' : 'Posee desde ' + (aprox ? pd.slice(0, 4) + ', año aprox.' : d.posee_desde_precision === 'mes' ? pd.slice(5, 7) + '/' + pd.slice(0, 4) : pd.slice(8, 10) + '/' + pd.slice(5, 7) + '/' + pd.slice(0, 4));
     return `<tr class="fila ${d.revision && d.revision.revisado ? 'rev' : ''}" data-i="${registros.indexOf(r)}">
-      <td class="exp"><span class="nro">${esc(d.expediente || '—')}</span><div class="fila-nombre">${esc(d.rogante_principal || 'Sin nombre')}${d.cantidad_rogantes > 1 ? ` <span class="mini">+${d.cantidad_rogantes - 1}</span>` : ''}</div>${marcas ? `<div class="mini">${esc(marcas)}</div>` : ''}<div class="mini fila-lugar">${lugar ? `<span>${lugar}</span>` : ''}${donde ? `<span class="donde">${esc(donde)}</span>` : ''}<span>${verMapa}</span></div></td>
-      <td class="res">${tagDe(c, est, certeza(r) === 'controlado', d, marcaDe(r) === 'sinLeer')}${tagInsc(d)}${conDudas(r) ? ' <span class="tag p-r">Con dudas</span>' : ''}${desde ? `<div class="mini fila-desde">${esc(desde)}</div>` : ''}${!est && chocaConPlanilla(r) ? `<span class="nota-roja">la planilla estimaba ${esc(nombreClase(pe.clasificacion))}${pe.posee_desde ? ' (' + esc(pe.posee_desde.slice(0, 4)) + ')' : ''}</span>` : ''}</td>
+      <td class="exp"><button type="button" class="nro" aria-label="Abrir la ficha del expediente ${esc(d.expediente || 'sin número')}">${esc(d.expediente || '—')}</button><div class="fila-nombre">${esc(d.rogante_principal || 'Sin nombre')}${d.cantidad_rogantes > 1 ? ` <span class="mini">+${d.cantidad_rogantes - 1}</span>` : ''}</div>${marcas ? `<div class="mini">${esc(marcas)}</div>` : ''}<div class="mini fila-lugar">${lugar ? `<span>${lugar}</span>` : ''}${donde ? `<span class="donde">${esc(donde)}</span>` : ''}<span>${verMapa}</span></div></td>
+      <td class="res">${tagDe(c, est, certeza(r) === 'controlado', d, marcaDe(r) === 'sinLeer')}${conDudas(r) ? ' <span class="tag p-r">Con dudas</span>' : ''}${desde ? `<div class="mini fila-desde">${aprox ? `${esc(desde.replace(/, año aprox\.$/, ''))}, <span class="anio-aprox" title="${esc(AÑO_APROX[est ? 'est' : 'lei'])}">año aprox.</span>` : esc(desde)}</div>` : ''}${tagInsc(d)}${!est && chocaConPlanilla(r) ? `<span class="nota-roja">la planilla estimaba ${esc(nombreClase(pe.clasificacion))}${pe.posee_desde ? ' (' + esc(pe.posee_desde.slice(0, 4)) + ')' : ''}</span>` : ''}</td>
       <td class="paso">${pildoraPaso(proximoPaso(r))}</td>
     </tr>`;
   }).join('');
@@ -5696,6 +5714,7 @@ function cabFicha(r){
     <div class="ficha-top"><div class="ficha-quien"><span class="fq-exp">Expediente ${esc(d.expediente || 'sin número')}</span><h3>${nombre ? esc(nombre) : 'Sin nombre leído'}${d.cantidad_rogantes > 1 ? ` <span class="mini">y ${miles(d.cantidad_rogantes - 1)} más</span>` : ''}</h3>${donde ? `<p class="ficha-donde"><span>Dónde queda:</span> ${esc(donde)}</p>` : ''}<p class="mini">${esc(lugar)}</p></div>${m.arriba}</div>
     ${m.abajo}
     <div class="ficha-res-fila">${cajaResultado(r)}${escalera(r)}</div>
+    ${registroDe(d) ? `<p class="ficha-reg"><span>Registro:</span> ${esc(padronTexto(d))}</p>` : ''}
   </div>`;
 }
 /**
@@ -5721,6 +5740,9 @@ function escalera(r){
     : dudaIA(r) ? ['Controlar contra el PDF', 'duda', 'con dudas: la IA leyó otra cosa'] : rev.dudas ? ['Controlar contra el PDF', 'duda', 'con dudas'] : ['Controlar contra el PDF', '']);
   return `<ol class="escalera" aria-label="Certeza">${pasos.map(([t, cls, nota], i) => `<li class="esc ${cls}"><span class="pf-n" aria-hidden="true">${cls.includes('ctrl') ? '✓' : i + 1}</span><span class="pf-t">${esc(t)}${nota ? `<span class="mini">${esc(nota)}</span>` : ''}</span></li>`).join('')}</ol>`;
 }
+/** Por qué la fecha es un «año aproximado»: lo dice el cartel, en la lista y en la ficha. */
+const AÑO_APROX = { est: 'Año aproximado: sale de contar hacia atrás, desde la fecha de ingreso del trámite, los años de posesión que se declararon al iniciarlo. No es la fecha que fija la resolución.',
+  lei: 'Año aproximado: la resolución da el año, o cuántos años de posesión, y no el día.' };
 /** "2003" (año aproximado), "03/2003" o "14/03/2003": la fecha de posesión, corta, con la precisión que tiene. */
 function fechaCorta(d){
   if(!d.posee_desde) return '—';
@@ -5757,7 +5779,8 @@ function fechaQueManda(r){
   if(est && cerrado(d)) return d.posee_desde ? dos(`Posee desde <b>${esc(fechaCorta(d))}</b> (estimado)`, noSeEvalua) : dos('Sin fecha estimada', noSeEvalua);
   if(!d.posee_desde) return dos(`Sin fecha de posesión · ${corte}`, esc(est ? (d.sin_estimar || 'la planilla no trae con qué estimarla').replace(/^./, x => x.toUpperCase()) + '.' : r.fuente === 'texto_incompleto' ? 'Falta leer la resolución.' : 'La resolución leída no dice desde cuándo posee.'));
   const dist = cl(d) === 'NO_APLICA' ? '' : distanciaCorte(d, limiteIso, palabra);
-  return dos(`Posee desde <b>${esc(fechaCorta(d))}</b> · ${corte}`, esc((dist ? dist.replace(/^./, x => x.toUpperCase()) + '. ' : '') + de));
+  const aprox = est || d.posee_desde_precision === 'anio' ? ` <span class="anio-aprox" title="${esc(AÑO_APROX[est ? 'est' : 'lei'])}">(año aproximado)</span>` : '';
+  return dos(`Posee desde <b>${esc(fechaCorta(d))}</b>${aprox} · ${corte}`, esc((dist ? dist.replace(/^./, x => x.toUpperCase()) + '. ' : '') + de));
 }
 /** El botón para ver el PDF de lo leído, o por qué no está (en la web, si todavía no se guardó). sec: con borde. */
 function botonPdf(r, sec){
