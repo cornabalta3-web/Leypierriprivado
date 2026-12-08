@@ -113,6 +113,11 @@ input:disabled,select:disabled{background:var(--suave);color:var(--texto2);curso
 .oculto{display:none!important}
 .cargando-datos{display:flex;align-items:center;gap:16px;margin:48px auto;max-width:520px;padding:24px 28px;background:var(--blanco);border:1px solid var(--linea);border-radius:var(--r);box-shadow:0 1px 2px rgba(27,44,62,.04)}
 .cargando-datos>div{display:flex;flex-direction:column;gap:4px} .cargando-datos b{font-size:16px;font-weight:700} #cargandoPaso:empty{display:none}
+/* GitHub caído al traer los datos: un recuadro con «Probar de nuevo» en lugar de las pantallas (sin tarjetas vacías). */
+.error-datos{display:flex;flex-direction:column;gap:8px;margin:48px auto;max-width:520px;padding:24px 28px;background:var(--blanco);border:1px solid var(--linea);border-left:4px solid var(--ambar);border-radius:var(--r)}
+.error-datos b{font-size:17px;font-weight:700} .error-datos p{margin:0;color:var(--texto2)} .error-datos .acciones{margin-top:6px}
+.error-datos.oculto{display:none} body.error-carga main>.vista{display:none}
+.ing-error .ing-reintentar{display:block;margin-top:10px;padding:6px 12px;font-size:13px}
 .rueda{width:28px;height:28px;flex:none;border-radius:50%;border:3px solid var(--linea);border-top-color:var(--marca);animation:girar 1s linear infinite}
 :root[data-tema="oscuro"] .rueda{border-top-color:var(--acento)}
 @media (prefers-color-scheme: dark){:root:not([data-tema="claro"]) .rueda{border-top-color:var(--acento)}}
@@ -1262,7 +1267,8 @@ details.con-cuidado .acciones{margin-top:12px}
 
 <main>
   <div id="aviso"></div>
-  <div id="cargandoDatos" class="cargando-datos oculto" role="status" aria-live="polite"><span class="rueda" aria-hidden="true"></span><div><b>Cargando los datos…</b><span class="mini" id="cargandoPaso"></span><span class="mini">Con la planilla de trámites tarda unos segundos.</span></div></div>
+  <div id="cargandoDatos" class="cargando-datos oculto" role="status" aria-live="polite"><span class="rueda" aria-hidden="true"></span><div><b>Cargando los datos…</b><span class="mini" id="cargandoPaso"></span><span class="mini">Con la planilla de trámites tarda unos segundos.</span><span class="mini oculto" id="cargandoLento">GitHub está tardando más de lo normal. Si no termina en unos minutos, recargá la página.</span></div></div>
+  <div id="errorDatos" class="error-datos oculto" role="alert"></div>
 
   <section class="vista" id="v-cargar">
     <div class="cab"><div><h1>Cargar y cruzar</h1><p><span id="subCargar">Las tres fuentes que se cargan de vez en cuando, cada una con su último archivo.</span><span class="oculto" id="subDiscoCargar">El disco de SIPO y las tres fuentes que se cargan de vez en cuando.</span></p></div></div>
@@ -2865,10 +2871,21 @@ async function api(ruta, opciones){ if(WEB) return window.PIERRI_WEB.api(ruta, o
  * la pantalla queda vacía y parece que no anda. Aparece recién a los 250 ms, para que no parpadee cuando es rápido.
  */
 let cartelTimer = null;
+let cartelLento = null;
 function cartelCargando(si){
-  clearTimeout(cartelTimer);
-  if(si) cartelTimer = setTimeout(() => { document.body.classList.add('trayendo'); $('cargandoDatos').classList.remove('oculto'); }, 250);
+  clearTimeout(cartelTimer); clearTimeout(cartelLento); $('cargandoLento').classList.add('oculto');
+  if(si){ cartelTimer = setTimeout(() => { document.body.classList.add('trayendo'); $('cargandoDatos').classList.remove('oculto'); }, 250);
+    // GitHub lento: a los 20 segundos se dice, para que no parezca que la página se colgó.
+    cartelLento = setTimeout(() => $('cargandoLento').classList.remove('oculto'), 20000); }
   else { document.body.classList.remove('trayendo'); $('cargandoDatos').classList.add('oculto'); $('cargandoPaso').textContent = ''; }
+}
+/** El recuadro de «GitHub no está respondiendo» en lugar de las pantallas (err null lo saca). */
+function errorDatos(err, reintentar){
+  const c = $('errorDatos'); document.body.classList.toggle('error-carga', !!err); c.classList.toggle('oculto', !err);
+  if(!err) return;
+  c.innerHTML = `<b>${err.red ? 'No hay conexión con GitHub' : 'GitHub no está respondiendo'}</b><p>${err.red ? 'Revisá internet y probá de nuevo.' : 'Probá de nuevo en unos minutos.'} Lo que ya estaba guardado no se pierde.</p><div class="acciones"><button type="button" id="btnReintentarDatos">Probar de nuevo</button></div>`;
+  $('btnReintentarDatos').addEventListener('click', reintentar);
+  try{ $('btnReintentarDatos').focus(); }catch(e){}
 }
 window.addEventListener('pierri-web-cargando', e => { const t = String(e.detail || ''); if(t) $('cargandoPaso').textContent = t; });
 async function cargarDesdeServidor(volverATraer, fresca){
@@ -3174,7 +3191,12 @@ if(WEB) $('btnInicial').addEventListener('click', async () => {
     ['iniClave','iniClave2','iniToken'].forEach(id => $(id).value = ''); $('ingreso').classList.add('oculto'); window.__arrancar(); }
   catch(err){ errorIngreso(err.message); b.disabled = false; b.textContent = 'Crear y entrar'; }
 });
-function errorIngreso(t){ const e = $('ingError'); e.textContent = t; e.classList.toggle('oculto', !t); }
+/** El error del ingreso. reintentar: con GitHub caído, un botón «Probar de nuevo» que vuelve a intentar lo mismo. */
+function errorIngreso(t, reintentar){ const e = $('ingError'); e.textContent = t; e.classList.toggle('oculto', !t);
+  if(t && reintentar){ const b = document.createElement('button'); b.type = 'button'; b.className = 'sec ing-reintentar'; b.textContent = 'Probar de nuevo'; b.addEventListener('click', () => { errorIngreso(''); reintentar(); }); e.append(b); } }
+/** ¿GitHub no contesta (caído, desbordado o sin conexión)? Lo marca la web (caido); el kit no usa GitHub. */
+const githubCaido = err => !!(err && (err.caido || err.red));
+const GITHUB_CAIDO = 'GitHub no está respondiendo: probá de nuevo en unos minutos.';
 function aplicarPerfil(){
   $('pieUsuario').classList.remove('oculto');
   // En el teléfono se ven solo los íconos (en la barra de arriba): el nombre de cada botón queda en aria-label.
@@ -3187,7 +3209,7 @@ function aplicarPerfil(){
     if(cargando || (WEB && window.PIERRI_WEB.ocupado())){ avisar('Esperá a que termine lo que está en curso.', true); return; }
     const b = $('btnTraer'); b.disabled = true;
     cartelCargando(true);
-    try{ await cargarDesdeServidor(true); if(!resumenSrv.aviso_datos) avisar('Datos actualizados.'); }catch(err){ avisar('No se pudieron traer los datos: ' + err.message, true); } cartelCargando(false); b.disabled = false; });
+    try{ await cargarDesdeServidor(true); if(!resumenSrv.aviso_datos) avisar('Datos actualizados.'); }catch(err){ avisar(githubCaido(err) ? GITHUB_CAIDO + ' Lo que ya se ve sigue igual.' : 'No se pudieron traer los datos: ' + err.message, true); } cartelCargando(false); b.disabled = false; });
   $('btnSalir').addEventListener('click', async () => {
     if(WEB && window.PIERRI_WEB.ocupado()){ avisar('Esperá a que termine la carga que está en curso antes de cerrar la sesión.', true); return; }
     if(WEB && window.PIERRI_WEB.disco && window.PIERRI_WEB.disco.trabajando()){ avisar(window.PIERRI_WEB.disco.foto().estado === 'listando' ? 'Esperá a que termine de medir la carpeta del disco (puede tardar unos minutos); después pausalo y cerrá la sesión.' : 'Pausá el disco antes de cerrar la sesión.', true); return; }
@@ -3447,7 +3469,7 @@ $('btnIngresar').addEventListener('click', async () => {
     if(r.debe_cambiar){ YO = r; mostrarIngreso(true); return; }
     if(WEB){ $('ingClave').value = ''; $('ingreso').classList.add('oculto'); window.__arrancar(); return; }
     location.reload();
-  }catch(err){ errorIngreso(err.message); }
+  }catch(err){ errorIngreso(githubCaido(err) ? GITHUB_CAIDO : err.message, githubCaido(err) ? () => $('btnIngresar').click() : null); }
 });
 $('ingClave').addEventListener('keydown', e => { if(e.key === 'Enter') $('btnIngresar').click(); });
 $('btnCambiarClave').addEventListener('click', async () => {
@@ -3653,11 +3675,16 @@ if(SERVIDOR){
     if(r.verificacion) avisar('Configuración guardada. ' + (r.verificacion.ok ? 'La clave es válida (si la cuenta no tuviera crédito, se avisa al cargar).' : 'Pero ojo: ' + r.verificacion.texto + '.'), !r.verificacion.ok);
     else avisar('Configuración guardada.');
     await cargarDesdeServidor(); }catch(err){ avisar('Error: ' + err.message, true); } });
+  // Traer los datos al entrar. Con GitHub caído (o sin conexión) no queda una franja técnica ni tarjetas vacías: un
+  // recuadro en castellano llano con «Probar de nuevo», que vuelve a traerlos y abre la pantalla que se pedía.
+  const traerAlEntrar = () => { const h = location.hash.slice(1); cartelCargando(true); errorDatos(null);
+    cargarDesdeServidor().then(() => ir(h || vistaInicial())).catch(err => {
+      if(WEB && githubCaido(err)) return errorDatos(err, traerAlEntrar);
+      avisar((WEB ? 'No se pudieron abrir los datos: ' : 'No se pudo conectar con el programa: ') + err.message, true); ir('cargar'); })
+      .finally(() => cartelCargando(false)); };
   window.__arrancar = () => arrancarConSesion().then(ok => {
     if(!ok) return;                                   // hay que ingresar primero
-    cartelCargando(true);
-    cargarDesdeServidor().then(() => ir(location.hash.slice(1) || vistaInicial())).catch(err => { avisar((WEB ? 'No se pudieron abrir los datos: ' : 'No se pudo conectar con el programa: ') + err.message, true); ir('cargar'); })
-      .finally(() => cartelCargando(false));
+    traerAlEntrar();
     if(YO && (YO.permisos || {}).administrar) api('/api/usuarios').then(r => pintarUsuarios(r.usuarios)).catch(() => {});
   });
   window.__arrancar();
