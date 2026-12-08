@@ -4042,11 +4042,18 @@ let esperaBusqueda = null;
 $('buscar').addEventListener('input', () => { guardados = null; clearTimeout(esperaBusqueda); esperaBusqueda = setTimeout(() => { pagina = 0; pintarFiltrado(); }, 200); });
 /** Lo que hay elegido en los desplegables y el buscador, leído una sola vez por dibujo (no en cada una de las filas). */
 function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec: $('fSec').value, insc: $('fInsc').value, sinUbic: $('fSinUbicar').checked,
-  aD: Number($('fAnioD').value), aH: Number($('fAnioH').value), q: P.normalizarTexto($('buscar').value) }; }
+  aD: Number($('fAnioD').value), aH: Number($('fAnioH').value), q: palabrasBusca($('buscar').value) }; }
+/**
+ * Lo escrito en el buscador, en palabras: cada una tiene que estar, en cualquier orden y sin importar mayúsculas ni tildes
+ * («ESCUDERO COSQUIN» encuentra a Escudero en Cosquín). Lo que va pegado con guión o barra queda junto, como una frase:
+ * «0999-705640/2011» y «0999-705640-2011» buscan ese expediente y no cualquiera que tenga esos tres números.
+ */
+function palabrasBusca(t){ return [...new Set(String(t || '').split(/\s+/).map(P.normalizarTexto).filter(Boolean))]; }
 // El texto en que se busca, normalizado una vez por expediente: con la planilla son decenas de miles.
 const TEXTO_BUSCA = new WeakMap();
 const textoBusca = d => { let t = TEXTO_BUSCA.get(d); if(t === undefined){ const p = partesDonde(d);
-  t = P.normalizarTexto([d.expediente, d.rogantes_todos, d.dni_principal, (d.matriculas||[]).join(' '), d.geo && d.geo.cuenta_normalizada, loc(d), d.geo && d.geo.catastro && d.geo.catastro.nomenclatura_legible,
+  // Una palabra del buscador puede ser un pedazo de una palabra de acá (el principio de un apellido, parte de un número).
+  t = P.normalizarTexto([d.expediente, d.rogantes_todos, d.rogante_principal, d.dni_principal, (d.matriculas||[]).join(' '), d.geo && d.geo.cuenta_normalizada, loc(d), dep(d), d.geo && d.geo.catastro && d.geo.catastro.nomenclatura_legible,
     p.domicilio, p.barrio, p.designacion].join(' ')); TEXTO_BUSCA.set(d, t); } return t; };
 /**
  * ¿Pasa los filtros? ignorarLoc: sin la localidad elegida en el panel (la usaba el mapa); ignorarPaso: sin el próximo
@@ -4090,7 +4097,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
   if(fv.aD && !(ar >= fv.aD)) return false;
   if(fv.aH && !(ar <= fv.aH)) return false;
   if(!ignorarLoc && localidadSel && claveGrupo(d) !== localidadSel) return false;
-  if(fv.q && !textoBusca(d).includes(fv.q)) return false;
+  if(fv.q.length){ const t = textoBusca(d); if(!fv.q.every(w => t.includes(w))) return false; }
   return true;
 }
 
