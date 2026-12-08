@@ -1444,7 +1444,7 @@ details.con-cuidado .acciones{margin-top:12px}
           <div class="caja-f caja-lugar">
             <div class="grupo"><label for="fDep">Departamento</label><select id="fDep"><option value="">Todos</option></select></div>
             <div class="grupo"><label for="fLoc">Localidad</label><select id="fLoc"><option value="">Todas</option></select></div>
-            <div class="grupo"><label for="fSec">Sección o barrio</label><select id="fSec"><option value="">Todas</option></select></div>
+            <div class="grupo"><label for="fSec">Sección catastral</label><select id="fSec"><option value="">Todas</option></select></div>
             <label class="casilla" for="fSinUbicar"><input type="checkbox" id="fSinUbicar"> Solo los que no están en el mapa</label>
           </div>
           <div class="caja-f caja-paso"><span class="rotulo" id="rotPaso">Próximo paso</span>
@@ -3722,8 +3722,11 @@ function dondeTexto(d, conLocalidad){
   return [p.domicilio, p.barrio && (/^(B[°º]|barrio\b)/i.test(p.barrio) ? p.barrio : 'B° ' + p.barrio), mzl, conLocalidad && p.localidad].filter(Boolean).join(' · ');
 }
 const dep = d => (d.geo && d.geo.dep_nombre) || '(SIN DEPARTAMENTO)';
-/** Sección catastral: es la división interna de la planta urbana, lo más parecido a "barrio" que da Catastro. */
-const sec = d => { const c = d.geo && d.geo.catastro; return c && c.seccion ? `${loc(d)} · secc. ${c.circunscripcion}-${c.seccion}` : null; };
+/**
+ * Sección catastral: la división interna de la planta urbana que da Catastro (no es el barrio: el barrio, cuando se sabe,
+ * va en «Dónde queda»). Se dice con palabras, «COSQUIN · circ. 02 · secc. 29», y no con el código pegado «02-29».
+ */
+const sec = d => { const c = d.geo && d.geo.catastro; return c && c.seccion ? `${loc(d)} · circ. ${c.circunscripcion} · secc. ${c.seccion}` : null; };
 /** El renglón de lo que Catastro no ubica en una sección (sin parcela, o una nomenclatura que no la trae). */
 const SIN_SECCION = 'Sin sección en Catastro';
 const claveGrupo = d => agrupacion === 'departamento' ? dep(d) : agrupacion === 'seccion' ? (sec(d) || SIN_SECCION) : loc(d);
@@ -3945,7 +3948,7 @@ function etiquetasPuestas(){
   const sel = id => { const e = $(id); return e.value ? e.options[e.selectedIndex].text : ''; };
   if($('fDep').value) et.push(['fDep', 'Departamento: ' + sel('fDep')]);
   if($('fLoc').value) et.push(['fLoc', 'Localidad: ' + sel('fLoc')]);
-  if($('fSec').value) et.push(['fSec', 'Sección: ' + sel('fSec')]);
+  if($('fSec').value) et.push(['fSec', 'Sección catastral: ' + sel('fSec')]);
   if($('fInsc').value) et.push(['fInsc', 'Registro: ' + sel('fInsc').toLowerCase()]);
   if($('fAnioD').value || $('fAnioH').value) et.push(['anios', 'Resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…')]);
   if($('fSinUbicar').checked) et.push(['fSinUbicar', 'No están en el mapa']);
@@ -6200,10 +6203,14 @@ function pintarRanking(){
   // el filtro (cierra con la lista). Sin filtro, "N elegibles de M" cuenta lo mismo que el Resumen (grupoResultado): lo
   // anulado o archivado, lo que no ordena la inscripción y lo que va con su estimación no se cuenta.
   for(const r of vista){ const d = r.derivado, k = claveNivel(d, nivel), g = grupoResultado(d), ev = !!g && g !== 'NO_APLICA';
-    if(!m.has(k)) m.set(k, { nombre: k, dep: nivel === 'departamento' ? '' : (d.geo && d.geo.dep_nombre || ''), total: 0, eleg: 0, est: 0, sin: 0 }); const f = m.get(k);
+    if(!m.has(k)) m.set(k, { nombre: k, deps: new Set(), total: 0, eleg: 0, est: 0, sin: 0 }); const f = m.get(k);
+    if(nivel !== 'departamento' && d.geo && d.geo.dep_nombre) f.deps.add(depLindo(d.geo.dep_nombre));
     if(!enElMapa(r)) f.sin++;
     if(porFiltro || ev) f.total++;
     if(porFiltro || g === 'ELEGIBLE'){ f.eleg++; if(deLaPlanilla(r)) f.est++; } }
+  // El departamento de cada renglón, si es uno solo. «Sin sección en Catastro» (o una localidad con el mismo nombre en dos
+  // departamentos) junta lugares de varios: lo dice así, y no con el nombre del primero que aparece.
+  for(const x of m.values()) x.dep = x.deps.size === 1 ? [...x.deps][0] : x.deps.size > 1 ? 'varios departamentos' : '';
   const lista = [...m.values()].sort((a, b) => b.eleg - a.eleg || b.total - a.total), max = Math.max(1, ...lista.map(x => x.eleg)), w = x => (x / max * 100).toFixed(2);
   const comp = x => conEst ? [x.est ? plural(x.est, 'estimado', 'estimados') : '', x.eleg - x.est ? plural(x.eleg - x.est, 'leído', 'leídos') : ''].filter(Boolean).join(' · ') : '';
   const cifra = x => porFiltro ? `${miles(x.eleg)}<small>${porFiltro[x.eleg === 1 ? 0 : 1]}</small>` : `${miles(x.eleg)}<small>${x.eleg === 1 ? 'elegible' : 'elegibles'} de ${miles(x.total)}</small>`;
