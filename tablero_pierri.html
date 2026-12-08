@@ -3792,7 +3792,7 @@ const dep = d => (d.geo && d.geo.dep_nombre) || '(SIN DEPARTAMENTO)';
  * Sección catastral: la división interna de la planta urbana que da Catastro (no es el barrio: el barrio, cuando se sabe,
  * va en «Dónde queda»). Se dice con palabras, «COSQUIN · circ. 02 · secc. 29», y no con el código pegado «02-29».
  */
-const sec = d => { const c = d.geo && d.geo.catastro; return c && c.seccion ? `${loc(d)} · circ. ${c.circunscripcion} · secc. ${c.seccion}` : null; };
+const sec = d => { const c = d.geo && d.geo.catastro; return c && c.seccion ? `${loc(d)} · circ.\u00a0${c.circunscripcion} · secc.\u00a0${c.seccion}` : null; };   // (sin cortar «secc.» de su número)
 /** El renglón de lo que Catastro no ubica en una sección (sin parcela, o una nomenclatura que no la trae). */
 const SIN_SECCION = 'Sin sección en Catastro';
 const claveGrupo = d => agrupacion === 'departamento' ? dep(d) : agrupacion === 'seccion' ? (sec(d) || SIN_SECCION) : loc(d);
