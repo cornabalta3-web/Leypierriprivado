@@ -3911,11 +3911,21 @@ const GRUPO_DE = { TODOS: 'elig', ELEGIBLE: 'elig', BORDE: 'elig', NO_ELEGIBLE: 
 const conResolucion = r => !sinResolucion(r);
 // paso: el próximo paso (proximoPaso).
 const F = { elig: 'TODOS', origen: null, lect: null, ctrl: null, paso: null, res: null };
+/**
+ * Resultado se puede marcar de a varios (Elegibles y En el borde, por ejemplo): F.elig es 'TODOS' o los elegidos separados
+ * por coma, siempre en este orden ('ELEGIBLE,BORDE'). La lista es la unión, sin repetidos: un elegible en el borde está
+ * una sola vez. «Todos» los saca.
+ */
+const ORDEN_ELIG = ['ELEGIBLE', 'BORDE', 'NO_ELEGIBLE', 'SIN_DATO'];
+const eligLista = (e = F.elig) => !e || e === 'TODOS' ? [] : String(e).split(',').filter(x => ORDEN_ELIG.includes(x));
+const unirElig = l => { const a = ORDEN_ELIG.filter(x => l.includes(x)); return a.length ? a.join(',') : 'TODOS'; };
+/** El nombre de lo elegido en Resultado, para el título de la lista y el panel: «elegibles o en el borde». t: [singular, plural] de cada uno. */
+const nombreElig = (t, e = F.elig) => { const l = eligLista(e).map(x => t[x]).filter(Boolean); return l.length ? [l.map(x => x[0]).join(' o '), l.map(x => x[1]).join(' o ')] : null; };
 const IDS_FILTRO = ['fDep','fLoc','fSec','fInsc','fAnioD','fAnioH'];
 const CHIPS = '#filtros .chip[data-f]';
 function marcarChips(){
   document.querySelectorAll(CHIPS).forEach(x => { const f = x.dataset.f, g = GRUPO_DE[f];
-    const on = g === 'elig' ? F.elig === f : F[g] === f; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    const on = g === 'elig' ? (f === 'TODOS' ? F.elig === 'TODOS' : eligLista().includes(f)) : F[g] === f; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   $('fRes').value = F.res || '';   // "Resolución", en «Filtros»
   pintarEtiquetas();
 }
@@ -3929,7 +3939,7 @@ const ETIQUETA_F = { LEIDA: 'Con la resolución leída', ESTIMADA: 'Estimados co
   CON_DUDAS: 'Con dudas', CON_RESOLUCION: 'Con resolución', SIN_RESOLUCION: 'Sin resolución (según la planilla)' };
 const ETIQUETA_RES = { ELEGIBLE: 'Elegibles', BORDE: 'En el borde', NO_ELEGIBLE: 'No elegibles', SIN_DATO: 'Sin fecha' };
 function etiquetasPuestas(){
-  const et = (F.elig !== 'TODOS' ? [['elig', ETIQUETA_RES[F.elig] || F.elig]] : []).concat(['origen', 'lect', 'ctrl'].filter(g => F[g]).map(g => [g, ETIQUETA_F[F[g]] || F[g]]));
+  const et = eligLista().map(x => ['elig', ETIQUETA_RES[x] || x, x]).concat(['origen', 'lect', 'ctrl'].filter(g => F[g]).map(g => [g, ETIQUETA_F[F[g]] || F[g]]));
   if(F.paso) et.push(['paso', 'Paso: ' + pasoCorto(F.paso.slice(5))]);
   if(F.res) et.push(['res', ETIQUETA_F[F.res] || F.res]);
   const sel = id => { const e = $(id); return e.value ? e.options[e.selectedIndex].text : ''; };
@@ -3945,7 +3955,7 @@ function etiquetasPuestas(){
 }
 function pintarEtiquetas(){
   const et = etiquetasPuestas();
-  $('etiquetasF').innerHTML = et.map(([g, t]) => `<button class="chip etiqueta-f on" data-quitar="${g}" title="Sacar este filtro" aria-label="Sacar el filtro ${esc(t)}">${esc(t)}<span class="x" aria-hidden="true">×</span></button>`).join('');
+  $('etiquetasF').innerHTML = et.map(([g, t, v]) => `<button class="chip etiqueta-f on" data-quitar="${g}"${v ? ` data-v="${esc(v)}"` : ''} title="Sacar este filtro" aria-label="Sacar el filtro ${esc(t)}">${esc(t)}<span class="x" aria-hidden="true">×</span></button>`).join('');
   // «Mirando:» aparece con cualquier filtro puesto, también con solo la búsqueda; dice cuántos pasan.
   const algo = et.length || $('buscar').value.trim();
   $('gfOtros').classList.toggle('oculto', !algo);
@@ -3957,7 +3967,7 @@ function pintarEtiquetas(){
 }
 $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[data-quitar]'); if(!b) return; const q = b.dataset.quitar;
   // Sacar el departamento saca también la localidad y la sección (como al elegir un lugar en "Por lugar").
-  if(q === 'elig') F.elig = 'TODOS';
+  if(q === 'elig') F.elig = b.dataset.v ? unirElig(eligLista().filter(x => x !== b.dataset.v)) : 'TODOS';
   else if(q === 'loc') localidadSel = null;
   else if(q === 'grupo') grupoSel = null;
   else if(q === 'fDep'){ $('fDep').value = ''; $('fLoc').value = ''; $('fSec').value = ''; }
@@ -3969,8 +3979,8 @@ $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[da
   marcarChips(); filtrar(); });
 function ponerFiltro(f){
   if(f === 'SIN_UBICAR'){ $('fSinUbicar').checked = true; return; }
-  const g = GRUPO_DE[f]; if(!g) return;
-  if(g === 'elig') F.elig = f; else F[g] = f === 'ORIGEN_TODOS' ? null : f;
+  const g = GRUPO_DE[f] || (String(f).split(',').every(x => GRUPO_DE[x] === 'elig') ? 'elig' : null); if(!g) return;
+  if(g === 'elig') F.elig = f === 'TODOS' ? 'TODOS' : unirElig(String(f).split(',')); else F[g] = f === 'ORIGEN_TODOS' ? null : f;
 }
 /**
  * Abrir un expediente (desde el mapa, las cargadas hace poco…) lo busca en la lista, pero no se pierde lo que se estaba
@@ -4009,8 +4019,10 @@ function rehacerGrupo(){
 }
 function filtrar(desde){ guardados = null; pagina = 0; mantenerEncuadre = !!(desde && desde.classList && desde.classList.contains('chip') && mapaVisible()); try{ pintarFiltrado(); } finally { mantenerEncuadre = false; } }
 document.querySelectorAll(CHIPS).forEach(b => b.addEventListener('click', () => {
-  const g = GRUPO_DE[b.dataset.f];
-  if(g !== 'elig' && b.classList.contains('on')) F[g] = null; else ponerFiltro(b.dataset.f);
+  const g = GRUPO_DE[b.dataset.f], f = b.dataset.f;
+  // Resultado: cada botón se prende o se apaga sin tocar los otros; «Todos» los apaga a todos.
+  if(g === 'elig') F.elig = f === 'TODOS' ? 'TODOS' : unirElig(eligLista().includes(f) ? eligLista().filter(x => x !== f) : eligLista().concat(f));
+  else if(b.classList.contains('on')) F[g] = null; else ponerFiltro(f);
   marcarChips(); filtrar(b); }));
 IDS_FILTRO.concat('fSinUbicar').forEach(id => $(id).addEventListener('change', () => filtrar()));
 // "Resolución" (con o sin) es el mismo filtro que ponen las cifras del Resumen y de la planilla (F.res).
@@ -4059,8 +4071,9 @@ const textoBusca = d => { let t = TEXTO_BUSCA.get(d); if(t === undefined){ const
  * ¿Pasa los filtros? ignorarLoc: sin la localidad elegida en el panel (la usaba el mapa); ignorarPaso: sin el próximo
  * paso (para contar cuántos hay en cada paso con los demás filtros puestos). fv = leerFiltros(), una vez por dibujo.
  */
-/** ¿Pasa el botón de Resultado `elig` ('TODOS', 'ELEGIBLE', 'BORDE', 'NO_ELEGIBLE', 'SIN_DATO')? c = cl(d). */
+/** ¿Pasa el Resultado `elig` ('TODOS', 'ELEGIBLE', 'BORDE', 'NO_ELEGIBLE', 'SIN_DATO', o varios con coma: pasa si pasa alguno)? c = cl(d). */
 function pasaResultado(elig, c, d){
+  if(elig && elig.includes(',')) return eligLista(elig).some(k => pasaResultado(k, c, d));
   if(elig === 'ELEGIBLE') return c.startsWith('ELEGIBLE');
   if(elig === 'NO_ELEGIBLE') return c.startsWith('NO_ELEGIBLE');
   // Sin fecha: un PDF sin leer de un expediente que sigue estimado no cuenta aparte (como en grupoResultado).
@@ -5449,9 +5462,9 @@ function pintarTabla(){
   // Arriba de la tabla, en grande, cuántos son con el nombre del Resultado elegido («6.102 elegibles»); al lado, chico, de
   // cuántos y de qué está hecho: estimado con la planilla o leído.
   const NOMBRE_LISTA = { ELEGIBLE: ['elegible', 'elegibles'], NO_ELEGIBLE: ['no elegible', 'no elegibles'], BORDE: ['en el borde', 'en el borde'], SIN_DATO: ['sin fecha', 'sin fecha'] };
-  const [nom1, nomN] = NOMBRE_LISTA[F.elig] || ['expediente', 'expedientes'];
+  const [nom1, nomN] = nombreElig(NOMBRE_LISTA) || ['expediente', 'expedientes'];
   const partes = [];
-  if(filtrada) partes.push(`de ${miles(registros.length)}${F.elig in NOMBRE_LISTA ? ' expedientes' : ''}`);
+  if(filtrada) partes.push(`de ${miles(registros.length)}${eligLista().length ? ' expedientes' : ''}`);
   if((hayPlan || nSl) && total) partes.push(...(nEst === total ? ['todos estimados con la planilla'] : nSl === total ? ['todos con el PDF sin leer'] : !nEst && !nSl ? ['todos con la resolución leída']
     : [nEst && `${plural(nEst, 'estimado', 'estimados')} con la planilla`, nSl && `${miles(nSl)} con el PDF sin leer`, total - nEst - nSl && `${miles(total - nEst - nSl)} con la resolución leída`].filter(Boolean)));
   if(nIA) partes.push(`primero ${nIA === 1 ? 'la que la IA leyó distinto' : `las ${miles(nIA)} que la IA leyó distinto`} (falta elegir cuál vale)`);
@@ -6174,7 +6187,7 @@ async function guardarRevision(caja){
 const RES_FILTRO = { ELEGIBLE: 'eleg', BORDE: 'borde', NO_ELEGIBLE: 'no', SIN_DATO: 'sin' };
 const RANKING_FILTRADO = { ELEGIBLE: ['elegible', 'elegibles'], BORDE: ['en el borde', 'en el borde'], NO_ELEGIBLE: ['no elegible', 'no elegibles'], SIN_DATO: ['sin fecha', 'sin fecha'] };
 /** Con Resultado filtrado, o con el paso "Anulado o archivado" (que no se evalúa), el panel y el mapa cuentan lo que pasa el filtro. */
-const rankingPorFiltro = () => RANKING_FILTRADO[F.elig] || (F.paso === 'PASO_CERRADO' ? ['anulado o archivado', 'anulados o archivados'] : null);
+const rankingPorFiltro = () => nombreElig(RANKING_FILTRADO) || (F.paso === 'PASO_CERRADO' ? ['anulado o archivado', 'anulados o archivados'] : null);
 const nivelLugar = () => $('fSec').value || $('fLoc').value ? 'seccion' : $('fDep').value ? 'localidad' : agrupacion;
 const claveNivel = (d, n) => n === 'departamento' ? dep(d) : n === 'seccion' ? (sec(d) || SIN_SECCION) : loc(d);
 const NIVEL_PLURAL = { departamento: 'departamentos', localidad: 'localidades', seccion: 'secciones' };
@@ -6182,7 +6195,7 @@ function pintarRanking(){
   const nivel = nivelLugar(), lugarPuesto = !!($('fDep').value || $('fLoc').value || $('fSec').value), CUANTOS = 40;
   $('hPorLugar').textContent = 'Por lugar · ' + NIVEL_PLURAL[nivel]; $('agrupar2').classList.toggle('oculto', lugarPuesto);
   const m = new Map(), porFiltro = rankingPorFiltro(), conEst = registros.some(deLaPlanilla);
-  $('ranking2').dataset.res = RES_FILTRO[F.elig] || (porFiltro ? 'fuera' : 'eleg');   // el color de la barra
+  $('ranking2').dataset.res = RES_FILTRO[eligLista()[0]] || (porFiltro ? 'fuera' : 'eleg');   // el color de la barra
   // "Sin parcela" se cuenta en toda la lista (cierra con la línea del mapa) y, con Resultado filtrado, también lo que pasa
   // el filtro (cierra con la lista). Sin filtro, "N elegibles de M" cuenta lo mismo que el Resumen (grupoResultado): lo
   // anulado o archivado, lo que no ordena la inscripción y lo que va con su estimación no se cuenta.
