@@ -400,6 +400,8 @@ async function main() {
     const esperar = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 120000, polling: 100 });
     const capturados = pg => pg.evaluate(() => ({ registros: window.__registros, rutas: window.__rutas, planilla: window.__planillaDisco, mandados: window.__mandados }));
     const textoEstado = pg => pg.$eval('#discoEstado', e => e.textContent);
+    // «Elegir la carpeta otra vez» y «Borrar» van plegados en «Más opciones» (hasta elegir la carpeta, el botón está en el paso 1).
+    const abrirMas = pg => pg.evaluate(() => { document.getElementById('discoMas').open = true; });
     const aviso = pg => pg.$eval('#aviso', e => e.textContent.trim());
     async function ingresar(pg, usuario, clave, navegar) {
       if (navegar !== false) await pg.goto(BASE + 'index.html');
@@ -471,7 +473,7 @@ async function main() {
 
       // 5. Elegir la carpeta: crea la LLD (una escritura en GitHub, solo la bóveda) y lista.
       const ghDisco = G.pedidos.length, msjDisco = G.mensajes.length;
-      await pg.click('#btnDiscoCarpeta');
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
       await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.archivos === n; }, DISCO.length);
       f = await foto(pg);
       const nuevos = G.mensajes.slice(msjDisco);
@@ -675,7 +677,8 @@ async function main() {
         `${f.problemas} problemas · faltan ${faltan.map(a => a.archivo).join(', ') || 'ninguno'} · sobran ${sobran.map(p => p.ruta).join(', ') || 'ninguno'}`);
       const linea = await textoEstado(pg);
       const ml = n => n.toLocaleString('es-AR');
-      control('la línea al terminar', linea === `${ml(PDFS.length)} de ${ml(PDFS.length)} · completo · ${malos.length} con problemas (ver)`, linea);
+      const lineaProb = await pg.$eval('#discoProbLinea', e => e.classList.contains('oculto') ? '' : e.textContent);
+      control('la línea al terminar: la cifra completa y, aparte, los problemas con «ver»', linea === `${ml(PDFS.length)} de ${ml(PDFS.length)} · completo` && lineaProb === `${malos.length} archivos con problemas · ver`, `${linea} | ${lineaProb}`);
       await pg.click('#discoVer');
       control('«(ver)» abre la lista de problemas, con la ruta', await pg.$eval('#discoProblemasLista', e => e.querySelectorAll('tr').length) === malos.length);
       await pg.click('#discoVer');
@@ -684,7 +687,7 @@ async function main() {
       const largo = pdfMan.filter(a => a.apertura === 'ok').sort((a, b) => b.paginas - a.paginas)[0];
       const comun = pdfMan.find(a => a.apertura === 'ok' && a.paginas < 50);
       await copiarAOpfs(pg, [{ src: largo.local, dst: 'aparte/largo.pdf' }, { src: comun.local, dst: 'aparte/trabado.pdf' }]);
-      await pg.click('#btnDiscoCarpeta');   // «Elegir la carpeta otra vez»: lista lo nuevo
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');   // «Elegir la carpeta otra vez»: lista lo nuevo
       await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.pdfs === n; }, PDFS.length + 2);
       await pg.click('[data-disco-vel="despacio"]');
       // El límite de 60 s, bajado a 1 ms por la prueba: el proceso corta el largo después de la primera página, y la página
@@ -709,7 +712,7 @@ async function main() {
 
       // 13. La otra manera (<input webkitdirectory>): el aviso, y el testigo frena otra carpeta.
       await pg.evaluate(() => { window.__discoCarpetaDePrueba = null; window.showDirectoryPicker = undefined; });
-      await pg.click('#btnDiscoCarpeta');
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().alternativa === true);
       control('sin el cuadro de Windows, el aviso de la otra manera', await pg.$eval('#discoAlternativa', e => !e.classList.contains('oculto') && /«Cargar»/.test(e.textContent) && /No se sube nada/.test(e.textContent)));
       await pg.setInputFiles('#discoInput', path.join(dirPdf, 'fijos'));
@@ -751,8 +754,10 @@ async function main() {
         && JSON.stringify(idb.carpeta.handles) === '["directory:disco"]' && JSON.stringify(idb.bases) === '["pierri_disco"]' && idb.storage === 0,
         `almacenes ${JSON.stringify(idb.almacenes)} · carpeta ${JSON.stringify(idb.carpeta.handles)} · bases ${JSON.stringify(idb.bases)}`);
 
-      // 16. La pantalla: claro y oscuro, ancha y a 390 px. Nada se corre de costado ni se encima.
+      // 16. La pantalla: claro y oscuro, ancha y a 390 px, con los problemas, el texto del resumen y «Más opciones» abiertos.
+      // Nada se corre de costado ni se encima.
       await pg.click('#discoVer');
+      await pg.evaluate(() => { document.getElementById('discoMas').open = true; const v = document.getElementById('discoResumenVer'); if (v) v.open = true; });
       const medir = () => pg.evaluate(() => {
         const caja = document.getElementById('cajaDisco'), w = document.documentElement.clientWidth, fuera = [], encimados = [];
         const enScroll = e => !!e.closest('pre, .tabla-scroll');
@@ -783,6 +788,8 @@ async function main() {
           if (o.capturas) {
             fs.mkdirSync(o.capturas, { recursive: true });
             await pg.locator('#cajaDisco').screenshot({ path: path.join(o.capturas, `disco_${tema}_${ancho === 390 ? '390' : 'ancho'}.png`) });
+            await pg.evaluate(() => scrollTo(0, 0));
+            await pg.screenshot({ path: path.join(o.capturas, `cargar_${tema}_${ancho === 390 ? '390' : 'ancho'}.png`), fullPage: true });
           }
         }
       }
@@ -791,14 +798,14 @@ async function main() {
       await pg.click('#discoVer');
 
       // 17. Borrar el diagnóstico de esta computadora. La LLD queda: al volver a elegir la carpeta no se crea otra.
-      await pg.click('#btnDiscoBorrar');
+      await abrirMas(pg); await pg.click('#btnDiscoBorrar');
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
       const quedan = await pg.evaluate(() => new Promise(ok => { const r = indexedDB.open('pierri_disco'); r.onsuccess = () => { const t = r.result.transaction('archivos'); const k = t.objectStore('archivos').count(); t.oncomplete = () => { ok(k.result); r.result.close(); }; }; }));
       control('borrar: no queda nada mirado', quedan === 0 && /Se borró/.test((await foto(pg)).mensaje));
       control('borrar: el resumen de antes ya no se ve', await pg.$eval('#discoResumen', e => e.innerHTML.trim() === '' && !e.querySelector('#btnDiscoCopiar')));
       // Mientras mide la carpeta no hay «Pausar»: «Salir» dice que espere, no que pause. (Cada archivo tarda un poco en medirse.)
       await pg.evaluate(() => { window.__demoraGetFile = 300; document.getElementById('aviso').innerHTML = ''; });
-      await pg.click('#btnDiscoCarpeta');
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listando', null, 30000).catch(() => {});
       const salirListando = await pg.evaluate(() => { const e = window.PIERRI_WEB.disco.foto().estado; document.getElementById('btnSalir').click(); return e; });
       const avisoSalir = await aviso(pg);
@@ -811,7 +818,7 @@ async function main() {
       for (const [cual, gancho] of [['al medir los archivos', '__colgarListado'], ['al recorrer las subcarpetas', '__colgarCarpetas']]) {
         await pg.evaluate(g => { window[g] = true; document.getElementById('aviso').innerHTML = ''; }, gancho);
         const t8 = Date.now();
-        await pg.click('#btnDiscoCarpeta');
+        await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
         await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listando', null, 30000).catch(() => {});
         await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 70000).catch(() => {});
         const f8 = await foto(pg), aviso8 = await aviso(pg), s8 = Math.round((Date.now() - t8) / 1000);
@@ -885,10 +892,10 @@ async function main() {
 
       // 23. La carpeta de los casos fijos, elegida de la otra manera, Todo el disco, Despacio. Al empezar no baja pdf.js
       // tres veces: no arranca y se pausa con el aviso de la red.
-      await pg.click('#btnDiscoBorrar');
+      await abrirMas(pg); await pg.click('#btnDiscoBorrar');
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
       await pg.evaluate(() => { window.__discoCarpetaDePrueba = null; window.showDirectoryPicker = undefined; });
-      await pg.click('#btnDiscoCarpeta');
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().alternativa === true);
       const fijosLocal = listarLocal(path.join(dirPdf, 'fijos'), '', []);
       const fijosPdf = fijosLocal.filter(esPdf).sort(ordenRutas);

@@ -1596,7 +1596,7 @@ async function main() {
       control('la lista: el PDF sin leer lleva la etiqueta hueca y el cartel «PDF cargado, sin leer del todo»', /tag-sinleer/.test(fila.cls) && fila.title === 'PDF cargado, sin leer del todo' && /rgba\(0, 0, 0, 0\)|transparent/.test(fila.fondo) && fila.borde === 'solid' && fila.ley, JSON.stringify(fila));
       control('la lista: la bajada no lo da por «con la resolución leída»', /todos con el PDF sin leer/.test(fila.sub) && !/resolución leída/.test(fila.sub), fila.sub);
       // El mapa grande: el globo y la leyenda.
-      await pg.click('#filas tr.fila .col-sec a[data-ver-mapa]'); await pg.waitForTimeout(1500);
+      await pg.click('#filas tr.fila .fila-lugar a[data-ver-mapa]'); await pg.waitForTimeout(1500);
       const globo = await pg.evaluate(() => { const g = document.querySelector('#v-mapa .leaflet-popup-content'), l = document.querySelector('#leyendaMapa .ley-sinleer'); return { t: g ? g.textContent.replace(/\s+/g, ' ') : '', ley: !!(l && l.offsetParent) }; });
       control('el mapa grande: el globo del PDF sin leer dice «PDF sin leer», no «leído», y la leyenda trae la marca hueca', /^\s*Elegible[^·]*PDF sin leer/.test(globo.t) && !/leído|resolución leída/.test(globo.t) && globo.ley, JSON.stringify(globo));
       await irA(pg, 'resumen'); await pg.click('#protagonista a[data-lista="SIN_DATO"]'); await pg.waitForTimeout(600);
