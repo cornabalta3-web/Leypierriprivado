@@ -544,11 +544,12 @@ async function probarMapa(pg, D, quien) {
   if (ctrl) { const dentroAro = await pixel(pg, ctrl.x + ctrl.r - 1.4, ctrl.y), enAro = await pixel(pg, ctrl.x + ctrl.r + 0.4, ctrl.y);
     control(`${quien}: el aro de lo controlado va por fuera del relleno (no se come el color del resultado)`, igual(dentroAro, ctrl.fill) && !igual(enAro, ctrl.fill) && enAro[3] > 100, `${dentroAro.slice(0, 3)} · ${enAro}`); }
   control(`${quien}: el lienzo es nítido (tantos píxeles como la pantalla)`, Math.abs(A.densidad - Math.min(3, await pg.evaluate(() => devicePixelRatio))) < 0.05, String(A.densidad));
-  // El cartel de un punto: el expediente, el resultado con su certeza y la localidad.
+  // El cartel de un punto, como el globo del mapa grande: el resultado con su certeza, el expediente con la localidad y lo que falta.
   const pc = sueltos.find(p => p.cert === 'controlado') || sueltos[0];
   if (pc) { await pasarPor(pg, pc.x, pc.y);
-    const T = (await estado(pg)).tip || '', N = { ELEGIBLE: 'Elegible', NO_ELEGIBLE: 'No elegible', SIN_DATO: 'Sin fecha' }, C = { estimado: 'estimado con la planilla', leido: 'leído', controlado: 'controlado' };
-    control(`${quien}: el cartel de un punto dice el expediente, el resultado, la certeza y la localidad`, T.split('\n')[0] === esperados[pc.hash].exp && T.includes(`${N[pc.res]} · ${C[pc.cert]}`) && /Cordoba/.test(T) && !/aproximada/.test(T), T.replace(/\n/g, ' | ')); }
+    const T = (await estado(pg)).tip || '', L = T.split('\n'), N = { ELEGIBLE: 'Elegible', NO_ELEGIBLE: 'No elegible', SIN_DATO: 'Sin fecha' }, C = { estimado: 'estimado', leido: 'leído', controlado: 'controlado' };
+    control(`${quien}: el cartel de un punto dice el resultado con la certeza, el expediente, dónde queda y lo que falta`, new RegExp(`^${N[pc.res]}(, en el borde)? · ${C[pc.cert]}$`).test(L[0])
+      && L.includes(esperados[pc.hash].exp) && L.includes('Cordoba') && /^(Falta: |Sin pendientes|Todavía sin resolución)/.test(L[L.length - 1]) && !/aproximada/.test(T), T.replace(/\n/g, ' | ')); }
   // 6. Desde ahí se sigue acercando y moviendo: los botones, la rueda, el doble clic, arrastrar y el teclado.
   if (!M.tactil) {
     const z0 = A.zoom, r0 = A.puntos[0].r;
@@ -596,7 +597,7 @@ async function probarMapa(pg, D, quien) {
     const pf = vf.sort((a, b) => b.nn - a.nn)[0], bb = await cajaMapa(pg);
     await pasarPor(pg, pf.x, pf.y);
     const TF = (await estado(pg)).tip || '';
-    control(`${quien}: el cartel de un punto de la flor dice «ubicación aproximada: la localidad»`, TF.split('\n')[0] === a.hashes[pf.hash].exp && /ubicación aproximada: la localidad/.test(TF), TF.replace(/\n/g, ' | '));
+    control(`${quien}: el cartel de un punto de la flor dice «ubicación aproximada: la localidad»`, TF.split('\n').includes(a.hashes[pf.hash].exp) && /ubicación aproximada: la localidad/.test(TF), TF.replace(/\n/g, ' | '));
     await pg.mouse.click(bb[0] + pf.x, bb[1] + pf.y); await pg.waitForTimeout(500);
     const ficha = await pg.evaluate(() => ({ hash: location.hash, det: (document.querySelector('#filas tr.det') || { dataset: {} }).dataset.hash || null }));
     control(`${quien}: tocar un punto de la flor abre la ficha de ese expediente`, ficha.hash === '#expedientes' && ficha.det === pf.hash, `${ficha.hash} · ${ficha.det} / ${pf.hash}`);
@@ -1414,18 +1415,19 @@ async function main() {
       const D = datos({ conPlanilla: true });
       const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 });
       const vis = sel => pg.evaluate(sel => { const e = document.querySelector(sel); return !!(e && e.offsetParent && e.getBoundingClientRect().height); }, sel);
-      // La ficha de una leída sin controlar: «Leído» lleno del color de leído y sin tilde (la tilde y el oscuro son de controlado).
+      // La ficha de una leída sin controlar: el paso «Leída» hecho (lleno) y sin tilde (la tilde es de controlado).
       const unaLeida = D.registros.find(r => r.fuente === 'texto' && r.derivado.tipo_documento === 'RESOLUCION_INSCRIPCION' && !r.derivado.revision && !r.control_ia && !r.planilla_estimaba);
       await irA(pg, 'expedientes'); await pg.fill('#buscar', unaLeida.derivado.expediente); await pg.waitForTimeout(450);
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
-      const pasos = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.det .escalera .esc')].map(e => ({ cls: e.className, t: e.textContent, fondo: getComputedStyle(e).backgroundColor })));
-      const lei = pasos.find(e => /^Leído/.test(e.t));
-      control('la ficha: «Leído» va lleno del color de leído y sin tilde, distinto de «controlado»', !!lei && /\blei\b/.test(lei.cls) && !/✓/.test(lei.t) && lei.fondo === 'rgb(85, 101, 122)', JSON.stringify(pasos));
+      const pasos = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.det .escalera .esc')].map(e => ({ cls: e.className, t: e.textContent, fondo: getComputedStyle(e.querySelector('.pf-n')).backgroundColor })));
+      const lei = pasos.find(e => /Leída/.test(e.t)), ctl = pasos[pasos.length - 1];
+      control('la ficha: el paso «Leída» va lleno y sin tilde; «Controlar» sin hacer, sin relleno', !!lei && /\blei\b/.test(lei.cls) && /\bhecho\b/.test(lei.cls) && !/✓/.test(lei.t) && lei.fondo !== 'rgba(0, 0, 0, 0)'
+        && /Controlar contra el PDF/.test(ctl.t) && ctl.fondo === 'rgba(0, 0, 0, 0)', JSON.stringify(pasos));
       const unEst = D.registros.find(r => r.fuente === 'planilla' && !r.derivado.tramite_cerrado && !r.leida_aparte);
       await pg.fill('#buscar', unEst.derivado.expediente); await pg.waitForTimeout(450);
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
       const pasosEst = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.det .escalera .esc')].map(e => e.textContent));
-      control('la ficha de un estimado: «Estimado» sin tilde (la tilde es solo de controlado)', pasosEst[0] === 'Estimado' && !pasosEst.some(t => /✓/.test(t)), pasosEst.join(' → '));
+      control('la ficha de un estimado: «Estimado con la planilla» sin tilde (la tilde es solo de controlado)', pasosEst[0] === '1Estimado con la planilla' && !pasosEst.some(t => /✓/.test(t)), pasosEst.join(' → '));
       await pg.fill('#buscar', ''); await pg.waitForTimeout(450);
       const enlaces = await pg.evaluate(() => [...document.querySelectorAll('#filas .ver-mapa')].map(a => a.textContent));
       control('la lista: lo que no está en el mapa lo dice así, nunca «sin ubicar»', enlaces.includes('no está en el mapa') && !enlaces.some(t => /sin ubicar/.test(t)), [...new Set(enlaces)].join(' | '));
@@ -1530,7 +1532,7 @@ async function main() {
       control('el PDF sin leer en el mapa de «Dónde»: punto hueco (no lleno como lo leído) y en la leyenda del departamento', !!psl && psl.cert === 'sinLeer' && hex(psl.fill) === e1.tok.blanco && hex(psl.stroke) === e1.tok.eleg && !psl.punteado && /PDF sin leer/.test(e1.leyTexto),
         JSON.stringify(psl) + ' · ' + e1.leyTexto);
       if (psl) { await pasarPor(pg, psl.x, psl.y); const tp = (await estado(pg)).tip || '';
-        control('el cartel del punto sin leer dice «PDF sin leer», no «leído»', /Elegible · PDF sin leer/.test(tp), tp.replace(/\n/g, ' | ')); await pg.mouse.move(5, 5); }
+        control('el cartel del punto sin leer dice «PDF sin leer», no «leído»', /^Elegible(, en el borde)? · PDF sin leer/.test(tp) && !/leído/.test(tp), tp.replace(/\n/g, ' | ')); await pg.mouse.move(5, 5); }
       // Enter y Espacio en una burbuja: la lista con esos expedientes (a los puntos de la flor no se llega con el teclado).
       for (const tecla of ['Enter', 'Space']) {
         const B = e1.burbujas.filter(b => b.partes === 1 && b.n > 1).sort((a, b) => a.n - b.n)[0];
@@ -1596,7 +1598,7 @@ async function main() {
       // El mapa grande: el globo y la leyenda.
       await pg.click('#filas tr.fila .col-sec a[data-ver-mapa]'); await pg.waitForTimeout(1500);
       const globo = await pg.evaluate(() => { const g = document.querySelector('#v-mapa .leaflet-popup-content'), l = document.querySelector('#leyendaMapa .ley-sinleer'); return { t: g ? g.textContent.replace(/\s+/g, ' ') : '', ley: !!(l && l.offsetParent) }; });
-      control('el mapa grande: el globo del PDF sin leer dice «PDF sin leer», no «resolución leída», y la leyenda trae la marca hueca', /Un expediente, con el PDF cargado, sin leer del todo/.test(globo.t) && /Elegible[^·]* · PDF sin leer/.test(globo.t) && !/resolución leída/.test(globo.t) && globo.ley, JSON.stringify(globo));
+      control('el mapa grande: el globo del PDF sin leer dice «PDF sin leer», no «leído», y la leyenda trae la marca hueca', /^\s*Elegible[^·]*PDF sin leer/.test(globo.t) && !/leído|resolución leída/.test(globo.t) && globo.ley, JSON.stringify(globo));
       await irA(pg, 'resumen'); await pg.click('#protagonista a[data-lista="SIN_DATO"]'); await pg.waitForTimeout(600);
       const sub2 = await pg.evaluate(() => document.getElementById('subTabla').textContent);
       control('la lista de una cifra del Resumen: «con el PDF sin leer» aparte de «con la resolución leída»', /estimados con la planilla · 6 con el PDF sin leer · [\d.]+ con la resolución leída/.test(sub2), sub2);
