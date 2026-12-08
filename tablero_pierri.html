@@ -130,9 +130,9 @@ input:disabled,select:disabled{background:var(--suave);color:var(--texto2);curso
   #hojaImpresion thead{display:table-header-group} #hojaImpresion tr{break-inside:avoid;page-break-inside:avoid}
   #hojaImpresion th,#hojaImpresion td{border:.5pt solid #888;padding:3pt 4pt;vertical-align:top;text-align:left;overflow-wrap:anywhere;color:#000;background:#fff}
   #hojaImpresion th{font-weight:700;background:#eee}
-  #hojaImpresion .hi-exp{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #hojaImpresion .hi-exp{font-weight:700;overflow-wrap:normal;font-variant-numeric:tabular-nums}
   #hojaImpresion .hi-chico{color:#333;font-size:7.5pt}
-  #hojaImpresion .hi-c-exp{width:15%} #hojaImpresion .hi-c-nom{width:18%} #hojaImpresion .hi-c-donde{width:22%} #hojaImpresion .hi-c-loc{width:12%} #hojaImpresion .hi-c-res{width:18%} #hojaImpresion .hi-c-notas{width:15%}
+  #hojaImpresion .hi-c-exp{width:17%} #hojaImpresion .hi-c-nom{width:18%} #hojaImpresion .hi-c-donde{width:22%} #hojaImpresion .hi-c-loc{width:11%} #hojaImpresion .hi-c-res{width:18%} #hojaImpresion .hi-c-notas{width:14%}
   #hojaImpresion .hi-notas{height:26pt} #hojaImpresion .hi-casilla{display:inline-block;width:9pt;height:9pt;border:1pt solid #000;border-radius:1.5pt}
 }
 .ing-error .ing-reintentar{display:block;margin-top:10px;padding:6px 12px;font-size:13px}
@@ -6205,7 +6205,7 @@ function armarHojaImpresion(lista){
   const hayEst = lista.some(deLaPlanilla);
   const fila = r => { const d = r.derivado, [, , texto, cert] = resultadoMarca(r), est = deLaPlanilla(r), pd = d.posee_desde, l = loc(d);
     const desde = !pd || cerrado(d) ? '' : 'Posee desde ' + (est || d.posee_desde_precision === 'anio' ? pd.slice(0, 4) + ' (año aprox.)' : fechaCorta(d));
-    return `<tr><td class="hi-exp">${esc(d.expediente || 'Sin número')}</td><td>${esc(d.rogante_principal || 'Sin nombre')}${d.cantidad_rogantes > 1 ? ` <span class="hi-chico">y ${miles(d.cantidad_rogantes - 1)} más</span>` : ''}</td>`
+    return `<tr><td class="hi-exp">${esc(d.expediente || 'Sin número').replace('/', '/<wbr>')}</td><td>${esc(d.rogante_principal || 'Sin nombre')}${d.cantidad_rogantes > 1 ? ` <span class="hi-chico">y ${miles(d.cantidad_rogantes - 1)} más</span>` : ''}</td>`
       + `<td>${esc(dondeTexto(d, false) || '—')}</td><td>${l === '(SIN LOCALIDAD)' ? '—' : esc(depLindo(l))}</td>`
       + `<td><b>${esc(texto)}</b> <span class="hi-chico">(${esc(cert)})</span>${desde ? `<br><span class="hi-chico">${esc(desde)}</span>` : ''}</td><td class="hi-notas"><span class="hi-casilla" aria-hidden="true"></span></td></tr>`; };
   let h = $('hojaImpresion'); if(!h){ h = document.createElement('div'); h.id = 'hojaImpresion'; document.body.append(h); }
