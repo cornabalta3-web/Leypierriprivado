@@ -418,7 +418,9 @@ async function web(nav, o) {
       await pg.evaluate(() => { location.hash = 'mapa'; }); await pg.waitForTimeout(200);
       await pg.goBack({ waitUntil: 'commit', timeout: 3000 }).catch(() => {}); await pg.waitForTimeout(200);
       const antes = await pg.evaluate(() => ({ ingreso: !document.getElementById('ingreso').classList.contains('oculto'), volver: (b => !!(b && !b.classList.contains('oculto') && b.offsetParent))(document.getElementById('btnVolver')) }));
-      await pg.fill('#ingUsuario', usuario); await pg.fill('#ingClave', clave); await pg.click('#btnIngresar');
+      await pg.fill('#ingUsuario', usuario); await pg.fill('#ingClave', clave);
+      if (await pg.$('#ingRecordar')) await pg.setChecked('#ingRecordar', false);   // la sesión solo en la página, como antes de «Mantener la sesión abierta» (eso lo prueba prueba_sesion.js)
+      await pg.click('#btnIngresar');
       await pg.waitForSelector('#pieUsuario:not(.oculto)', { timeout: 60000 });
       await listo(pg);
       return antes;

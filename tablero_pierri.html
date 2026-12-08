@@ -1070,6 +1070,10 @@ details.con-cuidado .acciones{margin-top:12px}
 .ing-caja label{display:block;font-size:13px;font-weight:600;color:var(--texto-medio);margin:12px 0 6px}
 .ing-caja input{width:100%;min-height:44px;border:1px solid var(--linea2);border-radius:var(--r2);padding:10px 12px;font:14px var(--letra);background:var(--blanco);color:var(--texto)}
 .ing-caja button{width:100%;min-height:44px;margin-top:20px}
+.ing-caja label.ing-recordar{display:flex;align-items:center;gap:9px;margin:16px 0 0;font-weight:500;color:var(--texto);cursor:pointer}
+.ing-caja label.ing-recordar.oculto,.ing-caja .ing-recordar-nota.oculto{display:none}
+.ing-caja .ing-recordar input{width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--marca)}
+.ing-caja .ing-recordar-nota{margin:4px 0 0 27px;font-size:12.5px;color:var(--texto2)}
 .ing-caja button:not(:disabled):hover{background:var(--marca2);border-color:var(--marca2)}
 .ing-error{background:var(--rojo2);color:var(--rojo);border-radius:var(--r2);padding:10px 12px;font-size:13.5px;margin-top:14px}
 @media (max-width:480px){.ing-caja{padding:24px 20px}}
@@ -1083,6 +1087,9 @@ details.con-cuidado .acciones{margin-top:12px}
   <div id="ingForm">
     <label for="ingUsuario">Usuario</label><input id="ingUsuario" autocomplete="username">
     <label for="ingClave">Contraseña</label><input id="ingClave" type="password" autocomplete="current-password">
+    <!-- Solo en la web: la sesión queda guardada en esta computadora hasta las 23:59 de hoy (pierri_web.js, recordarSesion). -->
+    <label class="ing-recordar oculto" for="ingRecordar"><input type="checkbox" id="ingRecordar" checked> Mantener la sesión abierta en esta computadora</label>
+    <p class="ing-recordar-nota oculto" id="ingRecordarNota">Hasta las 23:59 de hoy. En una computadora de otros, destildala.</p>
     <button id="btnIngresar">Ingresar</button>
   </div>
   <div id="ingCambio" class="oculto">
@@ -2900,11 +2907,22 @@ function mostrarInicial(){
   setTimeout(() => { if(!(document.activeElement && document.activeElement.closest('#ingreso'))) $('iniUsuario').focus(); }, 60);
 }
 if(WEB){
+  // La casilla «Mantener la sesión abierta»: tildada de entrada, o como la dejó la última vez quien usa esta computadora.
+  ['ingRecordar', 'ingRecordarNota'].forEach(id => ($(id).closest('label') || $(id)).classList.remove('oculto'));
+  try{ $('ingRecordar').checked = localStorage.getItem('pierri_recordar') !== 'no'; }catch(e){}
   const LIMITE = 30 * 60 * 1000; let ultimoUso = Date.now();
   ['mousemove','keydown','click','scroll','touchstart'].forEach(ev => addEventListener(ev, () => { ultimoUso = Date.now(); }, { passive: true }));
   setInterval(async () => {
     // Leyendo o subiendo, o mirando el disco (puede ser toda la noche): cuenta como uso.
     if(window.PIERRI_WEB.ocupado() || (window.PIERRI_WEB.disco && window.PIERRI_WEB.disco.trabajando())){ ultimoUso = Date.now(); return; }
+    // Con «Mantener la sesión abierta» no se cierra por falta de uso: dura hasta la medianoche, y pasada esa hora pide la contraseña.
+    if(YO && YO.vence){
+      if(Date.now() <= YO.vence) return;
+      if(window.PIERRI_WEB.pendientes()){ try{ await api('/api/web/guardar', { method: 'POST' }); }catch(e){} }
+      try{ await api('/api/logout', { method: 'POST' }); }catch(e){}
+      try{ sessionStorage.setItem('pierri_motivo', 'La sesión guardada dura hasta la medianoche del día en que se ingresó.'); }catch(e){}
+      location.reload(); return;
+    }
     if(!YO || Date.now() - ultimoUso < LIMITE) return;
     if(window.PIERRI_WEB.pendientes()){ try{ await api('/api/web/guardar', { method: 'POST' }); }catch(e){} }
     try{ await api('/api/logout', { method: 'POST' }); }catch(e){}
@@ -3153,7 +3171,10 @@ async function arrancarConSesion(){
 $('btnIngresar').addEventListener('click', async () => {
   errorIngreso('');
   try{
-    const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ usuario: $('ingUsuario').value, clave: $('ingClave').value }) });
+    // «Mantener la sesión abierta» (solo en la web): se recuerda la última elección en esta computadora (solo el sí o el no).
+    const recordar = WEB && $('ingRecordar').checked;
+    if(WEB) try{ localStorage.setItem('pierri_recordar', recordar ? 'si' : 'no'); }catch(e){}
+    const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ usuario: $('ingUsuario').value, clave: $('ingClave').value, recordar }) });
     if(r.debe_cambiar){ YO = r; mostrarIngreso(true); return; }
     if(WEB){ $('ingClave').value = ''; $('ingreso').classList.add('oculto'); window.__arrancar(); return; }
     location.reload();

@@ -405,6 +405,7 @@ async function main() {
       if (navegar !== false) await pg.goto(BASE + 'index.html');
       await pg.waitForSelector('#ingForm:not(.oculto)', { timeout: 60000 });
       await pg.fill('#ingUsuario', usuario); await pg.fill('#ingClave', clave);
+      if (await pg.$('#ingRecordar')) await pg.setChecked('#ingRecordar', false);   // la sesión solo en la página, como antes de «Mantener la sesión abierta» (eso lo prueba prueba_sesion.js)
       await pg.click('#btnIngresar');
       await pg.waitForSelector('#pieUsuario:not(.oculto)', { timeout: 60000 });
       await esperar(pg, () => document.getElementById('cargandoDatos').classList.contains('oculto') && !document.body.classList.contains('trayendo'));
