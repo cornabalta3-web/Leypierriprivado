@@ -1455,8 +1455,9 @@ async function main() {
       control('el mapa grande: el zoom en Plus Jakarta Sans y la atribución en el azul de la marca', /Plus Jakarta Sans/.test(lf.letra) && lf.color === 'rgb(0, 69, 127)', JSON.stringify(lf));
       await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'oscuro')); await pg.waitForTimeout(150);
       const ley = await pg.evaluate(() => { const fondo = e => { for (let x = e; x; x = x.parentElement) { const b = getComputedStyle(x).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(b)) return b; } return 'rgb(255, 255, 255)'; };
-        const n = document.querySelector('#leyendaMapa .pm-n'), e = document.querySelector('#leyendaDep .escala-dep');
-        return { n: getComputedStyle(n).backgroundColor, fn: fondo(n.parentElement), esc: (getComputedStyle(e).boxShadow.match(/rgba?\([^)]*\)/) || [''])[0], fe: fondo(e.parentElement) }; });
+        // (La escala es la del Resumen: su clase más intensa, la que más tiene que verse.)
+        const n = document.querySelector('#leyendaMapa .rs-c-n .rs-pto'), sw = [...document.querySelectorAll('#leyendaDep span:not([data-clase="0"]) .rs-sw')], e = sw[sw.length - 1];
+        return { n: getComputedStyle(n).backgroundColor, fn: fondo(n.parentElement), esc: e ? getComputedStyle(e).backgroundColor : '', fe: e ? fondo(e.parentElement) : '' }; });
       const cn = contraste(ley.n, ley.fn), ce = ley.esc ? contraste(ley.esc, ley.fe) : 0;
       control('en oscuro, la leyenda del mapa grande: No elegible y la escala de los departamentos a 3:1 o más contra la tarjeta', cn >= 3 && ce >= 3, `No elegible ${ley.n} ${cn.toFixed(2)} · escala ${ley.esc} ${ce.toFixed(2)}`);
       await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro'));

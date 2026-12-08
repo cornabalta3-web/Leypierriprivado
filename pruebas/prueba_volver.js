@@ -248,8 +248,8 @@ async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompl
       v = await ver(pg); const pasosAntes = v.nav.prof;
       await pg.click('#filas tr.det [data-verpdf]'); await pg.waitForFunction(() => document.querySelector('#visorPaginas canvas'), null, { timeout: 30000 }).catch(() => {}); await quieto(pg, 300);
       v = await ver(pg);
-      const pagina = await pg.evaluate(() => document.querySelectorAll('#visorPaginas canvas').length);
-      control(`${et} · ${M}: el PDF abre en el visor (un paso más)`, v.visor && v.ficha && v.nav.prof === pasosAntes + 1 && pagina > 0, `${pagina} páginas · ${JSON.stringify(v.nav)}`);
+      const pagina = await pg.evaluate(() => document.querySelectorAll('#visorPaginas canvas').length), sub = await pg.textContent('#visorSub');
+      control(`${et} · ${M}: el PDF abre en el visor (un paso más)`, v.visor && v.ficha && v.nav.prof === pasosAntes + 1 && pagina > 0, `${pagina} páginas (${sub}) · ${JSON.stringify(v.nav)}`);
       if (modo === 'nav') await foto(pg, o, `${et}_visor`);
       if (modo === 'nav') await atras(pg, 'nav'); else await pg.click('#visorCerrar');
       await quieto(pg); v = await ver(pg);
@@ -402,6 +402,13 @@ async function web(nav, o) {
         return route.fulfill({ status: 200, headers: { 'content-type': TIPOS[path.extname(f).toLowerCase()] || 'application/octet-stream' }, body: fs.readFileSync(f) });
       });
       await ctx.route('https://api.github.com/**', G.ruta);
+      // Los PDF guardados (cifrados, en paquetes) se traen de raw.githubusercontent.com por el commit: el GitHub falso los da enteros.
+      await ctx.route('https://raw.githubusercontent.com/**', route => {
+        const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': '*' };
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+        const partes = new URL(route.request().url()).pathname.split('/').slice(3).map(decodeURIComponent), b = G.archivoEn(partes[0], partes.slice(1).join('/'));
+        return b == null ? route.fulfill({ status: 404, headers: CORS, body: '' }) : route.fulfill({ status: 200, headers: Object.assign({ 'content-type': 'application/octet-stream' }, CORS), body: b });
+      });
       return ctx;
     }
     async function ingresar(pg, usuario, clave) {
@@ -435,8 +442,8 @@ async function web(nav, o) {
       control('web: el relevamiento inventado y el PDF quedan guardados en el GitHub falso', r.a && r.a.ok && r.b && r.b.estado !== 'error', JSON.stringify(r).slice(0, 200));
       await ctx.close();
     }
-    for (const [rol, usuario, clave] of [['admin', 'admin', 'clave-de-prueba-1'], ['veedor', 'consulta', 'clave-consulta-1']]) {
-      for (const [ancho, oscuro] of [[1360, false], [390, true]]) {
+    for (const [rol, usuario, clave] of [['admin', 'admin', 'clave-de-prueba-1'], ['veedor', 'consulta', 'clave-consulta-1']].slice(0, o.una ? 1 : 2)) {
+      for (const [ancho, oscuro] of [[1360, false], [390, true]].slice(0, o.una ? 1 : 2)) {
         const et = `web ${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ''}`;
         const ctx = await ctxWeb(ancho, oscuro), pg = await ctx.newPage(); vigilar(pg);
         const antes = await ingresar(pg, usuario, clave);
@@ -444,6 +451,7 @@ async function web(nav, o) {
         await recorridosWeb(pg, et, o, rol);
         // Cerrar sesión: la página vuelve al ingreso; «atrás» no rompe nada.
         await pg.click('#btnSalir'); await pg.waitForSelector('#ingForm:not(.oculto)', { timeout: 30000 });
+        await pg.evaluate(() => { location.hash = 'expedientes'; }); await pg.waitForTimeout(200);
         await pg.goBack({ waitUntil: 'commit', timeout: 3000 }).catch(() => {}); await pg.waitForTimeout(400);
         const despues = await pg.evaluate(() => ({ ingreso: !document.getElementById('ingreso').classList.contains('oculto'), volver: (b => !!(b && !b.classList.contains('oculto') && b.offsetParent))(document.getElementById('btnVolver')) }));
         control(`${et}: después de cerrar sesión, «atrás» deja el ingreso como está`, despues.ingreso && !despues.volver, JSON.stringify(despues));
