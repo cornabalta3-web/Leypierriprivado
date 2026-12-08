@@ -504,6 +504,7 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-mapa-l.activo{border-color:var(--acento)}
 .rs-mapa-l.sobre-dep{cursor:pointer}
 .rs-mapa-l .leaflet-tile-pane{opacity:.55;filter:var(--mapa-filtro)}
+#mapa .mg-fondo{filter:var(--mapa-filtro)}
 .rs-mapa-l .leaflet-bar a{background:var(--blanco);color:var(--texto);border-bottom-color:var(--linea)}
 .rs-mapa-l .leaflet-bar a.leaflet-disabled{background:var(--suave);color:var(--texto3)}
 .rs-mapa-l .leaflet-control-attribution{background:var(--blanco);color:var(--texto2);opacity:.85;font-size:10px}
@@ -525,6 +526,9 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-burb b{position:relative;display:flex;flex-direction:column;align-items:center;font-size:11px;font-weight:700;color:var(--texto);line-height:1}
 .rs-burb small{font-size:8px;font-weight:600;color:var(--texto2);line-height:1;margin-top:1px}
 .rs-burb:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+/* Corrida al costado (para no tapar los puntos con parcela): una línea fina hasta el punto de su localidad, con un aro chico ahí. */
+.rs-burb .rs-guia{position:absolute;left:50%;top:50%;height:0;border-top:1.5px solid var(--texto2);transform-origin:0 0;pointer-events:none}
+.rs-burb .rs-guia::after{content:'';position:absolute;right:-3px;top:-3.75px;width:6px;height:6px;border-radius:50%;background:transparent;border:1.5px solid var(--texto2);box-sizing:border-box}
 .rs-burb-ley{width:14px;height:14px;border-radius:50%;border:1.5px dashed var(--texto2);background:var(--blanco);box-sizing:border-box}
 /* Los puntos de las leyendas, dibujados como en el lienzo: «sin fecha» es un cuadrado (no depende solo del color). */
 .rs-pto{width:11px;height:11px;border-radius:50%;background:var(--c);box-sizing:border-box;flex:none}
@@ -4938,9 +4942,9 @@ function ponerTip(t, ll, sep, m = MAPA_RES.mapa){
   t.setLatLng(ll); if(!m.hasLayer(t)) t.addTo(m);
   acomodarTip(t, ll, sep);
 }
-function acomodarTip(t, ll, sep){
+function acomodarTip(t, ll, sep, off){
   const m = t._map || MAPA_RES.mapa, e = t.getElement(); if(!m || !e) return;
-  const p = m.latLngToContainerPoint(ll), tam = m.getSize(), h = e.offsetHeight, w = e.offsetWidth;
+  const p = m.latLngToContainerPoint(ll).add(off || [0, 0]), tam = m.getSize(), h = e.offsetHeight, w = e.offsetWidth;   // off: una burbuja corrida al costado
   const abajo = p.y - sep - h - 10 < 0 && p.y + sep + h + 10 <= tam.y, dir = abajo ? 'bottom' : 'top';
   if(t.options.direction !== dir || t.options.offset.y !== (abajo ? sep : -sep)){ t.options.direction = dir; t.options.offset = L.point(0, abajo ? sep : -sep); t.update(); }
   const izq = p.x - w / 2, corr = Math.round(izq < 4 ? 4 - izq : izq + w > tam.x - 4 ? tam.x - 4 - izq - w : 0);
@@ -5042,12 +5046,12 @@ function enZona(z, la, lo){
  */
 function prepararGrupos(y, zonas){
   if(y.grupos) return y.grupos;
-  const lugares = new Map(), burb = new Map(), sueltos = [], zona = (zonas || MAPA_RES.zonas).find(z => z.clave === y.clave);
+  const lugares = new Map(), burb = new Map(), sueltos = [], porLoc = new Map(), zona = (zonas || MAPA_RES.zonas).find(z => z.clave === y.clave);
   const cerca = (la, lo) => !zona || enZona(zona, la, lo) || [[2000, 0], [-2000, 0], [0, 2000], [0, -2000]].some(([dx, dy]) => { const p = correr(la, lo, dx, dy); return enZona(zona, p[0], p[1]); });
   let con = 0, fuera = 0;
   for(const u of y.ub){
     const g = u.r.derivado.geo, la = Number(g.lat), lo = Number(g.lon);
-    con++;
+    con++; { const nl = loc(u.r.derivado); porLoc.set(nl, (porLoc.get(nl) || 0) + 1); }   // el total del lugar, para el cartel de su burbuja
     if(g.ubicacion_aproximada){
       const nombre = loc(u.r.derivado), k = la.toFixed(4) + ',' + lo.toFixed(4); let B = burb.get(k);
       if(!B) burb.set(k, B = { k, la, lo, nombres: new Map(), items: [], e: 0, no: 0, s: 0, x: 0 });
@@ -5070,7 +5074,7 @@ function prepararGrupos(y, zonas){
   for(const B of burbujas){ B.items.sort(porHash);
     // El nombre de la burbuja: el que más expedientes tiene; los demás (el mismo lugar escrito de otra manera) van en el cartel.
     B.nombres = [...B.nombres].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(x => x[0]); B.nombre = B.nombres[0] || ''; }
-  return y.grupos = { sueltos, burbujas, fuera, fueraLoc, sinUbicar: y.n - con };
+  return y.grupos = { sueltos, burbujas, fuera, fueraLoc, porLoc, sinUbicar: y.n - con };
 }
 /** Cómo se dibuja cada punto según su resultado y su certeza, con los colores del tema (los de la barra y la lista). */
 function estilosPuntos(){
@@ -5143,11 +5147,24 @@ function armarBurbujas(R = MAPA_RES){
     if(Math.hypot(a.x - b.x, a.y - b.y) >= (diam(a.n) + diam(b.n)) / 2 + 3) continue;
     // La que creció puede pisar ahora a otra: se vuelve a mirar todo, de mayor a menor (son pocas: una por localidad).
     a.partes = a.partes.concat(b.partes); a.n += b.n; C.splice(j, 1); C.sort((p, q) => q.n - p.n); i = -1; break; }
-  // Los puntos con parcela que quedan debajo de una burbuja no se ven ni se pueden tocar hasta acercar: la nota lo dice.
-  { const rp = R.radio || 0; let tap = 0;
-    if(C.length) for(const p of G.sueltos){ const q = m.project([p.la, p.lo], z); if(C.some(c => Math.hypot(c.x - q.x, c.y - q.y) < diam(c.n) / 2 + rp)) tap++; }
+  // La burbuja no tapa los puntos con parcela: va en el punto de su localidad si ahí no pisa ninguno; si no, corrida al
+  // costado (lo más cerca que se pueda, primero arriba, sin pisar otra burbuja) con una línea fina hasta el punto de la
+  // localidad. Solo si no hay ningún lugar libre cerca (una ciudad llena de puntos) queda alguno debajo: la nota lo dice.
+  { const rp = R.radio || 3, celda = 32, grilla = new Map(), puestas = []; let tap = 0;
+    if(C.length) for(const p of G.sueltos){ const q = m.project([p.la, p.lo], z), k = Math.floor(q.x / celda) + ',' + Math.floor(q.y / celda); let a = grilla.get(k); if(!a) grilla.set(k, a = []); a.push(q); }
+    const tapa = (x, y, r) => { let n = 0; const rr = r + rp + 1;
+      for(let i = Math.floor((x - rr) / celda); i <= Math.floor((x + rr) / celda); i++) for(let j = Math.floor((y - rr) / celda); j <= Math.floor((y + rr) / celda); j++){
+        const a = grilla.get(i + ',' + j); if(a) for(const q of a) if(Math.hypot(q.x - x, q.y - y) < rr) n++; }
+      return n; };
+    for(const c of C){ const r = diam(c.n) / 2; let mejor = null;
+      const prueba = (dx, dy, dist) => { const x = c.x + dx, y = c.y + dy, choca = puestas.some(o => Math.hypot(o.x - x, o.y - y) < o.r + r + 3), n = tapa(x, y, r);
+        const costo = (choca ? 1e6 : 0) + n * 1000 + dist; if(!mejor || costo < mejor.costo) mejor = { dx, dy, costo, n }; return !choca && !n; };
+      if(!prueba(0, 0, 0)) for(const dist of [8, 18, 30, 45, 64, 88, 118].map(x => r + x)){ let libre = false;
+        for(let a = 0; a < 12; a++){ const t = -Math.PI / 2 + a * Math.PI / 6; if(prueba(Math.round(dist * Math.cos(t)), Math.round(dist * Math.sin(t)), dist)) libre = true; }
+        if(libre) break; }
+      c.dx = mejor.dx; c.dy = mejor.dy; tap += mejor.n; puestas.push({ x: c.x + c.dx, y: c.y + c.dy, r }); }
     if(tap !== R.tapadosBurb){ R.tapadosBurb = tap; (R.nota || notaDepMapa)(G); } }
-  const firma = (tope ? 'T' : '') + C.map(c => c.partes.map(B => B.k).join('+')).join('|') + '#' + R.tema;
+  const firma = (tope ? 'T' : '') + C.map(c => c.partes.map(B => B.k).join('+') + '@' + c.dx + ',' + c.dy).join('|') + '#' + R.tema;
   if(firma === R.firmaBurb && R.burbujas.length === C.length) return;
   const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.burbuja : null;
   R.capaBurb.clearLayers(); R.firmaBurb = firma;
@@ -5162,11 +5179,18 @@ function armarBurbujas(R = MAPA_RES){
     // El número de la burbuja no es de elegibles: es el total de los que solo tienen la localidad, de todos los
     // resultados. Adentro va con su unidad («exp.») y el cartel lo dice con palabras, con la composición.
     const compo = [K.e && plural(K.e, 'elegible', 'elegibles'), K.no && plural(K.no, 'no elegible', 'no elegibles'), K.s && `${miles(K.s)} sin fecha`, K.x && plural(K.x, 'no se cuenta', 'no se cuentan')].filter(Boolean).join(', ');
+    // El total del lugar (con parcela y sin ella), para que la burbuja no se lea como el total del pueblo.
+    const total = K.nombres.reduce((s, x) => s + (G.porLoc.get(x) || 0), 0) || n;
     const lineas = [titulo, `${plural(n, 'expediente ubicado', 'expedientes ubicados')} solo por la localidad: ${compo}`,
+      `${varias ? 'En esas localidades' : 'En el lugar'}: ${plural(total, 'expediente', 'expedientes')} en total${total > n ? ` (${miles(total - n)} con la parcela, cada uno en su punto)` : ''}`,
       K.seAcerca ? 'Tocá para acercar' : n === 1 ? 'Tocá para abrir su ficha' : n <= FLOR_MAX && R === MAPA_RES ? 'Tocá para verlos uno por uno' : 'Tocá para abrir la lista'];
-    const icono = L.divIcon({ className: 'rs-burb', iconSize: [tam, tam], html: `<i style="--a:${a.toFixed(1)}deg;--b:${b.toFixed(1)}deg;--c:${cs.toFixed(1)}deg"></i><b>${miles(n)}<small>exp.</small></b>` });
+    // Corrida al costado: el marcador sigue en el punto de la localidad (iconAnchor) y una línea fina llega hasta él.
+    const dx = c.dx || 0, dy = c.dy || 0, lejos = Math.hypot(dx, dy);
+    const guia = lejos > tam / 2 + 2 ? `<s class="rs-guia" aria-hidden="true" style="width:${(lejos - tam / 2).toFixed(1)}px;transform:rotate(${(Math.atan2(-dy, -dx) * 180 / Math.PI).toFixed(1)}deg) translateX(${(tam / 2).toFixed(1)}px)"></s>` : '';
+    const icono = L.divIcon({ className: 'rs-burb', iconSize: [tam, tam], iconAnchor: [tam / 2 - dx, tam / 2 - dy], tooltipAnchor: [dx, dy], html: `${guia}<i style="--a:${a.toFixed(1)}deg;--b:${b.toFixed(1)}deg;--c:${cs.toFixed(1)}deg"></i><b>${miles(n)}<small>exp.</small></b>` });
     const mk = L.marker([K.la, K.lo], { icon: icono, keyboard: true, zIndexOffset: 1000 - i, riseOnHover: true }).bindTooltip(lineasTip(lineas), { direction: 'top', offset: [0, -tam / 2], className: 'rs-tipl', opacity: 1 });
-    mk.on('click', () => { if(!(R.recienBurbuja && R.recienBurbuja())) (R.tocar || tocarBurbuja)(K); }).on('tooltipopen', e => acomodarTip(e.tooltip, mk.getLatLng(), tam / 2));
+    K.dx = dx; K.dy = dy;
+    mk.on('click', () => { if(!(R.recienBurbuja && R.recienBurbuja())) (R.tocar || tocarBurbuja)(K); }).on('tooltipopen', e => acomodarTip(e.tooltip, mk.getLatLng(), tam / 2, [dx, dy]));
     R.capaBurb.addLayer(mk);
     const e = mk.getElement(); if(e){ 
       // Con el teclado, Enter o Espacio hacen lo mismo que el clic (Leaflet no lo hace solo).
@@ -5326,7 +5350,7 @@ window.PierriMapaResumen = {
       deps: [...R.polis].map(([clave, p]) => { const e = p.capa.getElement(), l = p.limites; return { clave, nombre: p.nombre, clase: p.clase, tono: p.tono, cls: e ? e.getAttribute('class') : '', fill: e ? getComputedStyle(e).fill : '',
         caja: [l.getSouth(), l.getWest(), l.getNorth(), l.getEast()], rotulo: rotuloDep(p.nombre, R.deps.get(clave)) }; }),
       puntos: R.capaPts.getLayers().map(pto),
-      burbujas: (R.burbujas || []).map(B => { const p = m.latLngToContainerPoint([B.la, B.lo]); return { k: B.k, loc: B.nombre, nombres: B.nombres, partes: B.partes.length, n: B.items.length, e: B.e, no: B.no, s: B.s, x: p.x, y: p.y, lat: B.la, lon: B.lo, hashes: B.items.map(u => u.r.hash),
+      burbujas: (R.burbujas || []).map(B => { const p = m.latLngToContainerPoint([B.la, B.lo]); return { k: B.k, loc: B.nombre, nombres: B.nombres, partes: B.partes.length, n: B.items.length, e: B.e, no: B.no, s: B.s, x: p.x + (B.dx || 0), y: p.y + (B.dy || 0), ax: p.x, ay: p.y, lat: B.la, lon: B.lo, hashes: B.items.map(u => u.r.hash),
         tip: B.marca.getTooltip().getContent().innerText || B.marca.getTooltip().getContent().textContent, lineas: [...B.marca.getTooltip().getContent().childNodes].map(x => x.textContent) }; }),
       flor: R.flor ? { k: R.flor.k, radio: R.flor.radio, lat: R.flor.la, lon: R.flor.lo, tapados: R.flor.tapados.length, puntos: R.capaFlor.getLayers().filter(c => c.u).map(pto) } : null,
       sinUbicar: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).sinUbicar : 0, fuera: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).fuera : 0, fueraLoc: R.dep && R.deps.get(R.dep) ? prepararGrupos(R.deps.get(R.dep)).fueraLoc : 0,
@@ -6513,8 +6537,10 @@ function iniciarMapa(){
     return caja; } });
   new Completa().addTo(mapa); marcarPantallaCompleta();
   try{ mapa.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener" title="Biblioteca de mapas (se abre en otra pestaña)">Leaflet</a>'); }catch(e){}
-  const calles = L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 18, tms: true, attribution: '© IGN Argentina' });
-  const gris = L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/mapabase_gris@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 18, tms: true, attribution: '© IGN Argentina' });
+  // En oscuro, el fondo gris y el de calles se invierten como el del Resumen (mg-fondo, --mapa-filtro): los puntos usan los
+  // colores del tema, y sobre un fondo claro lo estimado se veía más fuerte que lo leído. El satélite queda como es.
+  const calles = L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 18, tms: true, attribution: '© IGN Argentina', className: 'mg-fondo' });
+  const gris = L.tileLayer('https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/mapabase_gris@EPSG:3857@png/{z}/{x}/{y}.png', { maxZoom: 18, tms: true, attribution: '© IGN Argentina', className: 'mg-fondo' });
   const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imágenes © Esri' });
   const parcelas = L.tileLayer.wms('https://idecor-ws.mapascordoba.gob.ar/geoserver/idecor/wms', { layers: 'idecor:parcelas', format: 'image/png', transparent: true, minZoom: 15, opacity: .8, attribution: 'Parcelas: Catastro de Córdoba (IDECOR)' });
   // El fondo gris, tenue (el mismo del Resumen), viene puesto: el de colores (reservas, provincias vecinas…) distrae.
