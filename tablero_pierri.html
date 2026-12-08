@@ -117,6 +117,24 @@ input:disabled,select:disabled{background:var(--suave);color:var(--texto2);curso
 .error-datos{display:flex;flex-direction:column;gap:8px;margin:48px auto;max-width:520px;padding:24px 28px;background:var(--blanco);border:1px solid var(--linea);border-left:4px solid var(--ambar);border-radius:var(--r)}
 .error-datos b{font-size:17px;font-weight:700} .error-datos p{margin:0;color:var(--texto2)} .error-datos .acciones{margin-top:6px}
 .error-datos.oculto{display:none} body.error-carga main>.vista{display:none}
+/* La hoja para imprimir la lista: solo existe al imprimir (imprimirLista). En papel, negro sobre blanco aunque la pantalla esté en oscuro. */
+#hojaImpresion{display:none}
+@media print{
+  @page{size:A4;margin:12mm 10mm}
+  body.imprimiendo{background:#fff!important;color:#000!important}
+  body.imprimiendo>*:not(#hojaImpresion){display:none!important}
+  body.imprimiendo #hojaImpresion{display:block;color:#000;font-family:var(--letra);font-size:8.5pt;line-height:1.3;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #hojaImpresion h1{font-size:13pt;margin:0 0 3pt;color:#000}
+  #hojaImpresion .hi-cab p{margin:0 0 3pt;color:#000} #hojaImpresion .hi-aclara{color:#333;margin-bottom:8pt}
+  #hojaImpresion table{width:100%;border-collapse:collapse;table-layout:fixed}
+  #hojaImpresion thead{display:table-header-group} #hojaImpresion tr{break-inside:avoid;page-break-inside:avoid}
+  #hojaImpresion th,#hojaImpresion td{border:.5pt solid #888;padding:3pt 4pt;vertical-align:top;text-align:left;overflow-wrap:anywhere;color:#000;background:#fff}
+  #hojaImpresion th{font-weight:700;background:#eee}
+  #hojaImpresion .hi-exp{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  #hojaImpresion .hi-chico{color:#333;font-size:7.5pt}
+  #hojaImpresion .hi-c-exp{width:15%} #hojaImpresion .hi-c-nom{width:18%} #hojaImpresion .hi-c-donde{width:22%} #hojaImpresion .hi-c-loc{width:12%} #hojaImpresion .hi-c-res{width:18%} #hojaImpresion .hi-c-notas{width:15%}
+  #hojaImpresion .hi-notas{height:26pt} #hojaImpresion .hi-casilla{display:inline-block;width:9pt;height:9pt;border:1pt solid #000;border-radius:1.5pt}
+}
 .ing-error .ing-reintentar{display:block;margin-top:10px;padding:6px 12px;font-size:13px}
 .rueda{width:28px;height:28px;flex:none;border-radius:50%;border:3px solid var(--linea);border-top-color:var(--marca);animation:girar 1s linear infinite}
 :root[data-tema="oscuro"] .rueda{border-top-color:var(--acento)}
@@ -1449,7 +1467,7 @@ details.con-cuidado .acciones{margin-top:12px}
 
   <section class="vista oculto" id="v-expedientes">
     <div class="cab"><div><div class="titulo-inter"><h1>Expedientes</h1><div class="interruptor" role="group" aria-label="Ver como"><a href="#expedientes" data-ir-vista="expedientes" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Lista</a><a href="#mapa" data-ir-vista="mapa"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Mapa</a></div></div></div>
-      <div class="acciones"><button id="expCsv" class="sec ic" title="Un archivo que abre Excel con las filas que pasan los filtros (las de la lista y el mapa): títulos y valores en castellano, fechas dd/mm/aaaa y de dónde sale cada fila"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Bajar en Excel</span></button></div>
+      <div class="acciones"><button id="expCsv" class="sec ic" title="Un archivo que abre Excel con las filas que pasan los filtros (las de la lista y el mapa): títulos y valores en castellano, fechas dd/mm/aaaa y de dónde sale cada fila"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Bajar en Excel</span></button><button id="expImprimir" class="sec ic" title="Una hoja A4 con todo lo filtrado (no solo esta página), para llevar a las visitas: expediente, nombre, dónde queda, localidad, resultado y una columna para anotar. Sin DNI"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg><span>Imprimir la lista</span></button></div>
       <p id="expAclara"></p></div>
     <!-- Una sola barra de filtros para la lista y el mapa: lo que se elige vale para las dos (es el mismo estado). A la vista
          quedan el buscador, «Filtros» y Resultado (cada uno con su cantidad); debajo, «Mirando:», una línea con cada filtro
@@ -5509,7 +5527,7 @@ $('v-resumen').addEventListener('click', e => {
     t.textContent = depsTodos ? 'Ver menos' : `Ver los ${$('rsDeps').querySelectorAll('a.rs-dep').length}`; t.setAttribute('aria-expanded', String(depsTodos)); }
 });
 // «Bajar todo en Excel»: todos los expedientes, sin los filtros de Expedientes.
-$('resExcel').addEventListener('click', () => descargar('\ufeff' + planillaExcel(ordenar(registros)), 'expedientes_ley_pierri_todos.csv', 'text/csv;charset=utf-8'));
+$('resExcel').addEventListener('click', () => descargar('\ufeff' + planillaExcel(ordenar(registros)), `expedientes_todos_${hoyArchivo()}.csv`, 'text/csv;charset=utf-8'));
 /** Configuración: el otro escenario en una línea (con el otro criterio, cuántos serían elegibles). */
 function pintarEscenario(RL, DP, N, vacio){
   const cfg = config(), alt = cfg.regla === 'CORTE_FIJO' ? { regla: 'PLAZO_MOVIL', anosPlazoMovil: 10 } : { regla: 'CORTE_FIJO', fechaCorte: '2006-01-01' };
@@ -5616,7 +5634,7 @@ function pintarTabla(){
     + (g ? `${partes.length ? ' · ' : ''}<a href="#" id="volverAntes">${g.desde === 'mapa' ? 'volver al mapa' : 'volver a lo que estaba viendo'}</a>` : '') + '</span>';
   const va = $('volverAntes'); if(va) va.addEventListener('click', e => { e.preventDefault(); if(g.desde && g.desde !== 'expedientes') ir(g.desde); else restaurarFiltros(); });
   // Lo que se baja es lo que se ve, y el botón lo dice.
-  $('expCsv').lastElementChild.textContent = `Bajar en Excel (${miles(total)})`; $('expCsv').disabled = !total;
+  $('expCsv').lastElementChild.textContent = `Bajar en Excel (${miles(total)})`; $('expCsv').disabled = !total; $('expImprimir').disabled = !total;
   $('btnEmpezar').classList.toggle('oculto', !(enModoControl() && total && puedeRevisar()));
   pintarBotonesIA();
   $('vacio').classList.toggle('oculto', total > 0 || !registros.length);
@@ -6110,6 +6128,22 @@ const REGISTRO_EXCEL = { INSCRIPTA: 'Inscripta', PROVISORIA: 'Provisoria', OBSER
 /** "1998-03-15" → "15/03/1998"; con precisión de mes, "03/1998"; de año, "1998" (no se inventa el día). */
 const fechaExcel = (f, prec) => { if(!f) return ''; const [a, m, d] = String(f).slice(0, 10).split('-'); return prec === 'anio' ? a : prec === 'mes' ? `${m}/${a}` : `${d}/${m}/${a}`; };
 const numExcel = x => x == null || x === '' ? '' : String(x).replace('.', ',');   // Excel en castellano usa la coma decimal
+/** Latitud y longitud con 6 decimales (unos 10 cm): con más, son cifras que no dicen nada. */
+const coordExcel = x => x == null || x === '' || !isFinite(Number(x)) ? '' : Number(x).toFixed(6).replace('.', ',');
+/**
+ * El nombre del archivo dice lo que trae: el Resultado, el lugar y el próximo paso elegidos, y la fecha
+ * («expedientes_elegibles-y-borde_cosquin_08-12-2026.csv»). Nunca lo escrito en el buscador: puede ser un nombre o un DNI.
+ */
+const ELIG_ARCHIVO = { ELEGIBLE: 'elegibles', BORDE: 'borde', NO_ELEGIBLE: 'no-elegibles', SIN_DATO: 'sin-fecha' };
+function nombreArchivo(base, ext){
+  const pedazo = t => P.normalizarTexto(t).toLowerCase().replace(/ /g, '-').slice(0, 40).replace(/-+$/, '');
+  const lugar = $('fSec').value || $('fLoc').value || $('fDep').value;
+  const partes = [base, eligLista().map(x => ELIG_ARCHIVO[x]).join('-y-'), lugar && pedazo(lugar), F.paso && 'paso-' + pedazo(pasoCorto(F.paso.slice(5))),
+    F.res === 'SIN_RESOLUCION' ? 'sin-resolucion' : F.res === 'CON_RESOLUCION' ? 'con-resolucion' : '', $('fInsc').value && 'registro-' + pedazo($('fInsc').options[$('fInsc').selectedIndex].text)];
+  return partes.filter(Boolean).concat(hoyArchivo()).join('_') + '.' + ext;
+}
+/** La fecha de hoy para el nombre de un archivo: 08-12-2026 (día, mes y año, sin barras). */
+const hoyArchivo = () => { const h = new Date(), dd = n => String(n).padStart(2, '0'); return `${dd(h.getDate())}-${dd(h.getMonth() + 1)}-${h.getFullYear()}`; };
 const mayus1 = t => t ? t[0].toUpperCase() + t.slice(1) : '';
 /**
  * La certeza en una sola columna del Excel (antes eran tres: origen, cómo se leyó y si se controló): la misma marca de la
@@ -6144,7 +6178,7 @@ function planillaExcel(lista){
       precision: !d.posee_desde ? '' : ({ anio: 'año aproximado', mes: 'mes', fecha: 'día' })[d.posee_desde_precision] || '',
       criterio: d.posesion_criterio ? CRITERIOS[d.posesion_criterio] || String(d.posesion_criterio).replace(/_/g, ' ').toLowerCase() : '',
       ubicacion: !tieneCoord(g) ? 'sin ubicar' : g.ubicacion_aproximada ? 'aproximada, por la localidad' : 'por la parcela de Catastro',
-      lat: numExcel(f.lat), lon: numExcel(f.lon), superficie_poseida_m2: numExcel(f.superficie_poseida_m2), sup_mejoras_parcela: numExcel(f.sup_mejoras_parcela), valuacion_parcela: numExcel(f.valuacion_parcela),
+      lat: coordExcel(f.lat), lon: coordExcel(f.lon), superficie_poseida_m2: numExcel(f.superficie_poseida_m2), sup_mejoras_parcela: numExcel(f.sup_mejoras_parcela), valuacion_parcela: numExcel(f.valuacion_parcela),
       inscripcion: cerrado(d) ? `No se cuenta (${nombreCerrado(d).toLowerCase()})` : estadoInsc(d) === 'SIN_RESOLUCION' ? 'Sin resolución según la planilla (nada que inscribir)' : d.inscripcion ? REGISTRO_EXCEL[d.inscripcion.estado] || d.inscripcion.estado : est ? '' : 'Sin cruzar con el Padrón',
       fecha_resolucion: fechaExcel(d.resolucion_fecha),
       dudas: est ? '' : conDudas(r) ? 'sí' : 'no', motivos: est ? '' : motivosEnPalabras(r).concat(dudaPersona(r) || []).join(' · '),
@@ -6153,7 +6187,43 @@ function planillaExcel(lista){
     return COLS.map(([k]) => c(o[k])).join(';'); });
   return [COLS.map(([, t]) => t).join(';')].concat(filas).join('\r\n');
 }
-$('expCsv').addEventListener('click', () => descargar('﻿' + planillaExcel(ordenar(vista)), 'expedientes_ley_pierri.csv', 'text/csv;charset=utf-8'));
+$('expCsv').addEventListener('click', () => descargar('﻿' + planillaExcel(ordenar(vista)), nombreArchivo('expedientes', 'csv'), 'text/csv;charset=utf-8'));
+/*
+ * LA HOJA PARA IMPRIMIR (para las visitas). «Imprimir la lista» imprime TODO lo filtrado, en el orden de la lista (no solo
+ * la página de 50), en A4 y sin el menú, los filtros ni los botones: arriba los filtros puestos, la fecha y la aclaración
+ * del criterio; después una tabla con el expediente, el nombre, dónde queda, la localidad, el resultado con su certeza y
+ * desde cuándo posee, y una columna «Notas» con una casilla para anotar a mano. Sin DNI. Ninguna fila se corta entre dos
+ * hojas, y los títulos de la tabla se repiten en cada una. Con más de 500 filas, antes dice cuántas hojas serán.
+ */
+const FILAS_POR_HOJA = 16;   // aproximado (una fila puede ocupar dos o tres renglones): solo para avisar cuántas hojas
+function armarHojaImpresion(lista){
+  const cfg = config(), crit = cfg.regla === 'CORTE_FIJO' ? `posesión anterior al ${isoATexto(cfg.fechaCorte)}` : 'diez años de posesión al día de hoy';
+  const filtros = etiquetasPuestas().map(x => x[1]), q = $('buscar').value.trim(), hoy = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const hayEst = lista.some(deLaPlanilla);
+  const fila = r => { const d = r.derivado, [, , texto, cert] = resultadoMarca(r), est = deLaPlanilla(r), pd = d.posee_desde, l = loc(d);
+    const desde = !pd || cerrado(d) ? '' : 'Posee desde ' + (est || d.posee_desde_precision === 'anio' ? pd.slice(0, 4) + ' (año aprox.)' : fechaCorta(d));
+    return `<tr><td class="hi-exp">${esc(d.expediente || 'Sin número')}</td><td>${esc(d.rogante_principal || 'Sin nombre')}${d.cantidad_rogantes > 1 ? ` <span class="hi-chico">y ${miles(d.cantidad_rogantes - 1)} más</span>` : ''}</td>`
+      + `<td>${esc(dondeTexto(d, false) || '—')}</td><td>${l === '(SIN LOCALIDAD)' ? '—' : esc(depLindo(l))}</td>`
+      + `<td><b>${esc(texto)}</b> <span class="hi-chico">(${esc(cert)})</span>${desde ? `<br><span class="hi-chico">${esc(desde)}</span>` : ''}</td><td class="hi-notas"><span class="hi-casilla" aria-hidden="true"></span></td></tr>`; };
+  let h = $('hojaImpresion'); if(!h){ h = document.createElement('div'); h.id = 'hojaImpresion'; document.body.append(h); }
+  h.innerHTML = `<header class="hi-cab"><h1>Expedientes · Relevamiento Ley Pierri</h1>
+    <p><b>${plural(lista.length, 'expediente', 'expedientes')}</b> · ${filtros.length ? 'Filtros: ' + esc(filtros.join(' · ')) : 'Sin filtros'}${q ? ` · Búsqueda: «${esc(q)}»` : ''} · Impreso el ${esc(hoy)}</p>
+    <p class="hi-aclara">El resultado es solo la antigüedad de la posesión, según el criterio configurado (${esc(crit)}); lo demás se verifica en el trámite.${hayEst ? ' Lo «estimado con la planilla» no es firme: sale de lo que se declaró al iniciar el trámite, y la resolución puede fijar otra fecha.' : ''}</p></header>
+    <table><colgroup><col class="hi-c-exp"><col class="hi-c-nom"><col class="hi-c-donde"><col class="hi-c-loc"><col class="hi-c-res"><col class="hi-c-notas"></colgroup>
+    <thead><tr><th>Expediente</th><th>Nombre</th><th>Dónde queda</th><th>Localidad</th><th>Resultado</th><th>Notas</th></tr></thead>
+    <tbody>${lista.map(fila).join('')}</tbody></table>`;
+  return h;
+}
+function imprimirLista(){
+  const lista = ordenar(vista); if(!lista.length) return;
+  if(lista.length > 500 && !confirm(`Son ${miles(lista.length)} expedientes: unas ${miles(Math.ceil(lista.length / FILAS_POR_HOJA))} hojas A4. ¿Imprimir igual? (Con más filtros, la lista se achica.)`)) return;
+  armarHojaImpresion(lista);
+  document.body.classList.add('imprimiendo');
+  const fin = () => { document.body.classList.remove('imprimiendo'); const h = $('hojaImpresion'); if(h) h.innerHTML = ''; window.removeEventListener('afterprint', fin); };
+  window.addEventListener('afterprint', fin);
+  try{ window.print(); }catch(e){ fin(); }
+}
+$('expImprimir').addEventListener('click', imprimirLista);
 /**
  * La lista para pedir los PDF, en el orden de paraPedir(): del borde con la resolución escaneada, los que la planilla da
  * sin resolución y el inventario con una, el resto del borde y la muestra al azar, con la columna "Para qué". Sin nombres ni DNI: es para pedir los PDF.
