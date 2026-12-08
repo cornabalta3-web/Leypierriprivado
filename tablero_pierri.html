@@ -464,6 +464,8 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-grande .rs-n{font-size:68px}
 .rs-n.rs-raya{color:var(--texto3)}
 .rs-pct{font-size:15px;color:var(--texto2)}
+/* Qué tan firme es la cifra, con palabras: siempre a la vista, debajo del porcentaje. */
+.rs-firme{font-size:13px;line-height:1.4;color:var(--texto2);max-width:44ch}
 .rs-barra{display:flex;height:28px;border-radius:8px;overflow:hidden;gap:2px}
 .rs-g{display:flex;gap:2px;min-width:6px}
 .rs-t{display:flex;align-items:center;justify-content:center;min-width:3px;overflow:hidden;font-style:normal;font-size:12px;font-weight:800;line-height:1;color:#fff}
@@ -568,11 +570,12 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-dep-cifras b{color:var(--texto);font-weight:700}
 @media (prefers-reduced-motion:reduce){.rs-pd{transition:none}}
 /* Por departamento: nombre, la barra 100 % (elegible, no elegible, sin fecha; rayado lo estimado), el % de elegibles y el total. */
-.rs-dep{display:grid;grid-template-columns:minmax(96px,160px) minmax(0,1fr) 44px 58px;align-items:center;gap:10px;font-size:14px;color:inherit;text-decoration:none;padding:6px 8px;margin:0 -8px;border-radius:8px}
+.rs-dep{display:grid;grid-template-columns:minmax(96px,150px) minmax(0,1fr) 52px 40px 52px;align-items:center;gap:10px;font-size:14px;color:inherit;text-decoration:none;padding:6px 8px;margin:0 -8px;border-radius:8px}
 a.rs-dep:hover{background:var(--suave)}
 a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 .rs-dep-cab{font-size:12px;color:var(--texto2);padding-top:0;padding-bottom:0}
-.rs-dep-cab span:nth-child(n+3),.rs-dep b,.rs-dep-t{text-align:right}
+.rs-dep-cab span:nth-child(n+3),.rs-dep b,.rs-dep-p,.rs-dep-t{text-align:right}
+.rs-dep-p{color:var(--texto2)}
 .rs-dep-filas{display:flex;flex-direction:column}
 .rs-dep-n{font-weight:600;line-height:1.25;overflow-wrap:anywhere}
 .rs-dep b{font-weight:700;white-space:nowrap}
@@ -617,7 +620,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
   .rs-otras{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
   .rs-grande .rs-n{font-size:56px}
   .rs-n{font-size:32px}
-  .rs-dep{grid-template-columns:minmax(0,1.4fr) minmax(52px,1fr) 40px 44px;gap:8px}
+  .rs-dep{grid-template-columns:minmax(0,1.4fr) minmax(36px,1fr) 44px 36px 44px;gap:7px}
   .rs-deps:not(.todos) .rs-extra-movil{display:none}
   .rs-cab a.rs-solo-movil{display:inline}
   .rs-bn{font-size:38px}
@@ -4662,11 +4665,16 @@ function pintarRespuesta(o, M, nPlan){
     return;
   }
   const estE = T.ELEGIBLE.estimado;
+  // Qué tan firme es cada cifra, con palabras y a la vista (sin pasar el mouse): «324 con la resolución leída (62
+  // controladas) · 3.929 estimados con la planilla». La misma marca de la barra y de la lista (marcaDe).
+  const firmeza = x => { const lei = x.controlado + x.leido;
+    return [lei && `${miles(lei)} con la resolución leída${x.controlado ? ` (${plural(x.controlado, 'controlada', 'controladas')})` : ''}`, x.sinLeer && `${miles(x.sinLeer)} con el PDF sin leer`,
+      x.estimado && `${plural(x.estimado, 'estimado', 'estimados')} con la planilla`].filter(Boolean).join(' · '); };
   const cifra = ([k, nombre, c], grande) => { const n = tot(k);
     // El cartel dice de qué está hecha la cifra: lo estimado nunca pasa por firme, tampoco en No elegibles y Sin fecha.
     return `<a href="#" class="rs-cifra${grande ? ' rs-grande' : ''}" data-lista="${k}" title="${miles(n)} de ${miles(M)} (${pct(n, M)} %)${n ? ': ' + partesCerteza(T[k]) : ''}. Ver cuáles son en Expedientes">`
       + `<span class="rs-rot"><i class="rs-cuadro rs-c-${c}" aria-hidden="true"></i>${nombre}${grande && estE ? ' <span class="tag p-est" title="La cifra suma lo estimado con la planilla de trámites: de esos no se leyó la resolución">incluye estimados</span>' : ''}</span>`
-      + `<span class="rs-n">${miles(n)}</span><span class="rs-pct">${pct(n, M)} %</span></a>`; };
+      + `<span class="rs-n">${miles(n)}</span><span class="rs-pct">${pct(n, M)} %${grande ? ` de ${miles(M)} que se pueden evaluar` : ''}</span>${n ? `<span class="rs-firme">${firmeza(T[k])}</span>` : ''}</a>`; };
   const tramo = (n, cls, titulo) => n ? `<i class="rs-t ${cls}" style="flex:${n} 1 0" title="${titulo}: ${miles(n)}">${cls === 'ctrl' && n / M >= 0.05 ? '✓' : ''}</i>` : '';
   const grupo = ([k, nombre, c]) => { const x = T[k], n = tot(k);
     return n ? `<span class="rs-g rs-c-${c}" style="flex:${n} 1 0">${tramo(x.controlado, 'ctrl', `${nombre}, controlados`)}${tramo(x.leido, 'lei', `${nombre}, leídos sin controlar`)}${tramo(x.sinLeer, 'sinleer', `${nombre}, con el PDF sin leer (el texto no alcanzó)`)}${tramo(x.estimado, 'est', `${nombre}, estimados con la planilla`)}</span>` : ''; };
@@ -5340,20 +5348,24 @@ function fraseFuera(f){
   return `${miles(f.n)} que no se ${f.n === 1 ? 'cuenta' : 'cuentan'}: ` + (!f.doc ? (f.n === 1 ? 'anulado, archivado o que no ordena la inscripción' : 'anulados, archivados o que no ordenan la inscripción')
     : [nf && plural(nf, 'anulado, archivado o que no ordena la inscripción', 'anulados, archivados o que no ordenan la inscripción'), plural(f.doc, 'documento que va', 'documentos que van') + ' con la estimación de su expediente'].filter(Boolean).join(' y '));
 }
-/** POR DEPARTAMENTO: los 8 con más expedientes (5 en el teléfono), cada uno con su barra 100 % (lleno: leído; rayado: estimado). */
+/**
+ * POR DEPARTAMENTO: los 8 con más elegibles (5 en el teléfono), cada uno con su barra 100 % (lleno: leído; rayado:
+ * estimado), cuántos elegibles tiene, qué parte son de sus evaluables y cuántos evaluables.
+ */
+const elegDep = x => x.ELEGIBLE[0] + x.ELEGIBLE[1];
 function pintarDepartamentosResumen(o){
-  const lista = [...o.deps.values()].sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre)), n = lista.length;
+  const lista = [...o.deps.values()].sort((a, b) => elegDep(b) - elegDep(a) || b.n - a.n || a.nombre.localeCompare(b.nombre)), n = lista.length;
   const barra = x => RES_RESUMEN.map(([k, , c]) => { const [f, e] = x[k]; return f + e ? `<span class="rs-g rs-c-${c}" style="flex:${f + e} 1 0">${f ? `<i class="lei" style="flex:${f} 1 0"></i>` : ''}${e ? `<i class="est" style="flex:${e} 1 0"></i>` : ''}</span>` : ''; }).join('');
   const fila = (x, i) => { const nom = depLindo(x.nombre), e = x.ELEGIBLE[0] + x.ELEGIBLE[1], no = x.NO_ELEGIBLE[0] + x.NO_ELEGIBLE[1], s = x.SIN_DATO[0] + x.SIN_DATO[1];
     const est = x.ELEGIBLE[1] + x.NO_ELEGIBLE[1] + x.SIN_DATO[1], f = o.fuera.get(x.nombre) || { n: 0, doc: 0 };
     // Sin Leaflet la fila abre la lista de Expedientes, no un mapa: el cartel lo dice.
     const fuera = f.n ? `. ${window.L ? 'El mapa grande' : 'La lista'} trae también ${fraseFuera(f)}` : '';
     return `<a href="#" class="rs-dep${i >= 8 ? ' rs-extra' : ''}${i >= 5 ? ' rs-extra-movil' : ''}" data-dep="${esc(x.nombre)}" title="Ver ${esc(nom)} en ${window.L ? 'el mapa' : 'Expedientes'}: ${plural(e, 'elegible', 'elegibles')}, ${plural(no, 'no elegible', 'no elegibles')} y ${miles(s)} sin fecha${est ? ` (${plural(est, 'estimado', 'estimados')} con la planilla)` : ''}${fuera}">`
-      + `<span class="rs-dep-n">${esc(nom)}</span><span class="rs-dbarra" aria-hidden="true">${barra(x)}</span><b>${Math.round(e / x.n * 100)} %</b><span class="rs-dep-t">${miles(x.n)}</span></a>`; };
+      + `<span class="rs-dep-n">${esc(nom)}</span><span class="rs-dbarra" aria-hidden="true">${barra(x)}</span><b>${miles(e)}</b><span class="rs-dep-p">${Math.round(e / x.n * 100)} %</span><span class="rs-dep-t">${miles(x.n)}</span></a>`; };
   const ver = n > 5 ? `<a href="#" data-accion="deps-todos" class="${n <= 8 ? 'rs-solo-movil' : ''}" aria-expanded="${depsTodos}">${depsTodos ? 'Ver menos' : `Ver los ${n}`}</a>` : '';
   $('rsDeps').classList.toggle('todos', depsTodos);
   $('rsDeps').innerHTML = `<div class="rs-cab"><h2 id="hDeps">Por departamento</h2>${ver}</div>`
-    + (n ? `<div class="rs-dep-filas"><div class="rs-dep rs-dep-cab" aria-hidden="true"><span></span><span></span><span>elegibles</span><span>exp.</span></div>${lista.map(fila).join('')}</div>` : '<p class="rs-nota">Todavía no hay expedientes con departamento.</p>')
+    + (n ? `<div class="rs-dep-filas"><div class="rs-dep rs-dep-cab" aria-hidden="true"><span></span><span></span><span>elegibles</span><span></span><span>exp.</span></div>${lista.map(fila).join('')}</div>` : '<p class="rs-nota">Todavía no hay expedientes con departamento.</p>')
     + (o.sinDep && n ? `<p class="rs-nota">${plural(o.sinDep, 'expediente', 'expedientes')} sin departamento.</p>` : '');
 }
 /**
