@@ -3231,7 +3231,10 @@ function aplicarPerfil(){
   $('btnSalir').addEventListener('click', async () => {
     if(WEB && window.PIERRI_WEB.ocupado()){ avisar('Esperá a que termine la carga que está en curso antes de cerrar la sesión.', true); return; }
     if(WEB && window.PIERRI_WEB.disco && window.PIERRI_WEB.disco.trabajando()){ avisar(window.PIERRI_WEB.disco.foto().estado === 'listando' ? 'Esperá a que termine de medir la carpeta del disco (puede tardar unos minutos); después pausalo y cerrá la sesión.' : 'Pausá el disco antes de cerrar la sesión.', true); return; }
-    if(WEB && window.PIERRI_WEB.pendientes() && !(await guardarPendienteWeb()) && !confirm('Hay lectura que no se pudo guardar en GitHub (PDF leídos o lo leído con IA). Si salís, se pierde (los PDF siguen en tu computadora). ¿Salir igual?')) return;
+    const sinGuardar = WEB && window.PIERRI_WEB.pendientes() && !(await guardarPendienteWeb());
+    if(sinGuardar){ if(!confirm('Hay lectura que no se pudo guardar en GitHub (PDF leídos o lo leído con IA). Si salís, se pierde (los PDF siguen en tu computadora). ¿Salir igual?')) return; }
+    // En el celular el botón es un ícono sin texto, al lado de «Volver a traer»: un toque de más obligaba a ingresar de nuevo.
+    else if(matchMedia('(max-width:760px)').matches && !confirm('¿Cerrar la sesión? Para volver a entrar vas a tener que escribir tu usuario y tu contraseña.')) return;
     try{ await api('/api/logout', { method: 'POST' }); }catch(e){} location.reload(); });
   // Los botones que el perfil no puede usar se ocultan; el servidor igual los rechaza.
   const puede = YO.permisos || {};
