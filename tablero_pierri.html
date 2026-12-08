@@ -465,7 +465,8 @@ a.rs-cifra:focus-visible{outline:2px solid var(--foco);outline-offset:0}
 .rs-n.rs-raya{color:var(--texto3)}
 .rs-pct{font-size:15px;color:var(--texto2)}
 /* Qué tan firme es la cifra, con palabras: siempre a la vista, debajo del porcentaje. */
-.rs-firme{font-size:13px;line-height:1.4;color:var(--texto2);max-width:44ch}
+.rs-firme{font-size:13px;line-height:1.4;color:var(--texto2);max-width:36ch} .rs-otras .rs-firme{max-width:29ch}
+@media (min-width:761px){.rs-cifras{align-items:flex-start}}
 .rs-barra{display:flex;height:28px;border-radius:8px;overflow:hidden;gap:2px}
 .rs-g{display:flex;gap:2px;min-width:6px}
 .rs-t{display:flex;align-items:center;justify-content:center;min-width:3px;overflow:hidden;font-style:normal;font-size:12px;font-weight:800;line-height:1;color:#fff}
