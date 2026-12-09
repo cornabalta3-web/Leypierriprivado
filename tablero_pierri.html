@@ -3698,8 +3698,9 @@ if(SERVIDOR){
     await cargarDesdeServidor(); }catch(err){ avisar('Error: ' + err.message, true); } });
   // Traer los datos al entrar. Con GitHub caído (o sin conexión) no queda una franja técnica ni tarjetas vacías: un
   // recuadro en castellano llano con «Probar de nuevo», que vuelve a traerlos y abre la pantalla que se pedía.
-  const traerAlEntrar = () => { const h = location.hash.slice(1); cartelCargando(true); errorDatos(null);
-    cargarDesdeServidor().then(() => ir(h || vistaInicial())).catch(err => {
+  // (La pantalla se lee al terminar, como antes: si mientras tanto se pidió otra, va esa.)
+  const traerAlEntrar = () => { cartelCargando(true); errorDatos(null);
+    cargarDesdeServidor().then(() => ir(location.hash.slice(1) || vistaInicial())).catch(err => {
       if(WEB && githubCaido(err)) return errorDatos(err, traerAlEntrar);
       avisar((WEB ? 'No se pudieron abrir los datos: ' : 'No se pudo conectar con el programa: ') + err.message, true); ir('cargar'); })
       .finally(() => cartelCargando(false)); };
