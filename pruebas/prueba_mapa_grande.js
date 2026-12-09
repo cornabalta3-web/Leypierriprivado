@@ -19,6 +19,11 @@
  *     también lo abre;
  *   - se conserva lo de antes: la línea de arriba con las cifras, «Por lugar» (tocar un departamento lo abre), el .kml con
  *     cuántos baja, la pantalla completa, el globo de un punto y su ficha, y «Ver en el mapa» desde la lista;
+ *   - «Bajar en Excel lo que se ve (N)», en el pie del mapa: N coincide con un recuento hecho acá de los que caen en el
+ *     recuadro (en la provincia, por la parcela o el punto de la localidad; con un departamento abierto, sus puntos y las
+ *     burbujas en pantalla o con su localidad adentro), cambia al acercar y al correr el mapa, con 0 se apaga; el .csv trae
+ *     exactamente esos expedientes, en el orden de la lista (el de «Bajar en Excel»), con el nombre que dice el
+ *     departamento abierto, y nunca los que no tienen coordenadas (el cartel del botón dice cuántos quedan afuera);
  *   - con 50.000 expedientes inventados (30.000 con parcela, 15.000 en Capital): entrar al mapa no traba la página y
  *     Capital se abre en menos de 1 s;
  *   - sin errores de JavaScript y sin correrse de costado.
@@ -273,6 +278,94 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   await pg.context().close();
 }
 
+/** Las filas de un .csv del Tablero (con «;» y comillas), sin el BOM. */
+function filasCsv(t) {
+  const out = []; let fila = [], campo = '', q = false;
+  t = t.replace(/^\ufeff/, '');
+  for (let i = 0; i < t.length; i++) { const ch = t[i];
+    if (q) { if (ch === '"' && t[i + 1] === '"') { campo += '"'; i++; } else if (ch === '"') q = false; else campo += ch; continue; }
+    if (ch === '"') q = true; else if (ch === ';') { fila.push(campo); campo = ''; } else if (ch === '\r' && t[i + 1] === '\n') { fila.push(campo); out.push(fila); fila = []; campo = ''; i++; } else campo += ch; }
+  fila.push(campo); out.push(fila); return out;
+}
+async function bajar(pg, sel) {
+  const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click(sel)]);
+  const F = filasCsv(fs.readFileSync(await dl.path(), 'utf8')), i = F[0].indexOf('Expediente');
+  return { nombre: dl.suggestedFilename(), cab: F[0], exps: F.slice(1).map(f => f[i]) };
+}
+/**
+ * Lo que se ve, contado acá con los datos inventados y el recuadro del mapa: en la provincia, cada uno con coordenadas por
+ * su parcela o por el punto de su localidad; con un departamento abierto, los de ese departamento con la parcela adentro de
+ * su contorno y del recuadro, y los de una burbuja si la burbuja está en la caja del mapa o el punto de su localidad en el
+ * recuadro. filtro: el Resultado puesto (o nada).
+ */
+async function esperadoVisible(pg, D, filtro) {
+  const E = await estado(pg), [S, W, N, Es] = E.vista, dentro = (la, lo) => la >= S && la <= N && lo >= W && lo <= Es;
+  const res = await pg.evaluate(([D]) => D.registros.map(r => { const c = window.PierriCore.clasificar(r.derivado); return [r.hash, c === 'NO_APLICA' ? 'NO_APLICA' : /^ELEGIBLE/.test(c) ? 'ELEGIBLE' : /^NO_ELEGIBLE/.test(c) ? 'NO_ELEGIBLE' : 'SIN_DATO']; }), [D]);
+  const grupo = new Map(res), pasa = r => !filtro || grupo.get(r.hash) === filtro;
+  const regs = D.registros.filter(pasa), conCoord = regs.filter(r => r.derivado.geo.lat != null), sin = regs.length - conCoord.length, sel = new Set();
+  if (!E.dep) { for (const r of conCoord) if (dentro(r.derivado.geo.lat, r.derivado.geo.lon)) sel.add(r.hash); return { sel, sin, E }; }
+  const delDep = conCoord.filter(r => claveNom(r.derivado.geo.dep_nombre) === E.dep);
+  const parcela = delDep.filter(r => !r.derivado.geo.ubicacion_aproximada && dentro(r.derivado.geo.lat, r.derivado.geo.lon)).map(r => [r.hash, r.derivado.geo.lat, r.derivado.geo.lon]);
+  for (const h of await adentro(pg, parcela, E.dep)) sel.add(h);
+  const caja = await pg.evaluate(() => { const r = document.getElementById('mapa').getBoundingClientRect(); return [r.width, r.height]; });
+  const aprox = new Set(delDep.filter(r => r.derivado.geo.ubicacion_aproximada).map(r => r.hash));
+  for (const B of await pg.evaluate(() => window.PierriMapaGrande.burbujasPos())) {
+    if (B.x >= 0 && B.y >= 0 && B.x <= caja[0] && B.y <= caja[1]) B.hashes.forEach(h => sel.add(h));
+    else for (const p of B.partes) if (dentro(p.la, p.lo)) p.hashes.forEach(h => sel.add(h)); }
+  // Las burbujas tienen que ser justo los de la localidad del departamento (si no, el recuento de arriba no prueba nada).
+  const enBurb = new Set((await pg.evaluate(() => window.PierriMapaGrande.burbujasPos())).flatMap(B => B.hashes));
+  return { sel, sin, E, burbOk: enBurb.size === aprox.size && [...aprox].every(h => enBurb.has(h)) };
+}
+const numBoton = t => { const m = /\(([\d.]+)\)\s*$/.exec(t.trim()); return m ? Number(m[1].replace(/\./g, '')) : NaN; };
+async function contarBoton(pg) { await listo(pg); await pg.evaluate(() => window.PierriMapaGrande.contarVisible()); return { n: numBoton(await pg.textContent('#expCsvMapa')), apagado: await pg.isDisabled('#expCsvMapa'), title: await pg.getAttribute('#expCsvMapa', 'title') }; }
+
+/** «Bajar en Excel lo que se ve» en el pie del mapa grande. */
+async function excelVisible(nav, o, { rol, ancho, oscuro }) {
+  const et = `${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ' claro'} · Excel de lo que se ve`;
+  const D = datos(registrosInventados(900, 11)), porHash = new Map(D.registros.map(r => [r.hash, r.derivado.expediente]));
+  const pg = await abrir(nav, { rol, D, ancho, oscuro });
+  await alMapa(pg);
+  const hoy = (() => { const h = new Date(), dd = n => String(n).padStart(2, '0'); return `${dd(h.getDate())}-${dd(h.getMonth() + 1)}-${h.getFullYear()}`; })();
+  // 1. El botón, en el pie del mapa, junto a «Bajar para Google Maps», a la vista y sin salirse de la pantalla.
+  const lugar = await pg.evaluate(() => { const b = document.getElementById('expCsvMapa'), k = document.getElementById('expKml'), r = b.getBoundingClientRect();
+    return { pie: !!b.closest('#v-mapa .panel-lugar .pie-panel'), junto: b.previousElementSibling === k, clases: b.className === k.className, icono: b.querySelector('svg').outerHTML === k.querySelector('svg').outerHTML, der: r.right, ancho: innerWidth, alto: r.height }; });
+  control(`${et}: el botón está en el pie, debajo de «Por lugar», al lado de «Bajar para Google Maps», con su estilo y su ícono`, lugar.pie && lugar.junto && lugar.clases && lugar.icono && lugar.alto > 0 && lugar.der <= lugar.ancho, JSON.stringify(lugar));
+  // 2. Toda la provincia: lo que cae en el recuadro (con «Todos»).
+  let B = await contarBoton(pg), X = await esperadoVisible(pg, D, null);
+  control(`${et}: en la provincia, N es lo que cae en el recuadro (contado aparte)`, !X.E.dep && B.n === X.sel.size && B.n > 0 && !B.apagado, `${B.n} / ${X.sel.size}`);
+  control(`${et}: el cartel dice cuántos sin ubicar no entran`, X.sin > 0 && B.title.includes(`No entran los ${X.sin.toLocaleString('es-AR')} sin ubicar`), B.title);
+  let C = await bajar(pg, '#expCsvMapa');
+  const lista = await bajar(pg, '#expCsv');
+  const esperados = new Set([...X.sel].map(h => porHash.get(h))), sinCoord = new Set(D.registros.filter(r => r.derivado.geo.lat == null).map(r => r.derivado.expediente));
+  control(`${et}: el .csv trae exactamente esos expedientes, ninguno sin ubicar`, C.exps.length === esperados.size && C.exps.every(e => esperados.has(e)) && !C.exps.some(e => sinCoord.has(e)), `${C.exps.length} / ${esperados.size}`);
+  control(`${et}: … en el orden de la lista y con las columnas de «Bajar en Excel»`, JSON.stringify(C.exps) === JSON.stringify(lista.exps.filter(e => esperados.has(e))) && JSON.stringify(C.cab) === JSON.stringify(lista.cab), C.cab.slice(0, 3).join(';'));
+  control(`${et}: el nombre del archivo, sin departamento abierto`, C.nombre === `expedientes_mapa_${hoy}.csv`, C.nombre);
+  const nProv = B.n;
+  // 3. Acercarse a Capital (se abre): N cambia, y es lo que el mapa dibuja de Capital en pantalla.
+  await pg.evaluate(() => window.PierriMapaGrande.acercar(-31.40, -64.20, 12)); await pg.waitForTimeout(900); await listo(pg, 6000);
+  B = await contarBoton(pg); X = await esperadoVisible(pg, D, null);
+  control(`${et}: al acercarse a Capital, N cambia y es lo de Capital en pantalla (puntos y burbujas)`, X.E.dep === 'CAPITAL' && X.burbOk && B.n === X.sel.size && B.n !== nProv && B.n > 0, `${X.E.dep} · ${B.n} / ${X.sel.size} (provincia ${nProv})`);
+  // 4. Con «Elegibles», y corriendo el mapa: cuenta de nuevo, sin llamar a nada (el retardo al terminar de mover).
+  await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await pg.waitForTimeout(400); await listo(pg, 6000);
+  if ((await estado(pg)).dep !== 'CAPITAL') { await pg.evaluate(() => window.PierriMapaGrande.acercar(-31.40, -64.20, 12)); await pg.waitForTimeout(900); await listo(pg, 6000); }
+  B = await contarBoton(pg); X = await esperadoVisible(pg, D, 'ELEGIBLE');
+  control(`${et}: con «Elegibles», N es lo de Capital elegible en pantalla`, X.E.dep === 'CAPITAL' && B.n === X.sel.size && B.n > 0, `${B.n} / ${X.sel.size}`);
+  C = await bajar(pg, '#expCsvMapa');
+  control(`${et}: el .csv con «Elegibles» trae esos, y el nombre dice el resultado y el departamento abierto`, C.exps.length === X.sel.size && C.exps.every(e => [...X.sel].some(h => porHash.get(h) === e)) && C.nombre === `expedientes_mapa_elegibles_capital_${hoy}.csv`, C.nombre);
+  const antes = B.n;
+  await pg.evaluate(() => window.PierriMapaGrande.correr(Math.round(document.getElementById('mapa').clientWidth * 0.45), 0)); await pg.waitForTimeout(500); await listo(pg);
+  const sinLlamar = numBoton(await pg.textContent('#expCsvMapa'));
+  X = await esperadoVisible(pg, D, 'ELEGIBLE');
+  control(`${et}: al correr el mapa, N se actualiza solo y coincide con el recuento`, sinLlamar === X.sel.size && sinLlamar !== antes, `${antes} → ${sinLlamar} / ${X.sel.size}`);
+  await foto(pg, o, `${et.replace(/ · .*/, '')}_excel_visible`);
+  // 5. Fuera de la provincia, nada: 0 y apagado.
+  await pg.evaluate(() => window.PierriMapaGrande.correr(6000, 0)); await pg.waitForTimeout(500);
+  B = await contarBoton(pg);
+  control(`${et}: con nada en pantalla, «(0)» y apagado`, B.n === 0 && B.apagado, `${B.n} · ${B.apagado}`);
+  control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
+  await pg.context().close();
+}
+
 async function rendimiento(nav, o) {
   const D = datos(registros50mil());
   const conParcela = D.registros.filter(r => r.derivado.geo.lat != null && !r.derivado.geo.ubicacion_aproximada).length;
@@ -304,6 +397,7 @@ async function main() {
   const nav = await pw.chromium.launch({ headless: !o.ver });
   try {
     for (const [rol, ancho, oscuro] of [['admin', 1360, false], ['admin', 390, true], ['veedor', 1360, true], ['veedor', 390, false]]) await recorrido(nav, o, { rol, ancho, oscuro });
+    for (const [rol, ancho, oscuro] of [['admin', 1360, false], ['admin', 390, true], ['veedor', 1360, true], ['veedor', 390, false]]) await excelVisible(nav, o, { rol, ancho, oscuro });
     await rendimiento(nav, o);
     const mal = resultados.filter(r => !r.ok);
     console.log(`\n${resultados.length - mal.length} de ${resultados.length} controles bien · Chromium ${nav.version()} · ${Math.round((Date.now() - t0) / 1000)} s`);
