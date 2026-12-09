@@ -10,14 +10,20 @@
  *   perfilarPdf(bytes, {PDFLib})             páginas e imágenes con pdf-lib, sin decodificar nada; del programa que lo
  *                                            generó, solo la familia; del título, el autor y el asunto, solo si están
  *   diagnosticarPdf(entrada, deps)           un archivo → un registro compacto, sin una letra del texto del PDF
+ *   diagnosticarCarpeta(entrada, deps)       un expediente en carpeta de páginas (un PDF por cara) → un registro, como si
+ *                                            sus archivos fueran un solo PDF con esas páginas en ese orden
+ *   unidadesDe(archivos)                     lo listado → lo que se mira: cada carpeta de páginas junta, cada otro PDF solo
+ *   ordenarPaginas(nombres)                  el orden de las páginas de una carpeta: el número de orden (0001_) o la hoja,
+ *                                            el frente antes que el dorso
+ *   esArchivoDeCarpeta(nombre) / caraDe(nombre) / firmaCarpeta(nombres) / infoPaginas(rutas)
  *   paginasDe(registro)                      las páginas del registro, desempaquetadas
  *   porExpediente(registros)                 los registros juntados por expediente (un expediente partido es uno solo)
  *   resumenDiagnostico(registros, extra)     el resumen del §6.4, como texto para pegar en el chat
  *   controlResumen(texto)                    frena el resumen si aparece algo con forma de expediente, documento o fecha
  *   leerListadoSipo(bytes, XLSX)             el Excel del kit de SIPO → expediente, archivo y páginas; del resto, solo los
  *                                            nombres de las columnas y cuántas filas tienen dato
- *   elegirMuestra(rutas, n)                  la muestra rápida: siempre los mismos archivos para las mismas rutas
- *   yaMirado(registro, {tamano, fechaMod})   al retomar: si el archivo ya tiene su registro con estas reglas
+ *   elegirMuestra(rutas, n)                  la muestra rápida: siempre los mismos expedientes para las mismas rutas
+ *   yaMirado(registro, entrada)              al retomar: si el expediente ya tiene su registro con estas reglas
  *   mascaraNombre(ruta)                      la ruta con los dígitos tapados con # y las letras con a
  *
  * El texto de las páginas se saca, se usa y se tira: no se guarda ni se devuelve. Del PDF quedan medidas, conteos,
@@ -36,7 +42,7 @@
    * La versión de las reglas del diagnóstico. Al retomar, un archivo con otra versión se vuelve a mirar. Hay que cambiarla
    * si cambia algo que mide este archivo o las reglas del modo expediente (pierri_tomos.js) o de lectura (pierri_texto.js).
    */
-  const VERSION_REGLAS = 'disco-3';
+  const VERSION_REGLAS = 'disco-4';
   // Umbrales a calibrar con el disco real [C]
   const EN_BLANCO_PROPORCION = 0.3;      // una página sin texto útil cuya imagen pesa menos que esto × la mediana del archivo
   const EN_BLANCO_MIN_PAGINAS = 4;       // con menos páginas con imagen, la mediana no dice nada
@@ -194,12 +200,15 @@
   }
 
   // ───────────────────────────── Páginas empaquetadas ─────────────────────────────
-  // Cada página son 20 bytes (en el registro van en base64, `pp`):
+  // Cada página son 21 bytes (en el registro van en base64, `pp`):
   //   0-1 ancho y 2-3 alto, en puntos · 4: rotación (2 bits), calidad del texto (2), clase (2), en blanco (1), sin perfil (1)
   //   5-6 caracteres de texto · 7 imágenes · 8: filtro de la mayor (3 bits), grises o color (2), bits por componente (3)
   //   9-10 y 11-12 ancho y alto en píxeles · 13-16 bytes · 17-18 ppp · 19: marcas (7 bits) y error de la página (1)
-  const BYTES_POR_PAGINA = 20;
+  //   20: la cara, por el nombre del archivo (2 bits: 0 no se sabe, 1 frente, 2 dorso) y si es la primera de su archivo (1)
+  // Las reglas hasta disco-3 guardaban 20 bytes, sin el último (ver paginasDe).
+  const BYTES_POR_PAGINA = 21;
   const CLASES = ['VACIA', 'TEXTO', 'IMAGEN', 'IMAGEN_OCR'];
+  const LADOS = [null, 'frente', 'dorso'];
   const tope = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
   function empaquetarPaginas(pags) {
     const u8 = new Uint8Array(pags.length * BYTES_POR_PAGINA), dv = new DataView(u8.buffer);
@@ -215,29 +224,33 @@
       dv.setUint32(o + 13, tope(p.imgBytes, 4294967295), true);
       dv.setUint16(o + 17, tope(p.ppp, 65535), true);
       u8[o + 19] = (tope(p.marcas, 127)) | (p.error ? 128 : 0);
+      u8[o + 20] = Math.max(0, LADOS.indexOf(p.lado || null)) | (p.primera ? 4 : 0);
     });
     return u8;
   }
-  function desempaquetarPaginas(u8) {
-    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = [];
-    for (let o = 0; o + BYTES_POR_PAGINA <= u8.length; o += BYTES_POR_PAGINA) {
+  function desempaquetarPaginas(u8, bpp) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), out = [], paso = bpp || BYTES_POR_PAGINA;
+    for (let o = 0; o + paso <= u8.length; o += paso) {
       const b4 = u8[o + 4], b8 = u8[o + 8];
       out.push({ ancho: dv.getUint16(o, true), alto: dv.getUint16(o + 2, true), rotacion: (b4 & 3) * 90, calidad: (b4 >> 2) & 3,
         clase: CLASES[(b4 >> 4) & 3], enBlanco: !!(b4 & 64), sinPerfil: !!(b4 & 128), caracteres: dv.getUint16(o + 5, true),
         imagenes: u8[o + 7], filtro: FILTROS[b8 & 7] || null, color: COLORES[(b8 >> 3) & 3] || null, bpc: BPC[(b8 >> 5) & 7] || null,
         imgAncho: dv.getUint16(o + 9, true), imgAlto: dv.getUint16(o + 11, true), imgBytes: dv.getUint32(o + 13, true),
-        ppp: dv.getUint16(o + 17, true), marcas: u8[o + 19] & 127, error: !!(u8[o + 19] & 128) });
+        ppp: dv.getUint16(o + 17, true), marcas: u8[o + 19] & 127, error: !!(u8[o + 19] & 128),
+        lado: paso > 20 ? LADOS[u8[o + 20] & 3] || null : null, primera: paso > 20 ? !!(u8[o + 20] & 4) : false });
     }
     return out;
   }
-  /** Las páginas de un registro, como objetos (desde 0). [] si el archivo no se pudo abrir. */
-  const paginasDe = reg => (reg && reg.pp ? desempaquetarPaginas(deBase64(reg.pp)) : []);
+  /** Las páginas de un registro, como objetos (desde 0). [] si el archivo no se pudo abrir. Las reglas viejas, de 20 bytes. */
+  const paginasDe = reg => (reg && reg.pp ? desempaquetarPaginas(deBase64(reg.pp), /^disco-[123]$/.test(String(reg.v)) ? 20 : BYTES_POR_PAGINA) : []);
   /**
-   * Al retomar: ¿este archivo ya tiene su registro? Sí, si coinciden el tamaño, la fecha de modificación y la versión de las
-   * reglas, y el diagnóstico no falló por un error de este código (eso se vuelve a mirar).
+   * Al retomar: ¿este expediente ya tiene su registro? Sí, si coinciden la versión de las reglas y, de un PDF suelto, el
+   * tamaño y la fecha de modificación; de una carpeta de páginas ({ firma }), la firma de sus nombres (sus archivos no se
+   * miden al listar). Y si el diagnóstico no falló por un error de este código (eso se vuelve a mirar).
    */
   const yaMirado = (reg, archivo) => !!(reg && archivo && reg.v === VERSION_REGLAS && reg.estado !== 'falla'
-    && reg.tamano === archivo.tamano && (reg.fechaMod == null ? archivo.fechaMod == null : reg.fechaMod === archivo.fechaMod));
+    && (archivo.firma != null ? reg.firma === archivo.firma
+      : reg.tamano === archivo.tamano && (reg.fechaMod == null ? archivo.fechaMod == null : reg.fechaMod === archivo.fechaMod)));
   /**
    * Ni vacía ni en blanco: cuenta para la ventana final y la del principio. Una página sin texto que pdf-lib no pudo medir
    * (sinPerfil) no se sabe si es vacía o una imagen sin OCR: se cuenta como con contenido, como si fuera una imagen.
@@ -267,6 +280,94 @@
     const carpetas = String(ruta || '').replace(/\\/g, '/').split('/').slice(0, -1).reverse();
     for (const c of carpetas) { const e = expedienteDeNombre(S, c); if (e) return e; }
     return null;
+  }
+
+  // ───────────────────────────── Expedientes en carpeta de páginas ─────────────────────────────
+  // La entrega de SIPO (docs/DISENO_embudo_disco.md §6.2): una carpeta por expediente, con el número de expediente por
+  // nombre, y adentro un PDF por cara de hoja (0001_FrenteColor-1-1.pdf, 0002_DorsoColor-1-1.pdf…) o un solo PDF
+  // (0001_<expediente>.pdf). El número de orden de adelante lo pone el script de descarga; los nombres crudos del
+  // almacenamiento de SIPO no lo traen (FrenteColor-1-1.pdf).
+  // El prefijo de orden: cifras y un guion bajo, sin que siga otra tira de cifras con guion bajo (0535_190001_2010.pdf es
+  // un expediente con guiones bajos, no la página 535).
+  const RE_PREFIJO = /^(\d{1,5})_(?!\d+_)/;
+  // La cara: Frente o Dorso (con «Color» o sin él), la hoja y un segundo número; algunos traen un número de más.
+  const RE_CARA = /(?:^|[_\s-])(Frente|Dorso)[A-Za-z]*?(?:\s*-\s*(\d+))?(?:\s*-\s*(\d+))?[\s\d-]*\.pdf$/i;
+  const nombreDe = ruta => String(ruta || '').replace(/\\/g, '/').split('/').pop();
+  const carpetaDe = ruta => { const p = String(ruta || '').replace(/\\/g, '/').split('/'); p.pop(); return p.join('/'); };
+  /** La cara de un archivo por su nombre: { lado: 'frente'|'dorso'|null, hoja, segundo } (sin número, null). */
+  function caraDe(nombre) {
+    const m = nombreDe(nombre).match(RE_CARA);
+    if (!m) return { lado: null, hoja: null, segundo: null };
+    return { lado: /^f/i.test(m[1]) ? 'frente' : 'dorso', hoja: m[2] != null ? Number(m[2]) : null, segundo: m[3] != null ? Number(m[3]) : null };
+  }
+  /** ¿El archivo es una parte de un expediente en carpeta (una cara, o el PDF único con su número de orden)? */
+  function esArchivoDeCarpeta(nombre) {
+    const n = nombreDe(nombre);
+    return /\.pdf$/i.test(n) && (RE_PREFIJO.test(n) || /^(Frente|Dorso)/i.test(n));
+  }
+  /**
+   * La clave para ordenar las páginas de una carpeta: primero las que traen el número de orden, por ese número; después
+   * las caras sin número de orden, por hoja, el frente antes que el dorso y por el segundo número; al final, lo demás.
+   * Dentro de cada grupo, a igual clave, el nombre en orden natural.
+   */
+  function clavePagina(nombre) {
+    const n = nombreDe(nombre), p = n.match(RE_PREFIJO);
+    if (p) return [0, Number(p[1]), 0, 0];
+    const c = caraDe(n);
+    if (c.lado) return [1, c.hoja == null ? -1 : c.hoja, c.lado === 'frente' ? 0 : 1, c.segundo == null ? -1 : c.segundo];
+    return [2, 0, 0, 0];
+  }
+  /** El orden de las páginas de un expediente partido en archivos (ver clavePagina). */
+  function compararPaginas(a, b) {
+    const x = clavePagina(a), y = clavePagina(b);
+    for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i];
+    return compararRutas(nombreDe(a), nombreDe(b));
+  }
+  const ordenarPaginas = nombres => (nombres || []).slice().sort(compararPaginas);
+  /** La firma de una carpeta de páginas: cuántos archivos y una cuenta FNV de sus nombres. Al retomar, si es la misma, ya se miró. */
+  const firmaCarpeta = nombres => `${(nombres || []).length}:${fnv1a(ordenarPaginas(nombres).join('\n')).toString(36)}`;
+  /**
+   * Lo listado de la carpeta elegida, en las unidades que se miran: cada carpeta con archivos de páginas es un expediente
+   * (una unidad, con sus archivos en el orden de las páginas); cualquier otro PDF es una unidad sola, como siempre. Lo que
+   * no es PDF no se mira: solo se cuenta.
+   * @param {Array<{ruta: string}>} archivos   todo lo listado, con «/»
+   * @returns {{ unidades: Array<{ruta, carpeta: boolean, archivos: object[]}>, otros: object[] }}
+   *   ruta de la unidad: la de la carpeta («.» si los archivos están en la carpeta elegida) o la del archivo suelto
+   */
+  function unidadesDe(archivos) {
+    const carpetas = new Map(), sueltos = [], otros = [];
+    for (const a of archivos || []) {
+      const ruta = String(a.ruta).replace(/\\/g, '/');
+      if (!/\.pdf$/i.test(ruta)) { otros.push(a); continue; }
+      if (!esArchivoDeCarpeta(ruta)) { sueltos.push({ ruta: a.ruta, carpeta: false, archivos: [a] }); continue; }
+      const c = carpetaDe(ruta) || '.';
+      if (!carpetas.has(c)) carpetas.set(c, []);
+      carpetas.get(c).push(a);
+    }
+    const unidades = sueltos;
+    for (const [ruta, lista] of carpetas) unidades.push({ ruta, carpeta: true, archivos: lista.slice().sort((x, y) => compararPaginas(x.ruta, y.ruta)) });
+    unidades.sort((a, b) => compararRutas(a.ruta, b.ruta));
+    return { unidades, otros };
+  }
+
+  /**
+   * De los archivos de las carpetas de páginas, solo cifras: cuántos, las máscaras de sus rutas con su cantidad, frentes,
+   * dorsos y sin cara, y cuántos traen el número de orden adelante. Lo arma el listado (sin abrir nada) para el resumen.
+   * Con sumarA, suma a lo de antes (el listado lo arma carpeta por carpeta).
+   */
+  function infoPaginas(rutas, sumarA) {
+    const x = sumarA || { archivos: 0, mascaras: [], frentes: 0, dorsos: 0, sin_cara: 0, con_prefijo: 0 };
+    const mascaras = new Map(x.mascaras);
+    for (const r of rutas || []) {
+      const m = mascaraNombre(r);
+      mascaras.set(m, (mascaras.get(m) || 0) + 1);
+      const c = caraDe(r).lado;
+      if (c === 'frente') x.frentes++; else if (c === 'dorso') x.dorsos++; else x.sin_cara++;
+      if (RE_PREFIJO.test(nombreDe(r))) x.con_prefijo++;
+      x.archivos++;
+    }
+    x.mascaras = [...mascaras];
+    return x;
   }
 
   // ───────────────────────────── Contraprueba con la planilla ─────────────────────────────
@@ -299,7 +400,7 @@
     return new RegExp(`RESOLUCI[OÓ]N[^\\d]{0,20}?0*${n}(?!\\d)`, 'i').test(texto);
   }
 
-  // ───────────────────────────── Un archivo → un registro ─────────────────────────────
+  // ───────────────────────────── Un expediente → un registro ─────────────────────────────
   /**
    * El diagnóstico de un PDF del disco. Mira el archivo entero, una vez, y no manda nada a ningún lado.
    * @param {{bytes: Uint8Array|ArrayBuffer, ruta: string, nombre?: string, tamano?: number, fechaMod?: number, msLeer?: number}} entrada
@@ -316,111 +417,242 @@
    *   opcionesPdfjs                     se suman a las de getDocument
    * @returns {Promise<object>} el registro (ver el §6.3 del diseño). Las páginas se cuentan desde 0.
    */
-  async function diagnosticarPdf(entrada, deps) {
+  function diagnosticarPdf(entrada, deps) {
+    return diagnosticar({ carpeta: false, ruta: entrada.ruta || entrada.nombre, nombre: entrada.nombre, archivos: [entrada] }, deps);
+  }
+  /**
+   * El diagnóstico de un expediente en carpeta de páginas (§6.2): sus archivos, en el orden de las páginas, se miran como
+   * si fueran un solo PDF con esas páginas en ese orden. La resolución, la declaración jurada, las cédulas, las páginas en
+   * blanco y la ventana final salen de la secuencia entera: una resolución de tres páginas en tres archivos es una sola.
+   * El texto de cada página vive en la memoria mientras se mira el expediente, como el de un PDF de 900 páginas, y se tira.
+   * @param {{ ruta: string, firma?: string, archivos: Array<{nombre: string, ruta?: string, tamano?: number, fechaMod?: number,
+   *   bytes?: Uint8Array, leer?: () => Promise<{bytes, msLeer?, leerDesde?, tamano?, fechaMod?}>}> }} entrada
+   *   ruta: la de la carpeta («.» si es la elegida) · archivos: en el orden de las páginas (ordenarPaginas) · leer: para no
+   *   tener todos los bytes a la vez; un error de leer() sale tal cual (es del disco, no del PDF: lo decide quien llama)
+   * @param {object} deps   las de diagnosticarPdf
+   * @returns {Promise<object>} un registro, con carpeta: true, firma y archivos (cuántos)
+   */
+  function diagnosticarCarpeta(entrada, deps) {
+    return diagnosticar({ carpeta: true, ruta: entrada.ruta, firma: entrada.firma, archivos: entrada.archivos || [] }, deps);
+  }
+  /** Un error de leer() del disco: no es del PDF ni de este código. */
+  class ErrorDeLectura extends Error {}
+
+  /**
+   * Un archivo: los bytes con pdf-lib (imágenes y metadatos) y con pdf.js (el texto de cada página). Devuelve el estado,
+   * las páginas medidas y su texto, que quien llama usa y tira. t0: cuándo empezó el archivo (para «lento»).
+   */
+  async function mirarArchivo(bytes, d, t0, limite) {
+    const T = d.T, x = { estado: null, ms: {} };
+    if (!bytes.length) { x.estado = 'vacio'; return x; }
+    x.version_pdf = versionPdf(bytes);
+    if (!x.version_pdf) { x.estado = 'no_pdf'; return x; }
+    // Imágenes y metadatos con pdf-lib. Si no puede, el archivo sigue: pdf.js es más tolerante.
+    let t = ahora();
+    let perfil = null;
+    try { perfil = d.PDFLib ? await perfilarPdf(bytes, d) : null; } catch (e) { x.perfil_error = nombreError(e); }
+    x.ms.imagenes = Math.round(ahora() - t);
+    // Abrir con pdf.js. Con copia: en la página, pdf.js le pasa los bytes a su worker y los deja inservibles.
+    t = ahora();
+    let doc;
+    try {
+      doc = await d.pdfjsLib.getDocument(Object.assign({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0,
+        stopAtErrors: false }, d.opcionesPdfjs || {})).promise;
+    } catch (e) {
+      x.ms.abrir = Math.round(ahora() - t);
+      x.error = nombreError(e);
+      if (perfil) x.paginas = perfil.paginas.length;
+      // Un Error a secas no viene del PDF (pdf.js manda los del archivo como InvalidPDFException y parecidas): es que
+      // no se pudo preparar pdf.js. Queda como falla, que «Seguir» vuelve a mirar, y no como dañado para siempre.
+      x.estado = e && e.name === 'PasswordException' ? 'con_contrasena' : e && e.name === 'Error' ? 'falla' : 'danado';
+      return x;
+    }
+    x.ms.abrir = Math.round(ahora() - t);
+    try {
+      const n = doc.numPages;
+      x.paginas = n;
+      if (!n) { x.estado = 'vacio'; return x; }
+      // Metadatos: los de pdf-lib, salvo que no haya podido o el PDF esté cifrado (pdf.js sí lo descifra).
+      if (perfil && !perfil.cifrado) x.meta = { productor: perfil.familia, con_titulo: perfil.con_titulo, con_autor: perfil.con_autor, con_asunto: perfil.con_asunto };
+      else {
+        try {
+          const info = ((await doc.getMetadata()) || {}).info || {};
+          x.meta = { productor: familiaDe(info.Producer, info.Creator), con_titulo: conTexto(info.Title), con_autor: conTexto(info.Author), con_asunto: conTexto(info.Subject) };
+        } catch (e) { x.meta = { productor: 'ninguno' }; }
+      }
+      const usarPerfil = perfil && perfil.paginas.length === n;
+      if (perfil && !usarPerfil) x.perfil_error = 'otra_cantidad_de_paginas';
+      // El texto de cada página: vuelve a quien llama, que lo usa y lo tira.
+      t = ahora();
+      const pags = [], paginas = [];
+      let errores = 0;
+      for (let i = 0; i < n; i++) {
+        let texto = '', vista = null, error = false;
+        try {
+          const pg = await doc.getPage(i + 1);
+          vista = { ancho: Math.abs(pg.view[2] - pg.view[0]), alto: Math.abs(pg.view[3] - pg.view[1]), rotacion: ((pg.rotate % 360) + 360) % 360 };
+          texto = T.textoDeItems((await pg.getTextContent()).items);
+          pg.cleanup();
+        } catch (e) { error = true; errores++; }
+        pags.push(texto);
+        const pf = usarPerfil ? perfil.paginas[i] : null;
+        const calidad = T.calidadTexto(texto);
+        const base = pf || Object.assign({ imagenes: 0, filtro: null, imgAncho: 0, imgAlto: 0, imgBytes: 0, ppp: 0, color: null, bpc: null }, vista || {});
+        const conImagen = base.imagenes > 0;
+        paginas.push(Object.assign({}, base, { calidad, caracteres: texto.length, error, sinPerfil: !pf,
+          clase: conImagen ? (calidad ? 'IMAGEN_OCR' : 'IMAGEN') : (calidad ? 'TEXTO' : 'VACIA'), enBlanco: false, marcas: 0 }));
+        if (ahora() - t0 > limite) { x.ms.texto = Math.round(ahora() - t); x.paginas_leidas = i + 1; x.estado = 'lento'; return x; }
+      }
+      x.ms.texto = Math.round(ahora() - t);
+      if (errores) x.paginas_error = errores;
+      if (errores === n) { x.estado = 'danado'; return x; }
+      x.estado = 'ok'; x.textos = pags; x.objs = paginas;
+      return x;
+    } finally {
+      try { await doc.destroy(); } catch (e) { /* ya estaba cerrado */ }
+    }
+  }
+
+  const ESTADOS_ARCHIVO = ['danado', 'con_contrasena', 'vacio', 'no_pdf'];
+  /** Un archivo suelto o un expediente en carpeta de páginas → un registro. */
+  async function diagnosticar(u, deps) {
     const d = deps || {}, T = d.T, X = d.X, S = d.S;
     if (!T || !X || !S || !d.pdfjsLib) throw new Error('diagnosticarPdf necesita pdf.js (pdfjsLib) y las reglas (T, X y S)');
     const t0 = ahora(), limite = d.limiteMs != null ? d.limiteMs : LIMITE_MS, ms = {};
-    const bytes = aU8(entrada.bytes);
-    const ruta = String(entrada.ruta || entrada.nombre || '').replace(/\\/g, '/');
-    const nombre = entrada.nombre || ruta.split('/').pop();
-    const reg = { v: VERSION_REGLAS, ruta, nombre, tamano: entrada.tamano != null ? entrada.tamano : bytes.length,
-      fechaMod: entrada.fechaMod != null ? entrada.fechaMod : null, huella: null, estado: null, ms,
+    const carpeta = u.carpeta, lista = u.archivos, uno = lista[0] || {};
+    const ruta = String(u.ruta || '').replace(/\\/g, '/');
+    const nombre = carpeta ? nombreDe(ruta) : (u.nombre || nombreDe(ruta));
+    // En una carpeta de páginas, cada parte se suma archivo por archivo (sin redondear: son milisegundos sueltos).
+    const suma = (k, v) => { if (v != null) ms[k] = (ms[k] || 0) + v; };
+    const reg = { v: VERSION_REGLAS, ruta, nombre, tamano: carpeta ? 0 : null, fechaMod: null, huella: null, estado: null, ms,
       expediente: null, exp_de: null };
-    if (entrada.msLeer != null) ms.leer = Math.round(entrada.msLeer);
+    if (carpeta) Object.assign(reg, { carpeta: true, firma: u.firma != null ? u.firma : firmaCarpeta(lista.map(a => a.nombre || nombreDe(a.ruta))), archivos: lista.length });
+    else { reg.tamano = uno.tamano != null ? uno.tamano : null; reg.fechaMod = uno.fechaMod != null ? uno.fechaMod : null; }
+    if (!carpeta && uno.msLeer != null) ms.leer = Math.round(uno.msLeer);
     // Cuándo empezó a leerlo (ms desde 1970): con varios procesos, dice qué lecturas se pisaron (lecturasDisco).
-    if (entrada.msLeer != null && Number.isFinite(entrada.leerDesde)) ms.desde = Math.round(entrada.leerDesde);
-    const fin =estado => { reg.estado = estado; ms.total = Math.round(ahora() - t0 + (ms.leer || 0)); return reg; };
+    if (!carpeta && uno.msLeer != null && Number.isFinite(uno.leerDesde)) ms.desde = Math.round(uno.leerDesde);
+    const fin = estado => {
+      reg.estado = estado;
+      for (const k of Object.keys(ms)) ms[k] = Math.round(ms[k]);
+      ms.total = Math.round(ahora() - t0 + (carpeta ? 0 : ms.leer || 0));
+      return reg;
+    };
     try {
-      let t = ahora();
-      reg.huella = await huellaDe(bytes, d.digest);
-      ms.huella = Math.round(ahora() - t);
-      // El expediente, primero por lo que no es el texto: el nombre, la ruta y el listado de SIPO (§3.3).
-      const deNombre = expedienteDeNombre(S, nombre), deRuta = deNombre ? null : expedienteDeRuta(S, ruta);
-      const deListado = deNombre || deRuta || typeof d.listado !== 'function' ? null : S.canonExpediente(d.listado(nombre, ruta));
+      // El expediente, primero por lo que no es el texto: el nombre, la ruta y el listado de SIPO (§3.3). De una carpeta de
+      // páginas, la carpeta; si no lo dice, el nombre de su primer archivo (0001_<expediente>.pdf).
+      const nUno = uno.nombre || nombreDe(uno.ruta || ruta);
+      let deNombre, deRuta;
+      if (carpeta) { deRuta = expedienteDeRuta(S, ruta + '/x'); deNombre = deRuta ? null : expedienteDeNombre(S, nUno); }
+      else { deNombre = expedienteDeNombre(S, nombre); deRuta = deNombre ? null : expedienteDeRuta(S, ruta); }
+      let deListado = null;
+      if (!deNombre && !deRuta && typeof d.listado === 'function') {
+        deListado = S.canonExpediente(d.listado(nombre, ruta)) || (carpeta ? S.canonExpediente(d.listado(nUno, uno.ruta || ruta + '/' + nUno)) : null);
+      }
       if (deNombre) { reg.expediente = deNombre; reg.exp_de = 'nombre'; }
       else if (deRuta) { reg.expediente = deRuta; reg.exp_de = 'ruta'; }
       else if (deListado) { reg.expediente = deListado; reg.exp_de = 'listado'; }
-      if (!bytes.length) return completar(reg, d, S) && fin('vacio');
-      reg.version_pdf = versionPdf(bytes);
-      if (!reg.version_pdf) return completar(reg, d, S) && fin('no_pdf');
 
-      // Imágenes y metadatos con pdf-lib. Si no puede, el archivo sigue: pdf.js es más tolerante.
-      t = ahora();
-      let perfil = null;
-      try { perfil = d.PDFLib ? await perfilarPdf(bytes, d) : null; } catch (e) { reg.perfil_error = nombreError(e); }
-      ms.imagenes = Math.round(ahora() - t);
-
-      // Abrir con pdf.js. Con copia: en la página, pdf.js le pasa los bytes a su worker y los deja inservibles.
-      t = ahora();
-      let doc;
-      try {
-        doc = await d.pdfjsLib.getDocument(Object.assign({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0,
-          stopAtErrors: false }, d.opcionesPdfjs || {})).promise;
-      } catch (e) {
-        ms.abrir = Math.round(ahora() - t);
-        reg.error = nombreError(e);
-        if (perfil) reg.paginas = perfil.paginas.length;
-        completar(reg, d, S);
-        // Un Error a secas no viene del PDF (pdf.js manda los del archivo como InvalidPDFException y parecidas): es que
-        // no se pudo preparar pdf.js. Queda como falla, que «Seguir» vuelve a mirar, y no como dañado para siempre.
-        return fin(e && e.name === 'PasswordException' ? 'con_contrasena' : e && e.name === 'Error' ? 'falla' : 'danado');
-      }
-      ms.abrir = Math.round(ahora() - t);
-      try {
-        const n = doc.numPages;
-        reg.paginas = n;
-        if (!n) { completar(reg, d, S); return fin('vacio'); }
-        // Metadatos: los de pdf-lib, salvo que no haya podido o el PDF esté cifrado (pdf.js sí lo descifra).
-        if (perfil && !perfil.cifrado) Object.assign(reg, { productor: perfil.familia, con_titulo: perfil.con_titulo, con_autor: perfil.con_autor, con_asunto: perfil.con_asunto });
+      // Cada archivo, en orden: sus páginas y su texto se suman a la secuencia del expediente.
+      const textos = [], objs = [], huellas = [], mal = {};
+      let primero = null, errores = 0, perfilError = null, xUno = null;
+      for (const a of lista) {
+        const tf = ahora();
+        let bytes, msLeer = a.msLeer, desde = a.leerDesde;
+        if (a.bytes != null) { bytes = aU8(a.bytes); if (!carpeta && reg.tamano == null) reg.tamano = bytes.length; }
         else {
-          try {
-            const info = ((await doc.getMetadata()) || {}).info || {};
-            Object.assign(reg, { productor: familiaDe(info.Producer, info.Creator), con_titulo: conTexto(info.Title), con_autor: conTexto(info.Author), con_asunto: conTexto(info.Subject) });
-          } catch (e) { reg.productor = 'ninguno'; }
+          let l;
+          try { l = await a.leer(); } catch (e) { throw Object.assign(new ErrorDeLectura('lectura'), { causa: e }); }
+          bytes = aU8(l.bytes); msLeer = l.msLeer; desde = l.leerDesde;
+          if (l.tamano != null) a.tamano = l.tamano;
+          if (l.fechaMod != null) a.fechaMod = l.fechaMod;
         }
-        const usarPerfil = perfil && perfil.paginas.length === n;
-        if (perfil && !usarPerfil) reg.perfil_error = 'otra_cantidad_de_paginas';
-        // El texto de cada página: se usa acá y se tira.
-        t = ahora();
-        const pags = [], paginas = [];
-        let errores = 0;
-        for (let i = 0; i < n; i++) {
-          let texto = '', vista = null, error = false;
-          try {
-            const pg = await doc.getPage(i + 1);
-            vista = { ancho: Math.abs(pg.view[2] - pg.view[0]), alto: Math.abs(pg.view[3] - pg.view[1]), rotacion: ((pg.rotate % 360) + 360) % 360 };
-            texto = T.textoDeItems((await pg.getTextContent()).items);
-            pg.cleanup();
-          } catch (e) { error = true; errores++; }
-          pags.push(texto);
-          const pf = usarPerfil ? perfil.paginas[i] : null;
-          const calidad = T.calidadTexto(texto);
-          const base = pf || Object.assign({ imagenes: 0, filtro: null, imgAncho: 0, imgAlto: 0, imgBytes: 0, ppp: 0, color: null, bpc: null }, vista || {});
-          const conImagen = base.imagenes > 0;
-          paginas.push(Object.assign({}, base, { calidad, caracteres: texto.length, error, sinPerfil: !pf,
-            clase: conImagen ? (calidad ? 'IMAGEN_OCR' : 'IMAGEN') : (calidad ? 'TEXTO' : 'VACIA'), enBlanco: false, marcas: 0 }));
-          if (ahora() - t0 > limite) { ms.texto = Math.round(ahora() - t); reg.paginas_leidas = i + 1; completar(reg, d, S); return fin('lento'); }
+        if (carpeta) {
+          reg.tamano += a.tamano != null ? a.tamano : bytes.length;
+          if (a.fechaMod != null && (reg.fechaMod == null || a.fechaMod > reg.fechaMod)) reg.fechaMod = a.fechaMod;
+          suma('leer', msLeer);
+          if (ms.desde == null && msLeer != null && Number.isFinite(desde)) ms.desde = Math.round(desde);
         }
-        ms.texto = Math.round(ahora() - t);
-        if (errores) reg.paginas_error = errores;
-        if (errores === n) { completar(reg, d, S); return fin('danado'); }
-        marcarEnBlanco(paginas);
-        // El expediente del texto: la carátula. Se mira la primera página con texto, entre las tres primeras.
-        const pTexto = pags.slice(0, 3).findIndex(x => T.calidadTexto(x) > 0);
-        const mTexto = pTexto >= 0 ? pags[pTexto].match(RE_EXP_TEXTO) : null;
-        const deTexto = mTexto ? S.canonExpediente(`${mTexto[1]}-${mTexto[2]}/${mTexto[3]}`) : null;
-        if (!reg.expediente && deTexto) { reg.expediente = deTexto; reg.exp_de = 'texto'; }
-        else if (reg.expediente && deTexto && deTexto !== reg.expediente) reg.exp_texto_distinto = true;
-        completar(reg, d, S);
-        ubicar(reg, pags, paginas, d);
-        pags.length = 0;   // el texto no sale de acá
-        reg.clase = claseArchivo(paginas);
-        reg.pp = aBase64(empaquetarPaginas(paginas));
-        return fin('ok');
-      } finally {
-        try { await doc.destroy(); } catch (e) { /* ya estaba cerrado */ }
+        let t = ahora();
+        const h = await huellaDe(bytes, d.digest);
+        suma('huella', ahora() - t);
+        if (bytes.length) huellas.push(h);
+        // El minuto de «lento» corre por archivo: desde que se empezó a mirar (en uno suelto, desde el principio).
+        const x = await mirarArchivo(bytes, d, carpeta ? tf : t0, limite);
+        bytes = null;
+        for (const k of ['imagenes', 'abrir', 'texto']) suma(k, x.ms[k]);
+        if (!carpeta) {
+          xUno = x; reg.huella = h;
+          if (x.estado === 'ok') for (let i = 0; i < x.textos.length; i++) { textos.push(x.textos[i]); objs.push(Object.assign(x.objs[i], { lado: null, primera: i === 0 })); }
+          break;
+        }
+        // Del perfil, lo de los archivos que se miraron (el dañado se cuenta aparte).
+        if (x.estado === 'ok' && x.perfil_error && !perfilError) perfilError = x.perfil_error;
+        if (x.estado === 'lento' || x.estado === 'falla') {
+          // Uno lento o con una falla de este código corta el expediente: como un archivo suelto, se deja o se vuelve a mirar.
+          if (x.error) reg.error = x.error;
+          if (x.estado === 'lento') reg.paginas_leidas = objs.length + (x.paginas_leidas || 0);
+          reg.paginas = objs.length;
+          completar(reg, d, S);
+          return fin(x.estado);
+        }
+        if (x.estado !== 'ok') { mal[x.estado] = (mal[x.estado] || 0) + 1; continue; }
+        if (!primero) primero = x;
+        const cara = caraDe(a.nombre || a.ruta);
+        x.objs.forEach((p, i) => { p.lado = cara.lado; p.primera = i === 0; });
+        for (let i = 0; i < x.textos.length; i++) { textos.push(x.textos[i]); objs.push(x.objs[i]); }
+        if (x.paginas_error) errores += x.paginas_error;
       }
+
+      if (!carpeta) {
+        // Un archivo suelto: lo de siempre.
+        const x = xUno;
+        if (x.version_pdf !== undefined) reg.version_pdf = x.version_pdf;
+        if (x.perfil_error) reg.perfil_error = x.perfil_error;
+        if (x.estado !== 'ok') {
+          if (x.error) reg.error = x.error;
+          if (x.paginas != null) reg.paginas = x.paginas;
+          if (x.meta) Object.assign(reg, x.meta);
+          if (x.paginas_leidas != null) reg.paginas_leidas = x.paginas_leidas;
+          if (x.paginas_error) reg.paginas_error = x.paginas_error;
+          completar(reg, d, S);
+          return fin(x.estado);
+        }
+        reg.paginas = x.paginas;
+        Object.assign(reg, x.meta);
+        if (x.paginas_error) reg.paginas_error = x.paginas_error;
+      } else {
+        const malas = Object.keys(mal);
+        if (malas.length) reg.archivos_mal = mal;
+        if (perfilError) reg.perfil_error = perfilError;
+        if (errores) reg.paginas_error = errores;
+        // La huella del expediente: la de las huellas de sus archivos, en orden.
+        reg.huella = huellas.length ? await huellaDe(new TextEncoder().encode(huellas.join('\n')), d.digest) : null;
+        if (!primero) {
+          // Ningún archivo se pudo mirar: el estado de todos, si es el mismo; si no, dañado.
+          reg.paginas = 0;
+          completar(reg, d, S);
+          return fin(!lista.length ? 'vacio' : malas.length === 1 ? malas[0] : 'danado');
+        }
+        reg.version_pdf = primero.version_pdf;
+        Object.assign(reg, primero.meta);
+        reg.paginas = objs.length;
+        if (errores === objs.length) { completar(reg, d, S); return fin('danado'); }
+      }
+      marcarEnBlanco(objs);
+      // El expediente del texto: la carátula. Se mira la primera página con texto, entre las tres primeras.
+      const pTexto = textos.slice(0, 3).findIndex(x => T.calidadTexto(x) > 0);
+      const mTexto = pTexto >= 0 ? textos[pTexto].match(RE_EXP_TEXTO) : null;
+      const deTexto = mTexto ? S.canonExpediente(`${mTexto[1]}-${mTexto[2]}/${mTexto[3]}`) : null;
+      if (!reg.expediente && deTexto) { reg.expediente = deTexto; reg.exp_de = 'texto'; }
+      else if (reg.expediente && deTexto && deTexto !== reg.expediente) reg.exp_texto_distinto = true;
+      completar(reg, d, S);
+      ubicar(reg, textos, objs, d);
+      textos.length = 0;   // el texto no sale de acá
+      reg.clase = claseArchivo(objs);
+      reg.pp = aBase64(empaquetarPaginas(objs));
+      return fin('ok');
     } catch (e) {
+      if (e instanceof ErrorDeLectura) throw e.causa;
       // Algo que no es del PDF (un error de este código): se anota aparte para que se vea.
       reg.error = nombreError(e);
       return fin('falla');
@@ -438,9 +670,14 @@
     reg.en_muestra = reg.expediente ? S.enMuestra(reg.expediente) : false;
     return true;
   }
-  /** Una página sin texto útil cuya imagen pesa mucho menos que la mediana del archivo: probablemente en blanco [C]. */
+  /**
+   * Una página sin texto útil cuya imagen pesa mucho menos que la mediana del expediente: probablemente en blanco [C]. Si
+   * el expediente viene en caras (frente y dorso, por el nombre de cada archivo), la mediana es la de sus frentes: los
+   * dorsos, casi todos en blanco, la bajarían.
+   */
   function marcarEnBlanco(paginas) {
-    const pesos = paginas.filter(p => p.imagenes && !p.sinPerfil).map(p => p.imgBytes).sort((a, b) => a - b);
+    const medibles = paginas.filter(p => p.imagenes && !p.sinPerfil), frentes = medibles.filter(p => p.lado === 'frente');
+    const pesos = (frentes.length >= EN_BLANCO_MIN_PAGINAS ? frentes : medibles).map(p => p.imgBytes).sort((a, b) => a - b);
     if (pesos.length < EN_BLANCO_MIN_PAGINAS) return;
     const mediana = pesos[Math.floor(pesos.length / 2)];
     for (const p of paginas) if (p.imagenes && !p.sinPerfil && p.calidad < 2 && p.imgBytes < EN_BLANCO_PROPORCION * mediana) p.enBlanco = true;
@@ -559,8 +796,9 @@
     return h;
   }
   /**
-   * La muestra rápida: los `n` archivos con la cuenta más baja sobre la ruta (FNV-1a, con «/» como separador). Las mismas
-   * rutas dan siempre la misma muestra, en cualquier computadora; sumar o sacar un archivo no cambia el resto.
+   * La muestra rápida: los `n` expedientes (las rutas de unidadesDe: la carpeta o el PDF suelto) con la cuenta más baja
+   * sobre la ruta (FNV-1a, con «/» como separador). Las mismas rutas dan siempre la misma muestra, en cualquier
+   * computadora; sumar o sacar uno no cambia el resto.
    * @returns {string[]} las rutas elegidas, en el orden del recorrido (por ruta)
    */
   function elegirMuestra(rutas, n) {
@@ -686,7 +924,7 @@
     return dig ? dig[1] : null;
   }
   /** El nombre de un archivo para comparar con el listado: sin carpetas, sin mayúsculas y sin la extensión. */
-  const claveArchivo = a => String(a || '').replace(/\\/g, '/').split('/').pop().toLowerCase().replace(/\.(pdf|tiff?)$/, '');
+  const claveArchivo = a => String(a || '').replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop().toLowerCase().replace(/\.(pdf|tiff?)$/, '');
   /** La ruta en partes, sin mayúsculas y sin la extensión: «LOTE_A\\img0001.pdf» → ['lote_a', 'img0001']. */
   const partesArchivo = a => String(a || '').replace(/\\/g, '/').toLowerCase().replace(/\.(pdf|tiff?)$/, '').split('/').filter(Boolean);
   /**
@@ -848,10 +1086,12 @@
    * El resumen del §6.4: solo conteos, etiquetas fijas, máscaras y familias de programas. Del listado, qué columnas se
    * reconocieron, nunca sus títulos (son texto del Excel, y el control no frena un nombre). Hay que pasarlo por
    * controlResumen antes de mostrarlo o copiarlo.
-   * @param {object[]} registros   lo que devolvió diagnosticarPdf
+   * @param {object[]} registros   lo que devolvieron diagnosticarPdf y diagnosticarCarpeta
    * @param {object} [extra]
-   *   modo: 'muestra' | 'parcial' | 'todo' (modoResumen) · totalArchivos: los PDF que tiene el disco (para proyectar) · archivos: [{ruta, tamano}]
-   *   de todo el listado de la carpeta (también lo que no es PDF) · equipo: {navegador, version, nucleos, memoriaGB, raiz,
+   *   modo: 'muestra' | 'parcial' | 'todo' (modoResumen) · totalExpedientes (o totalArchivos, el nombre de antes): los
+   *   expedientes que tiene el disco, para proyectar · archivos: [{ruta, tamano}] de lo listado (también lo que no es PDF);
+   *   si trae los archivos de las carpetas de páginas, se juntan acá · carpetas: lo que guarda el listado de la web de las
+   *   carpetas de páginas, { unidades: [{ruta, n}], paginas: infoPaginas }, sin sus archivos · equipo: {navegador, version, nucleos, memoriaGB, raiz,
    *   wakeLock, procesos} · mbps: lecturas medidas (MB/s) · planilla: Map expediente → {grupo, borde, sin_fecha} con toda
    *   la planilla · listado: lo que devolvió leerListadoSipo · salteadas: subcarpetas que no se dejaron leer al listar ·
    *   muestra: las rutas de la muestra rápida, si se intentó entera (con 'parcial', las horas y el costo se proyectan con
@@ -866,7 +1106,10 @@
     const ok = R.filter(r => r.estado === 'ok');
     const grupos = porExpediente(R);
     const K = E.ventanaFinal || TOKENS.ventana_final, KP = E.ventanaPrincipio || TOKENS.ventana_principio;
-    const total = E.totalArchivos || R.length;
+    // Lo que hay que mirar en todo el disco: los expedientes (las unidades de unidadesDe), no los archivos.
+    const total = E.totalExpedientes || E.totalArchivos || R.length;
+    const nArch = l => l.reduce((s, r) => s + (r.carpeta ? r.archivos || 0 : 1), 0);
+    const exps = (n, l) => `${miles(n)} expedientes` + (l && nArch(l) !== n ? ` (${miles(nArch(l))} archivos PDF)` : '');
     linea('RESUMEN DEL DIAGNÓSTICO DEL DISCO (solo cifras, sin datos de nadie)');
     // 'parcial': una parte del disco en el orden de las carpetas (una corrida de «Todo el disco» que se pausó o se cortó).
     // No es una muestra al azar: no se proyecta al total con lo mirado. Si la muestra rápida está mirada entera (E.muestra,
@@ -877,10 +1120,10 @@
     const conMuestra = !!(RM && RM.length);
     const sinProyectar = parcial && !conMuestra;
     const RP = conMuestra ? RM : R;   // con qué se proyecta
-    linea(`Reglas: ${VERSION_REGLAS} · ` + (E.modo === 'muestra' ? `muestra rápida: ${miles(R.length)} archivos PDF de ${miles(total)}`
-      : parcial ? `una parte del disco, en el orden de las carpetas (no es una muestra al azar): ${miles(R.length)} archivos PDF de ${miles(total)}`
-        + (conMuestra ? ` · las proyecciones salen de la muestra rápida, mirada entera: ${miles(RM.length)} archivos al azar` : '')
-        : `todo el disco: ${miles(R.length)} archivos PDF`));
+    linea(`Reglas: ${VERSION_REGLAS} · ` + (E.modo === 'muestra' ? `muestra rápida: ${exps(R.length, R)} de ${miles(total)}`
+      : parcial ? `una parte del disco, en el orden de las carpetas (no es una muestra al azar): ${exps(R.length, R)} de ${miles(total)}`
+        + (conMuestra ? ` · las proyecciones salen de la muestra rápida, mirada entera: ${miles(RM.length)} expedientes al azar` : '')
+        : `todo el disco: ${exps(R.length, R)}`));
 
     // 1. Equipo
     titulo('1. Equipo');
@@ -898,10 +1141,12 @@
     // Para proyectar, el promedio y no la mediana: el tiempo total es una suma, y los expedientes de cientos de páginas
     // (la cola larga) pesan en ella aunque sean pocos.
     const msMed = mediana(tiempos), procesos = tp.procesos;
-    const tiemposExp = grupos.map(g => g.archivos.reduce((s, r) => s + (r.estado !== 'no_pdf' && r.ms && r.ms.total ? r.ms.total : 0), 0)).filter(x => x > 0);
-    linea(`- Por archivo: mediana ${msMed != null ? miles(msMed) + ' ms' : 'sin medir'} · percentil 90: ${tiempos.length ? miles(percentil(tiempos, 90)) + ' ms' : 'sin medir'}`
+    // Por página: lo que lleva cada expediente mirado entero, sobre sus páginas.
+    const conPags = R.filter(r => r.estado === 'ok' && r.paginas > 0 && r.ms && r.ms.total != null);
+    const msPag = conPags.length ? conPags.reduce((s, r) => s + r.ms.total, 0) / conPags.reduce((s, r) => s + r.paginas, 0) : null;
+    linea(`- Por expediente: mediana ${msMed != null ? miles(msMed) + ' ms' : 'sin medir'} · percentil 90: ${tiempos.length ? miles(percentil(tiempos, 90)) + ' ms' : 'sin medir'}`
       + ` · promedio: ${tiempos.length ? miles(tiempos.reduce((a, b) => a + b, 0) / tiempos.length) + ' ms' : 'sin medir'}`
-      + ` · por expediente: mediana ${tiemposExp.length ? miles(mediana(tiemposExp)) + ' ms' : 'sin medir'} · percentil 90: ${tiemposExp.length ? miles(percentil(tiemposExp, 90)) + ' ms' : 'sin medir'} · procesos a la vez: ${miles(procesos)}`);
+      + ` · por página: ${msPag != null ? dec(msPag, 1) + ' ms' : 'sin medir'} · procesos a la vez: ${miles(procesos)}`);
     // Una parte en el orden de las carpetas no se proyecta (como en el punto 13): las horas son las de lo mirado. Con la
     // muestra rápida entera, se proyecta con ella.
     const tpP = conMuestra ? tiempoPorArchivo(RM.filter(r => r.estado !== 'no_pdf' && r.ms && r.ms.total != null), eq.procesos || 1) : tp;
@@ -910,26 +1155,58 @@
       const cuantos = sinProyectar ? R.length : total;
       const bytesProm = RP.reduce((s, r) => s + (r.tamano || 0), 0) / Math.max(1, RP.length);
       const hProceso = cuantos * tpP.ms / tpP.procesos / 3.6e6, hLectura = mbP ? cuantos * bytesProm / (mbP * 1e6) / 3600 : 0;
-      linea(`- ${sinProyectar ? `Horas de lo mirado, ${miles(cuantos)} archivos (sin proyectar al disco entero: no es una muestra al azar)`
-        : `Horas proyectadas para ${miles(cuantos)} archivos` + (conMuestra ? ' (con la muestra rápida)' : '')}: `
+      linea(`- ${sinProyectar ? `Horas de lo mirado, ${miles(cuantos)} expedientes (sin proyectar al disco entero: no es una muestra al azar)`
+        : `Horas proyectadas para ${miles(cuantos)} expedientes` + (conMuestra ? ' (con la muestra rápida)' : '')}: `
         + `${dec(Math.max(hProceso, hLectura), 1)} h (procesar: ${dec(hProceso, 1)} h; leer el disco: ${mbP ? dec(hLectura, 1) + ' h' : 'sin medir'})`);
     }
 
     // 2. Archivos
     titulo('2. Archivos');
-    const todos = E.archivos && E.archivos.length ? E.archivos : R.map(r => ({ ruta: r.ruta, tamano: r.tamano }));
+    // Lo listado: los archivos sueltos (con su tamaño) y las carpetas de páginas, que se listan sin medir cada archivo
+    // (E.carpetas, de listarDisco). Sin lo listado, lo mirado.
+    let todos = E.archivos && E.archivos.length ? E.archivos : R.filter(r => !r.carpeta).map(r => ({ ruta: r.ruta, tamano: r.tamano }));
+    let CP = E.carpetas || null;
+    if (!CP && E.archivos && E.archivos.length) {
+      const u = unidadesDe(E.archivos), cs = u.unidades.filter(x => x.carpeta);
+      if (cs.length) {
+        const enCarpeta = new Set(cs.flatMap(x => x.archivos.map(a => a.ruta)));
+        todos = E.archivos.filter(a => !enCarpeta.has(a.ruta));
+        CP = { unidades: cs.map(x => ({ ruta: x.ruta, n: x.archivos.length, tamano: x.archivos.reduce((t, a) => t + (a.tamano || 0), 0) })),
+          paginas: infoPaginas(cs.flatMap(x => x.archivos.map(a => a.ruta))) };
+      }
+    }
+    if (!CP && R.some(r => r.carpeta)) CP = { unidades: R.filter(r => r.carpeta).map(r => ({ ruta: r.ruta, n: r.archivos || 0, tamano: r.tamano })), paginas: null };
+    const unidadesCP = CP ? CP.unidades : [];
+    // El tamaño de una carpeta de páginas se sabe al mirarla: el de lo mirado, si lo listado no lo trae.
+    const tamCarpeta = new Map(R.filter(r => r.carpeta && r.tamano).map(r => [r.ruta, r.tamano]));
     const ext = r => { const m = String(r.ruta).toLowerCase().match(/\.([a-z0-9]{1,6})$/); return m ? m[1] : ''; };
     const porExt = contarPor(todos.filter(a => ext(a) !== 'pdf'), a => EXTENSIONES.includes(ext(a)) ? ext(a) : (ext(a) ? 'otra' : 'sin extensión'));
-    const carpetas = new Set(), profMax = todos.reduce((p, a) => {
-      const partes = String(a.ruta).replace(/\\/g, '/').split('/');
-      for (let i = 1; i < partes.length; i++) carpetas.add(partes.slice(0, i).join('/'));
-      return Math.max(p, partes.length - 1);
-    }, 0);
-    const gb = todos.reduce((s, a) => s + (a.tamano || 0), 0) / 1e9;
-    linea(`- Total: ${miles(todos.length)} · PDF: ${miles(todos.filter(a => ext(a) === 'pdf').length)} · otros: ` +
+    const carpetas = new Set(), prof = (p, ruta, extra) => {
+      const partes = String(ruta).replace(/\\/g, '/').split('/');
+      for (let i = 1; i < partes.length + extra; i++) carpetas.add(partes.slice(0, i).join('/'));
+      return Math.max(p, partes.length - 1 + extra);
+    };
+    let profMax = todos.reduce((p, a) => prof(p, a.ruta, 0), 0);
+    for (const c of unidadesCP) if (c.ruta !== '.') profMax = prof(profMax, c.ruta, 1);
+    const archCP = unidadesCP.reduce((t, c) => t + (c.n || 0), 0);
+    let sinMedirCP = 0;
+    const bytesCP = unidadesCP.reduce((t, c) => { const b = c.tamano || tamCarpeta.get(c.ruta); if (!b) sinMedirCP++; return t + (b || 0); }, 0);
+    const gb = (todos.reduce((t, a) => t + (a.tamano || 0), 0) + bytesCP) / 1e9;
+    linea(`- Total: ${miles(todos.length + archCP)} · PDF: ${miles(todos.filter(a => ext(a) === 'pdf').length + archCP)} · otros: ` +
       ([...porExt].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${miles(n)}`).join(', ') || 'ninguno'));
     linea(`- Carpetas: ${miles(carpetas.size)} · profundidad máxima: ${miles(profMax)} · tamaño: ${dec(gb, 1)} GB`
+      + (sinMedirCP ? ` (sin las ${miles(sinMedirCP)} carpetas de páginas que todavía no se miraron: se miden al mirarlas)` : '')
       + (E.salteadas ? ` · subcarpetas que no se dejaron leer (se saltearon): ${miles(E.salteadas)}` : ''));
+    // La forma de la entrega: cada expediente en un solo PDF, o en una carpeta con un PDF por cara de hoja (§6.2).
+    if (unidadesCP.length) {
+      const sueltos = todos.filter(a => ext(a) === 'pdf').length, porExpN = unidadesCP.map(c => c.n || 0);
+      const enUno = sueltos + porExpN.filter(n => n === 1).length, enPaginas = porExpN.filter(n => n > 1);
+      linea(`- Expedientes: ${miles(sueltos + unidadesCP.length)} · en un solo PDF: ${miles(enUno)} · en carpeta de páginas: ${miles(enPaginas.length)}`
+        + (enPaginas.length ? ` (archivos por expediente: mediana ${miles(mediana(enPaginas))} · percentil 90: ${miles(percentil(enPaginas, 90))} · máximo ${miles(Math.max(...enPaginas))})` : ''));
+      const P = CP.paginas;
+      if (P) linea(`- Caras, por el nombre del archivo: frentes ${miles(P.frentes)} · dorsos ${miles(P.dorsos)} · sin cara ${miles(P.sin_cara)}`
+        + ` · con el número de orden adelante: ${miles(P.con_prefijo)} de ${miles(P.archivos)}`);
+    }
 
     // 3. Nombres
     titulo('3. Nombres (dígitos → #, letras → a)');
@@ -937,7 +1214,17 @@
     let otros = 0;
     for (const [m, c] of mascaras) { if (c >= MINIMO_PARA_MOSTRAR) linea(`- ${m}: ${miles(c)}`); else otros += c; }
     if (otros) linea(`- otros (${miles(otros)})`);
-    const porExp = contarPor(R.filter(r => r.expediente), r => r.expediente);
+    // De las carpetas de páginas, los nombres de sus archivos (de todo lo listado, no solo de lo mirado).
+    if (CP && CP.paginas && CP.paginas.mascaras.length) {
+      let otrosP = 0;
+      const ms = CP.paginas.mascaras.slice().sort((a, b) => b[1] - a[1]), ls = [];
+      for (const [m, c] of ms) { if (c >= MINIMO_PARA_MOSTRAR) ls.push(`${m}: ${miles(c)}`); else otrosP += c; }
+      if (otrosP) ls.push(`otros (${miles(otrosP)})`);
+      linea(`- Archivos de las carpetas de páginas (todo lo listado): ${ls.join(' · ')}`);
+    }
+    // Cuántos archivos tiene cada expediente mirado: los de su carpeta de páginas, o sus archivos sueltos.
+    const porExp = new Map();
+    for (const r of R) if (r.expediente) porExp.set(r.expediente, (porExp.get(r.expediente) || 0) + (r.carpeta ? r.archivos || 0 : 1));
     const conN = k => [...porExp.values()].filter(c => (k === 3 ? c >= 3 : c === k)).length;
     linea(`- Expedientes con 1 archivo: ${miles(conN(1))} · con 2: ${miles(conN(2))} · con 3 o más: ${miles(conN(3))}`);
     const deDonde = contarPor(R, r => r.exp_de || 'ninguno');
@@ -995,6 +1282,15 @@
     linea(`- KB por página (tamaño del archivo / páginas): mediana ${kb.length ? dec(mediana(kb), 1) : '—'} · percentil 90: ${kb.length ? dec(percentil(kb, 90), 1) : '—'}`);
     const col = contarPor(conImg, p => p.color || 'sin dato');
     linea(`- Grises: ${miles(col.get('gris') || 0)} · color: ${miles(col.get('color') || 0)} · sin dato: ${miles(col.get('sin dato') || 0)} · páginas en blanco probables: ${miles(todasPags.filter(p => p.enBlanco).length)}`);
+    // Las caras: el dorso en blanco no cuenta para la ventana final ni va a la IA (conContenido).
+    const dorsos = todasPags.filter(p => p.lado === 'dorso'), frentesM = todasPags.filter(p => p.lado === 'frente');
+    if (dorsos.length || frentesM.length) {
+      const kbCara = l => l.filter(p => p.imagenes && !p.sinPerfil).map(p => p.imgBytes / 1024);
+      const kf = kbCara(frentesM), kd = kbCara(dorsos);
+      linea(`- Caras miradas: frentes ${miles(frentesM.length)} (en blanco probables: ${miles(frentesM.filter(p => p.enBlanco).length)}) · dorsos ${miles(dorsos.length)}`
+        + ` (en blanco probables: ${miles(dorsos.filter(p => p.enBlanco).length)}, ${pct(dorsos.filter(p => p.enBlanco).length, dorsos.length)})`
+        + ` · KB de la imagen: frentes mediana ${kf.length ? dec(mediana(kf), 0) : '—'}, dorsos mediana ${kd.length ? dec(mediana(kd), 0) : '—'}`);
+    }
 
     // 8. Cruce. Con la muestra, lo que no se miró no está «fuera del disco»: se cuenta solo lo mirado.
     const muestra = E.modo === 'muestra' || parcial;
@@ -1176,7 +1472,8 @@
     return { ok: problemas.length === 0, problemas };
   }
 
-  return { perfilarPdf, diagnosticarPdf, paginasDe, empaquetarPaginas, desempaquetarPaginas, porExpediente, situacion,
+  return { perfilarPdf, diagnosticarPdf, diagnosticarCarpeta, paginasDe, unidadesDe, infoPaginas, ordenarPaginas, compararPaginas,
+    caraDe, esArchivoDeCarpeta, firmaCarpeta, empaquetarPaginas, desempaquetarPaginas, porExpediente, situacion,
     resumenDiagnostico, controlResumen, leerListadoSipo, buscadorListado, elegirMuestra, mascaraNombre, fnv1a, familiaDe,
     modoResumen, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
     fechaEnTexto, miles, dec, huellaDe, yaMirado,

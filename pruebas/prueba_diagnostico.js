@@ -8,7 +8,9 @@
  * pruebas/prueba_diagnostico.js — las piezas sueltas de pierri_disco.js, sin carpeta de expedientes: el control del
  * resumen (que deje pasar un resumen grande y frene lo que tiene forma de expediente, documento o fecha), el listado de
  * SIPO con un Excel inventado, la muestra rápida, las máscaras de los nombres, las páginas empaquetadas, la huella y el
- * perfil de pdf-lib con PDF armados acá. Todo inventado. La corrida sobre expedientes enteros es medir_diagnostico.js.
+ * perfil de pdf-lib con PDF armados acá. Y la entrega de SIPO (un PDF por cara, en una carpeta por expediente): el orden de
+ * las páginas, las unidades, y que el mismo expediente en un solo PDF y partido en páginas da el mismo diagnóstico. Todo
+ * inventado. La corrida sobre expedientes enteros es medir_diagnostico.js.
  *
  * Uso:  node pruebas/prueba_diagnostico.js
  * Termina con código 0 si todo dio bien, y con 1 si algo falló (dice qué).
@@ -86,7 +88,7 @@ function control() {
     '- Con Haiku 5.5, según la planilla', '- entre US$ 1.234,56 y US$ 2.345,67', '- Más de 36 páginas: 14 · más de 100: 0 · más de 600: 0',
     '- ####/aaaaaaaaa_####-######-####_[hex 32].aaa: 31.000', '- 10. Declaración jurada por texto', '- 3 marcas, 2 junto, 1 dicho, 5 mayores'];
   for (const t of pasan) controlar(D.controlResumen(t).ok, `el control deja pasar «${t}»`);
-  controlar(/16 o más: \d+ \(en la primera mitad del expediente: \d+\)/.test(resumen) && /por expediente: mediana [\d.]+ ms/.test(resumen), 'los tramos del final y el tiempo por expediente');
+  controlar(/16 o más: \d+ \(en la primera mitad del expediente: \d+\)/.test(resumen) && /Por expediente: mediana [\d.]+ ms/.test(resumen) && /por página: [\d.,]+ ms/.test(resumen), 'los tramos del final y el tiempo por expediente');
   const reg = regs[1];
   controlar(D.yaMirado(reg, { tamano: reg.tamano, fechaMod: undefined }) && !D.yaMirado(reg, { tamano: reg.tamano + 1 }) && !D.yaMirado(Object.assign({}, reg, { v: 'disco-0' }), reg)
     && !D.yaMirado(Object.assign({}, reg, { estado: 'falla' }), reg) && !D.yaMirado(Object.assign({}, reg, { fechaMod: 5 }), { tamano: reg.tamano, fechaMod: 6 }) && !D.yaMirado(null, reg),
@@ -164,7 +166,7 @@ function revision() {
   // Las horas: con el promedio, no con la mediana (180 archivos de 40 ms y 20 de 2.000 ms).
   const regs = Array.from({ length: 200 }, (_, i) => ({ v: D.VERSION_REGLAS, ruta: `a/${i}.pdf`, nombre: `${i}.pdf`, tamano: 1000, estado: 'ok', ms: { total: i < 20 ? 2000 : 40 }, paginas: 1 }));
   const h = D.resumenDiagnostico(regs, { modo: 'muestra', totalArchivos: 35000 });
-  controlar(/Horas proyectadas para 35\.000 archivos: 2,3 h/.test(h), 'las horas proyectadas salen del promedio');
+  controlar(/Horas proyectadas para 35\.000 expedientes: 2,3 h/.test(h), 'las horas proyectadas salen del promedio');
   // La planilla cargada después de mirar: el resumen la cruza igual.
   const sinPl = registrosInventados(30).map(r => { const x = Object.assign({}, r); delete x.planilla; return x; });
   const pl = new Map(sinPl.map((r, i) => [r.expediente, { grupo: i % 2 ? 'con_resolucion' : 'sin_resolucion', borde: false, sin_fecha: false }]));
@@ -199,16 +201,19 @@ async function piezas() {
 
   const pags = [
     { ancho: 595, alto: 842, rotacion: 270, calidad: 2, clase: 'IMAGEN_OCR', enBlanco: false, sinPerfil: false, caracteres: 65535, imagenes: 255,
-      filtro: 'sin filtro', color: 'color', bpc: 16, imgAncho: 9921, imgAlto: 14031, imgBytes: 3000000000, ppp: 1200, marcas: 127, error: true },
+      filtro: 'sin filtro', color: 'color', bpc: 16, imgAncho: 9921, imgAlto: 14031, imgBytes: 3000000000, ppp: 1200, marcas: 127, error: true, lado: 'frente', primera: true },
     { ancho: 612, alto: 1008, rotacion: 0, calidad: 0, clase: 'VACIA', enBlanco: true, sinPerfil: true, caracteres: 0, imagenes: 0,
-      filtro: null, color: null, bpc: null, imgAncho: 0, imgAlto: 0, imgBytes: 0, ppp: 0, marcas: 0, error: false },
+      filtro: null, color: null, bpc: null, imgAncho: 0, imgAlto: 0, imgBytes: 0, ppp: 0, marcas: 0, error: false, lado: 'dorso', primera: true },
     { ancho: 595, alto: 842, rotacion: 90, calidad: 1, clase: 'IMAGEN', enBlanco: false, sinPerfil: false, caracteres: 12, imagenes: 1,
-      filtro: 'JBIG2Decode', color: 'gris', bpc: 1, imgAncho: 2480, imgAlto: 3508, imgBytes: 51234, ppp: 300, marcas: T.MARCAS.DDJJ | T.MARCAS.DOC_FECHA, error: false },
+      filtro: 'JBIG2Decode', color: 'gris', bpc: 1, imgAncho: 2480, imgAlto: 3508, imgBytes: 51234, ppp: 300, marcas: T.MARCAS.DDJJ | T.MARCAS.DOC_FECHA, error: false, lado: null, primera: false },
     { ancho: 595, alto: 842, rotacion: 180, calidad: 2, clase: 'TEXTO', enBlanco: false, sinPerfil: true, caracteres: 3000, imagenes: 0,
-      filtro: null, color: null, bpc: null, imgAncho: 0, imgAlto: 0, imgBytes: 0, ppp: 0, marcas: T.MARCAS.INICIO, error: false }];
+      filtro: null, color: null, bpc: null, imgAncho: 0, imgAlto: 0, imgBytes: 0, ppp: 0, marcas: T.MARCAS.INICIO, error: false, lado: null, primera: false }];
   const u8 = D.empaquetarPaginas(pags);
   controlar(u8.length === 4 * D.BYTES_POR_PAGINA && igual(D.desempaquetarPaginas(u8), pags), 'las páginas empaquetadas vuelven iguales');
   controlar(igual(D.paginasDe({ pp: Buffer.from(u8).toString('base64') }), pags) && igual(D.paginasDe({}), []), 'paginasDe desde el base64 del registro');
+  // Lo mirado con las reglas viejas (20 bytes por página, sin la cara) se sigue leyendo.
+  const viejo = Buffer.concat(Array.from({ length: 4 }, (_, i) => Buffer.from(u8.subarray(i * 21, i * 21 + 20))));
+  controlar(igual(D.paginasDe({ v: 'disco-3', pp: viejo.toString('base64') }), pags.map(p => Object.assign({}, p, { lado: null, primera: false }))), 'paginasDe lee lo empaquetado con las reglas viejas, de 20 bytes');
 
   const bytes = crypto.randomBytes(5000);
   const conNode = await D.huellaDe(bytes, b => new Uint8Array(crypto.createHash('sha1').update(b).digest()));
@@ -341,7 +346,7 @@ async function segundaRevision() {
   controlar(modo('abcde') === 'todo' && modo('ac') === 'muestra' && modo('a') === 'parcial' && modo('ab') === 'parcial' && modo('acb') === 'parcial', 'H10: el modo del resumen: todo, la muestra entera o una parte del disco');
   const parte = Array.from({ length: 200 }, (_, i) => ({ v: D.VERSION_REGLAS, ruta: `2005/${i}.pdf`, nombre: `${i}.pdf`, tamano: 1000, estado: 'ok', ms: { total: 40 }, paginas: 10, clase: 'SIN_TEXTO' }));
   const rp = D.resumenDiagnostico(parte, { modo: 'parcial', totalArchivos: 35000 });
-  controlar(rp.includes('una parte del disco, en el orden de las carpetas (no es una muestra al azar): 200 archivos PDF de 35.000') && !rp.includes('muestra rápida')
+  controlar(rp.includes('una parte del disco, en el orden de las carpetas (no es una muestra al azar): 200 expedientes de 35.000') && !rp.includes('muestra rápida')
     && !rp.includes('proyectado a') && rp.includes('Sin proyectar al disco entero') && rp.includes('8. Cruce (solo lo mirado') && /a la IA: 200 \(/.test(rp) && D.controlResumen(rp).ok,
     'H20: una parte del disco se dice así, no se proyecta al total y pasa el control');
 
@@ -361,7 +366,7 @@ async function segundaRevision() {
     ms: { leer: Math.round(msLeer), total: Math.round(msLeer + 500), desde: 1.7e12 + Math.floor(i / n) * 10000 }, paginas: 40 }));
   const r21 = D.resumenDiagnostico(rapido, { modo: 'muestra', totalArchivos: 35000, equipo: { procesos: 1 } });
   const hProc = 35000 * Math.round(msLeer + 500) / n / 3.6e6;
-  controlar(/Lectura del disco: mediana 30,0 MB\/s/.test(r21) && /procesos a la vez: 7\b/.test(r21) && r21.includes(`Horas proyectadas para 35.000 archivos: ${D.dec(hProc, 1)} h`),
+  controlar(/Lectura del disco: mediana 30,0 MB\/s/.test(r21) && /procesos a la vez: 7\b/.test(r21) && r21.includes(`Horas proyectadas para 35.000 expedientes: ${D.dec(hProc, 1)} h`),
     `H21: la velocidad del disco y las horas, con los procesos con que se midió (${(r21.match(/Lectura del disco[^\n]*/) || [''])[0]} · ${(r21.match(/Horas proyectadas[^\n]*/) || [''])[0]})`);
   const mezcla = rapido.slice(0, 30).concat(rapido.slice(0, 10).map(r => Object.assign({}, r, { procesos: 1, ms: { total: 100 } })));
   const tpa = typeof D.tiempoPorArchivo === 'function' ? D.tiempoPorArchivo(mezcla, 1) : {};
@@ -383,8 +388,8 @@ function terceraRevision() {
     ms: { leer: 300, total: 9000 }, paginas: 120, clase: 'SIN_TEXTO' }));
   const rp = D.resumenDiagnostico(parte, { modo: 'parcial', totalArchivos: 330 });
   const rm = D.resumenDiagnostico(parte, { modo: 'muestra', totalArchivos: 330 });
-  controlar(!/Horas proyectadas/.test(rp) && /Horas de lo mirado, 60 archivos \(sin proyectar al disco entero[^)]*\): 0,2 h/.test(rp) && D.controlResumen(rp).ok
-    && /Horas proyectadas para 330 archivos: 0,8 h/.test(rm),
+  controlar(!/Horas proyectadas/.test(rp) && /Horas de lo mirado, 60 expedientes \(sin proyectar al disco entero[^)]*\): 0,2 h/.test(rp) && D.controlResumen(rp).ok
+    && /Horas proyectadas para 330 expedientes: 0,8 h/.test(rm),
     `P5: una parte del disco da las horas de lo mirado, no las del disco entero (${(rp.match(/- Horas[^\n]*/) || [''])[0]})`);
 
   // P6: siete procesos que casi nunca leen a la vez: el disco va a 100 MB/s y no a 700. Un disco que se reparte entre las
@@ -449,8 +454,8 @@ function cuartaRevision() {
   const rp = D.resumenDiagnostico(mirados, { modo, muestra: [...muestra], totalArchivos: 1000, equipo: { procesos: 1 } });
   const rm = D.resumenDiagnostico(enM, { modo: 'muestra', totalArchivos: 1000, equipo: { procesos: 1 } });
   const costo = t => (t.match(/- Costo de la IA[^\n]*/) || [''])[0];
-  controlar(modo === 'parcial' && rp.includes(`archivos PDF de 1.000 · las proyecciones salen de la muestra rápida, mirada entera: ${enM.length} archivos al azar`)
-    && rp.includes(`Horas proyectadas para 1.000 archivos (con la muestra rápida): ${D.dec(hEsperadas, 1)} h`) && !/Sin proyectar al disco entero/.test(rp)
+  controlar(modo === 'parcial' && rp.includes(`expedientes de 1.000 · las proyecciones salen de la muestra rápida, mirada entera: ${enM.length} expedientes al azar`)
+    && rp.includes(`Horas proyectadas para 1.000 expedientes (con la muestra rápida): ${D.dec(hEsperadas, 1)} h`) && !/Sin proyectar al disco entero/.test(rp)
     && rp.includes('Proyectado con la muestra rápida') && /proyectado a/.test(rp) && costo(rp) !== '' && costo(rp) === costo(rm) && D.controlResumen(rp).ok,
     `P7: una parte de «Todo el disco» con la muestra entera se proyecta con la muestra (${(rp.match(/- Horas[^\n]*/) || [''])[0]} · ${costo(rp)} · la muestra sola: ${costo(rm)})`);
   // Sin la muestra entera, como antes: no se proyecta.
@@ -458,8 +463,140 @@ function cuartaRevision() {
   controlar(/Horas de lo mirado/.test(rs) && /Sin proyectar al disco entero/.test(rs) && !/Proyectado con la muestra/.test(rs), 'P7: sin la muestra entera, una parte del disco no se proyecta');
 }
 
+// ───────────────────────────── La entrega de SIPO: un PDF por cara, en una carpeta por expediente ─────────────────────────────
+/** Los nombres, el orden de las páginas y las unidades: sin PDF. */
+function nombresEntrega() {
+  // El orden: por el número de orden si está; si no, por hoja, el frente antes que el dorso. Con el orden alfabético (el de
+  // las rutas), los nombres crudos pondrían todos los dorsos primero.
+  const crudos = ['FrenteColor-1-1.pdf', 'DorsoColor-1-1.pdf', 'FrenteColor-2-1.pdf', 'DorsoColor-2-1.pdf', 'FrenteColor-10-1.pdf', 'DorsoColor-10-1.pdf', 'Frente-11-1.pdf', 'Dorso-11-1.pdf'];
+  const revueltos = [5, 2, 7, 0, 3, 6, 1, 4].map(i => crudos[i]);
+  controlar(igual(D.ordenarPaginas(revueltos), crudos), `sin el número de orden: por hoja, frente antes que dorso (${D.ordenarPaginas(revueltos).join(' ')})`);
+  const alfabetico = revueltos.slice().sort((a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' }));
+  controlar(/^Dorso/.test(alfabetico[0]) && !igual(alfabetico, crudos), 'con el orden de las rutas, los dorsos quedarían primero (por eso hace falta el propio)');
+  const conPrefijo = crudos.map((n, i) => `${String(i + 1).padStart(4, '0')}_${n}`);
+  controlar(igual(D.ordenarPaginas([...conPrefijo].reverse()), conPrefijo), 'con el número de orden: por ese número');
+  // El número de orden manda aunque el nombre diga otra cosa (el script de descarga lo pone en el orden de las fojas).
+  controlar(igual(D.ordenarPaginas(['0002_FrenteColor-1-1.pdf', '0001_DorsoColor-9-1.pdf', '0010_x.pdf', '0003_y.pdf']), ['0001_DorsoColor-9-1.pdf', '0002_FrenteColor-1-1.pdf', '0003_y.pdf', '0010_x.pdf']), 'el número de orden manda, y en número (no 0010 antes que 0003)');
+  controlar(igual(D.ordenarPaginas(['FrenteColor-2-1.pdf', 'DorsoColor-1-1 -1-.pdf', 'FrenteColor.pdf', 'FrenteColor-1-1 -1-.pdf']), ['FrenteColor.pdf', 'FrenteColor-1-1 -1-.pdf', 'DorsoColor-1-1 -1-.pdf', 'FrenteColor-2-1.pdf'])
+    && D.caraDe('FrenteColor.pdf').lado === 'frente' && D.caraDe('DorsoColor-3-1.pdf').hoja === 3 && D.caraDe('leeme.pdf').lado === null,
+    'los nombres raros (sin números, con un número de más) no rompen el orden');
+  for (const [n, es] of [['0001_FrenteColor-1-1.pdf', true], ['0002_DorsoColor-1-1.pdf', true], ['FrenteColor-1-1.pdf', true], ['Dorso-3-2.pdf', true],
+    ['0001_0535-190001-2010.pdf', true], ['0001_123.pdf', true], ['0535_190001_2010.pdf', false], ['documento_0535-190001-2010_ab.pdf', false],
+    ['0535-190001-2010.pdf', false], ['config.ini', false], ['0001_FrenteColor-1-1.txt', false], ['escaneo_Frente.pdf', false]]) {
+    controlar(D.esArchivoDeCarpeta(n) === es, `«${n}» ${es ? 'es' : 'no es'} una parte de un expediente en carpeta`);
+  }
+  // Las unidades: una carpeta de páginas es un expediente; lo demás, uno por archivo; lo que no es PDF no se mira.
+  const listado = ['config.ini', 'LEEME.txt', 'checksums_uejecutora.txt', 'Expedientes_inventado.xlsx',
+    'EXPEDIENTES/0535-190001-2010/0002_DorsoColor-1-1.pdf', 'EXPEDIENTES/0535-190001-2010/0001_FrenteColor-1-1.pdf', 'EXPEDIENTES/0535-190001-2010/0003_FrenteColor-2-1.pdf',
+    'EXPEDIENTES/0535-190002-2011-1/0001_0535-190002-2011.pdf', 'sueltos/0535_190003_2012.pdf', 'sueltos/documento_0535-190004-2009_ab.pdf'].map(ruta => ({ ruta }));
+  const u = D.unidadesDe(listado);
+  controlar(igual(u.unidades.map(x => [x.ruta, x.carpeta, x.archivos.map(a => a.ruta.split('/').pop())]), [
+    ['EXPEDIENTES/0535-190001-2010', true, ['0001_FrenteColor-1-1.pdf', '0002_DorsoColor-1-1.pdf', '0003_FrenteColor-2-1.pdf']],
+    ['EXPEDIENTES/0535-190002-2011-1', true, ['0001_0535-190002-2011.pdf']],
+    ['sueltos/0535_190003_2012.pdf', false, ['0535_190003_2012.pdf']],
+    ['sueltos/documento_0535-190004-2009_ab.pdf', false, ['documento_0535-190004-2009_ab.pdf']]]) && u.otros.length === 4,
+    `las unidades de lo listado (${JSON.stringify(u.unidades.map(x => x.ruta))})`);
+  // Elegida la subcarpeta EXPEDIENTES, las mismas carpetas (con la ruta más corta); elegida una carpeta de expediente, «.».
+  const sub = D.unidadesDe(listado.filter(x => x.ruta.startsWith('EXPEDIENTES/')).map(x => ({ ruta: x.ruta.slice(12) })));
+  controlar(igual(sub.unidades.map(x => x.ruta), ['0535-190001-2010', '0535-190002-2011-1']), 'elegida la subcarpeta EXPEDIENTES, las mismas carpetas');
+  controlar(D.unidadesDe([{ ruta: '0001_FrenteColor-1-1.pdf' }, { ruta: '0002_DorsoColor-1-1.pdf' }]).unidades[0].ruta === '.', 'elegida la carpeta de un expediente, es «.»');
+  // La firma: los nombres, en cualquier orden; cambia si cambia un nombre o la cantidad.
+  const nombres = ['0001_FrenteColor-1-1.pdf', '0002_DorsoColor-1-1.pdf'];
+  controlar(D.firmaCarpeta(nombres) === D.firmaCarpeta(nombres.slice().reverse()) && D.firmaCarpeta(nombres) !== D.firmaCarpeta(nombres.concat('0003_FrenteColor-2-1.pdf'))
+    && D.firmaCarpeta(nombres) !== D.firmaCarpeta(['0001_FrenteColor-1-1.pdf', '0002_DorsoColor-1-2.pdf']) && !/\d{7}|\d{3,4}-\d{4}/.test(D.firmaCarpeta(nombres)), 'la firma de la carpeta');
+  const reg = { v: D.VERSION_REGLAS, estado: 'ok', carpeta: true, firma: D.firmaCarpeta(nombres) };
+  controlar(D.yaMirado(reg, { firma: D.firmaCarpeta(nombres) }) && !D.yaMirado(reg, { firma: D.firmaCarpeta(nombres.slice(0, 1)) }) && !D.yaMirado(Object.assign({}, reg, { v: 'disco-3' }), { firma: reg.firma }),
+    'al retomar, una carpeta ya mirada se reconoce por la firma de sus nombres (y por las reglas)');
+  const info = D.infoPaginas(listado.filter(x => D.esArchivoDeCarpeta(x.ruta)).map(x => x.ruta));
+  controlar(info.archivos === 4 && info.frentes === 2 && info.dorsos === 1 && info.sin_cara === 1 && info.con_prefijo === 4 && D.infoPaginas(['FrenteColor-1-1.pdf'], info).archivos === 5,
+    `las cifras de las carpetas de páginas (${JSON.stringify(info)})`);
+}
+
+/**
+ * El mismo expediente en un solo PDF y partido en un PDF por cara (con el número de orden y sin él, listado en desorden)
+ * da el mismo diagnóstico: páginas, en blanco, la resolución, la declaración jurada, las cédulas, el trámite, los
+ * documentos con fecha y la clase.
+ */
+async function mismoDiagnostico() {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const G = require('./generar_expedientes.js');
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const deps = { pdfjsLib, PDFLib: L, T, X, S, opcionesPdfjs: { useSystemFonts: true } };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pierri-caras-'));
+  try {
+    const r = G.azar(7), I = G.armarImagenes(G.azar(8), 40), regs = [];
+    const casos = ['RES_FINAL', 'RES_TRES_PAGINAS', 'RES_DORSO', 'CEDULA', 'CON_TRAMITE', 'SIN_RES', 'RES_MEDIO', 'SOLO_CEDULA'];
+    let i = 900;
+    for (const caso of casos) {
+      const filas = await G.escribirEnCaras(dir, 'EXPEDIENTES', caso, i++, r, I, true, ['paginas', 'crudo', 'un_pdf'], { subcarpeta: true, carpeta: 'normal' });
+      const [pag, crudo, uno] = filas;
+      // Partido, en carpeta: los archivos llegan en el orden del disco (revuelto) y se ordenan con ordenarPaginas.
+      const enCarpeta = async fila => {
+        const nombres = fs.readdirSync(path.join(dir, fila.archivo)).sort(() => r() - 0.5);
+        const orden = D.ordenarPaginas(nombres);
+        controlar(igual(orden, fila.archivos), `${caso} (${fila.forma}): el orden de las páginas es el de las fojas`);
+        return D.diagnosticarCarpeta({ ruta: fila.archivo, archivos: orden.map(n => ({ nombre: n, ruta: fila.archivo + '/' + n, leer: async () => ({ bytes: fs.readFileSync(path.join(dir, fila.archivo, n)) }) })) }, deps);
+      };
+      const a = await enCarpeta(pag), b = await enCarpeta(crudo);
+      const unoNombre = uno.archivos[0];
+      const c = await D.diagnosticarPdf({ bytes: fs.readFileSync(path.join(dir, uno.archivo, unoNombre)), ruta: uno.archivo + '/' + unoNombre }, deps);
+      regs.push(a, b);
+      const vista = x => ({ estado: x.estado, expediente: x.expediente, paginas: x.paginas, clase: x.clase, resolucion: x.resolucion, ddjj: x.ddjj, cedulas: x.cedulas,
+        tramite: x.tramite, doc_fecha: x.doc_fecha, version_pdf: x.version_pdf, productor: x.productor,
+        pags: D.paginasDe(x).map(p => [p.clase, p.calidad, p.enBlanco, p.marcas, p.caracteres, p.imgBytes]) });
+      const [va, vb, vc] = [a, b, c].map(vista);
+      controlar(a.estado === 'ok' && igual(va, vb) && igual(va, vc),
+        `${caso}: el mismo diagnóstico en un PDF y partido en páginas (${['resolucion', 'ddjj', 'cedulas', 'tramite', 'paginas', 'clase', 'pags'].filter(k => !igual(va[k], vc[k]) || !igual(va[k], vb[k])).join(', ') || 'igual'})`);
+      // Las caras: del nombre de cada archivo en la carpeta; en el PDF solo, ninguna.
+      const pa = D.paginasDe(a);
+      controlar(pa.every((p, k) => p.lado === (/Frente/.test(pag.archivos[k]) ? 'frente' : 'dorso') && p.primera) && D.paginasDe(c).every(p => p.lado === null),
+        `${caso}: cada página con su cara, del nombre del archivo`);
+      // Los dorsos en blanco del manifiesto, en blanco; ninguno cuenta para la ventana final.
+      const blancas = pa.map((p, k) => (p.enBlanco ? k + 1 : 0)).filter(Boolean);
+      controlar(igual(blancas, pag.en_blanco), `${caso}: las páginas en blanco son las del manifiesto (${JSON.stringify(blancas)} · ${JSON.stringify(pag.en_blanco)})`);
+      if (pag.esperado.unidades.length) {
+        const [d0, h0] = pag.esperado.unidades[0];
+        controlar(a.resolucion && a.resolucion.desde + 1 === d0 && a.resolucion.hasta + 1 === h0 && a.resolucion.lectura === 'completa',
+          `${caso}: la resolución entre archivos (${a.resolucion ? `${a.resolucion.desde + 1} a ${a.resolucion.hasta + 1}` : 'no'}, tendría que ser ${d0} a ${h0})`);
+        // La ventana final no cuenta los dorsos en blanco: «fin» son las páginas con contenido después de la resolución.
+        const llenasDespues = pa.slice(h0).filter(p => !p.enBlanco && (p.clase !== 'VACIA' || p.sinPerfil)).length;
+        controlar(a.resolucion && a.resolucion.fin === llenasDespues && a.resolucion.fin < pa.length - h0, `${caso}: la ventana final salta los dorsos en blanco (fin ${a.resolucion && a.resolucion.fin})`);
+      } else controlar(!a.resolucion, `${caso}: sin resolución, ninguna`);
+      controlar(a.carpeta === true && a.archivos === pag.archivos.length && a.exp_de === 'ruta' && b.firma === D.firmaCarpeta(crudo.archivos) && !JSON.stringify(a).includes('RESOLUCI'),
+        `${caso}: el registro de la carpeta (sin una letra del texto)`);
+    }
+    // Una cara dañada en la carpeta: se mira igual, sin esa página, y se cuenta.
+    const roto = path.join(dir, 'roto');
+    fs.mkdirSync(roto);
+    const fila = (await G.escribirEnCaras(roto, '', 'RES_FINAL', 950, r, I, true, ['paginas'], { carpeta: 'normal' }))[0];
+    const nombres = fila.archivos;
+    fs.writeFileSync(path.join(roto, fila.archivo, nombres[3]), Buffer.from('%PDF-1.5\nbasura'));
+    fs.writeFileSync(path.join(roto, fila.archivo, nombres[4]), Buffer.alloc(0));
+    const conRoto = await D.diagnosticarCarpeta({ ruta: fila.archivo, archivos: nombres.map(n => ({ nombre: n, leer: async () => ({ bytes: fs.readFileSync(path.join(roto, fila.archivo, n)) }) })) }, deps);
+    controlar(conRoto.estado === 'ok' && conRoto.paginas === nombres.length - 2 && igual(conRoto.archivos_mal, { danado: 1, vacio: 1 }) && !!conRoto.resolucion,
+      `una cara dañada y una vacía: el expediente se mira sin ellas (${conRoto.estado}, ${conRoto.paginas} de ${nombres.length}, ${JSON.stringify(conRoto.archivos_mal)})`);
+    // Un error al leer del disco sale tal cual (lo decide quien llama: el proceso lo manda como «lectura»).
+    let tiro = null;
+    try { await D.diagnosticarCarpeta({ ruta: 'x', archivos: [{ nombre: '0001_FrenteColor-1-1.pdf', leer: async () => { const e = new Error('no'); e.name = 'NotFoundError'; throw e; } }] }, deps); }
+    catch (e) { tiro = e.name; }
+    controlar(tiro === 'NotFoundError', `un error al leer del disco sale como tal (${tiro})`);
+    // El resumen con carpetas de páginas: las cifras nuevas, y pasa el control.
+    const archivosListados = [];
+    for (const g of regs) for (const n of fs.readdirSync(path.join(dir, g.ruta))) archivosListados.push({ ruta: g.ruta + '/' + n, tamano: fs.statSync(path.join(dir, g.ruta, n)).size });
+    archivosListados.push({ ruta: 'config.ini', tamano: 50 });
+    const res = D.resumenDiagnostico(regs, { modo: 'todo', archivos: archivosListados, equipo: { procesos: 1 } });
+    controlar(D.controlResumen(res).ok && /Expedientes: 16 · en un solo PDF: 0 · en carpeta de páginas: 16 \(archivos por expediente: mediana \d+/.test(res)
+      && /Caras, por el nombre del archivo: frentes [\d.]+ · dorsos [\d.]+ · sin cara 0 · con el número de orden adelante: [\d.]+ de [\d.]+/.test(res)
+      && /Caras miradas: frentes [\d.]+ \(en blanco probables: \d+\) · dorsos [\d.]+ \(en blanco probables: [\d.]+, [\d,]+ %\)/.test(res)
+      && /Archivos de las carpetas de páginas \(todo lo listado\): /.test(res) && /todo el disco: 16 expedientes \([\d.]+ archivos PDF\)/.test(res) && /otros: ini 1/.test(res),
+      'el resumen con carpetas de páginas: expedientes en un PDF o en carpeta, caras y dorsos en blanco, y pasa el control');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 (async () => {
   control();
+  nombresEntrega();
+  await mismoDiagnostico();
   listado();
   revision();
   await piezas();

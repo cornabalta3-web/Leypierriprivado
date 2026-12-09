@@ -14,8 +14,11 @@
  * Uso (en la carpeta del sistema):
  *   node pruebas/medir_diagnostico.js --carpeta C:\pruebas\disco      una carpeta que armó generar_expedientes.js
  *   node pruebas/medir_diagnostico.js --generar 200 --semilla 1       la arma en una carpeta temporal y la borra al final
- *   además: --listado (cruza un listado de SIPO inventado) · --sin-planilla · --muestra 50 (solo la muestra rápida)
- *           --callado (sin el resumen, solo los tiempos y las diferencias)
+ *   además: --listado (cruza un listado de SIPO inventado) · --sin-planilla · --muestra 50 (solo la muestra rápida, de
+ *           expedientes) · --callado (sin el resumen, solo los tiempos y las diferencias) · --por-pagina y --sin-prefijo
+ *           (con --generar: la entrega de SIPO, un PDF por cara en una carpeta por expediente) · --ppp 150 (con --generar:
+ *           imágenes más pesadas) · --procesos 3 (mide además la misma carpeta con 3 procesos a la vez, como «Rápido»)
+ * Cada expediente en carpeta de páginas se mira con diagnosticarCarpeta, como en la web; los demás PDF, uno por uno.
  * Termina con código 0 si todo coincide con el manifiesto, y con 1 si algo no coincide (dice qué).
  */
 'use strict';
@@ -77,7 +80,8 @@ function listadoInventado(man, XLSX) {
     if (!a.expediente) continue;
     if (a.nombre && a.nombre.trae_expediente && D.fnv1a(a.archivo) % 17 === 0) continue;
     const e = D.fnv1a(a.expediente) % 2 ? a.expediente : a.expediente.replace('/', '-');
-    filas.push([e, a.archivo.split('/').pop(), a.paginas || null, a.resolucion ? 'SI' : null, null]);
+    // Una carpeta de páginas, con su ruta (como la columna PATH_IMAGENES del listado de SIPO).
+    filas.push([e, a.carpeta ? a.archivo + '/' : a.archivo.split('/').pop(), a.paginas || null, a.resolucion ? 'SI' : null, null]);
   }
   for (let k = 0; k < 3; k++) filas.push([`0535-17${String(k).padStart(4, '0')}/2011`, `documento_${k}.pdf`, 40, null, null]);
   const libro = XLSX.utils.book_new();
@@ -88,6 +92,7 @@ function listadoInventado(man, XLSX) {
 
 // ───────────────────────────── Lo que el manifiesto dice que tendría que salir ─────────────────────────────
 const CAMPOS = new Set(['v', 'ruta', 'nombre', 'tamano', 'fechaMod', 'huella', 'estado', 'ms', 'expediente', 'exp_de', 'exp_texto_distinto',
+  'carpeta', 'firma', 'archivos', 'archivos_mal',
   'planilla', 'en_listado', 'en_muestra', 'version_pdf', 'perfil_error', 'error', 'paginas', 'paginas_error', 'paginas_leidas', 'productor',
   'con_titulo', 'con_autor', 'con_asunto', 'clase', 'pp', 'resolucion', 'tramite', 'cedulas', 'ddjj', 'doc_fecha',
   'procesos']);   // procesos: los que miraban a la vez (lo pone la web)
@@ -114,15 +119,18 @@ function claseEsperada(a) {
 function comparar(reg, a, ctx) {
   const dif = [], mal = (cond, que) => { if (!cond) dif.push(que); };
   mal(reg.estado === ESTADO_DE_APERTURA[a.apertura], `estado ${reg.estado}, tendría que ser ${ESTADO_DE_APERTURA[a.apertura]}`);
-  mal(reg.huella === ctx.hash(ctx.bytes), 'la huella no es la del kit (pierri_lector.js)');
+  if (a.carpeta) mal(/^[0-9a-f]{16}$/.test(reg.huella || '') && reg.carpeta === true && reg.archivos === a.archivos.length && reg.firma === D.firmaCarpeta(a.archivos),
+    'la carpeta: huella, firma o cantidad de archivos');
+  else mal(reg.huella === ctx.hash(ctx.bytes), 'la huella no es la del kit (pierri_lector.js)');
+  mal(JSON.stringify(reg.archivos_mal || null) === JSON.stringify(a.archivos_mal || null), `archivos que no se pudieron mirar ${JSON.stringify(reg.archivos_mal)}, tendrían que ser ${JSON.stringify(a.archivos_mal)}`);
   // Del PDF, solo cifras y etiquetas: ningún campo fuera de la lista, y ningún texto largo salvo la ruta y las páginas.
   const extra = Object.keys(reg).filter(k => !CAMPOS.has(k));
   mal(!extra.length, `el registro trae campos que no son del diagnóstico: ${extra.join(', ')}`);
   mal(textosLargos(Object.assign({}, reg, { ruta: '', nombre: '', pp: '' })) === 0, 'el registro trae un texto de más de 40 caracteres');
   // El expediente: del nombre, del listado o de la carátula.
-  const trae = a.nombre && a.nombre.trae_expediente;
+  const trae = a.nombre && a.nombre.trae_expediente, deDonde = a.carpeta ? 'ruta' : 'nombre';
   const deListado = !trae && ctx.listado && ctx.listado(reg.nombre, reg.ruta);
-  if (trae) mal(reg.expediente === a.expediente && reg.exp_de === 'nombre', `expediente ${reg.expediente} (${reg.exp_de}), tendría que salir del nombre`);
+  if (trae) mal(reg.expediente === a.expediente && reg.exp_de === deDonde, `expediente ${reg.expediente} (${reg.exp_de}), tendría que salir del ${deDonde === 'ruta' ? 'nombre de la carpeta' : 'nombre'}`);
   else if (deListado) mal(reg.expediente === a.expediente && reg.exp_de === 'listado', `expediente ${reg.expediente} (${reg.exp_de}), tendría que salir del listado`);
   else if (a.apertura === 'ok' && !(a.sin_texto || []).includes(1)) mal(reg.expediente === a.expediente && reg.exp_de === 'texto', `expediente ${reg.expediente} (${reg.exp_de}), tendría que salir de la carátula`);
   else mal(reg.expediente == null || (reg.expediente === a.expediente && reg.exp_de === 'texto'), `expediente ${reg.expediente}, no tendría que haber salido`);
@@ -146,7 +154,12 @@ function comparar(reg, a, ctx) {
   const vacias = pags.map((p, i) => (p.clase === 'VACIA' ? i + 1 : 0)).filter(Boolean);
   mal(igual(vacias, a.vacias || []), `páginas vacías ${JSON.stringify(vacias)}, tendrían que ser ${JSON.stringify(a.vacias)}`);
   const soloTexto = pags.map((p, i) => (p.clase === 'TEXTO' ? i + 1 : 0)).filter(Boolean);
-  mal(soloTexto.every(p => p === a.paginas), `páginas solo de texto ${JSON.stringify(soloTexto)}: solo puede ser la constancia de la última`);
+  mal(a.carpeta ? soloTexto.length <= 1 : soloTexto.every(p => p === a.paginas), `páginas solo de texto ${JSON.stringify(soloTexto)}: solo puede ser la constancia de la última foja`);
+  // Las caras, del nombre de cada archivo: en una carpeta de páginas, una por archivo.
+  if (a.carpeta && a.archivos.length > 1) {
+    const lados = pags.map(p => p.lado), esperado = a.archivos.map(n => (/Frente/.test(n) ? 'frente' : 'dorso'));
+    if (!a.archivos_mal) mal(igual(lados, esperado) && pags.every(p => p.primera), `las caras ${JSON.stringify(lados.slice(0, 6))}…, tendrían que ser las de los nombres`);
+  } else mal(pags.every(p => p.lado === null), 'un PDF solo no tiene caras');
   const blancas = pags.map((p, i) => (p.enBlanco ? i + 1 : 0)).filter(Boolean);
   if (a.imagenes === 'png') mal(igual(blancas, a.en_blanco || []), `en blanco ${JSON.stringify(blancas)}, tendrían que ser ${JSON.stringify(a.en_blanco)}`);
   else mal(blancas.every(p => (a.en_blanco || []).includes(p)), `en blanco ${JSON.stringify(blancas)}: alguna no lo está`);
@@ -216,7 +229,8 @@ async function main() {
   const a = process.argv.slice(2), o = {};
   for (let k = 0; k < a.length; k++) {
     const c = a[k].replace(/^--/, '');
-    if (['carpeta', 'generar', 'semilla', 'muestra'].includes(c)) o[c] = a[++k];
+    // --generar sin número: los casos fijos.
+    if (['carpeta', 'generar', 'semilla', 'muestra', 'ppp', 'procesos', 'parte'].includes(c) && a[k + 1] != null && !a[k + 1].startsWith('--')) o[c] = a[++k];
     else o[c] = true;
   }
   let carpeta = o.carpeta, temporal = null;
@@ -225,7 +239,8 @@ async function main() {
     carpeta = temporal;
     const G = require('./generar_expedientes.js');
     const t = Date.now();
-    await G.generar({ salida: carpeta, cantidad: o.generar === true ? undefined : Number(o.generar), semilla: o.semilla == null ? 1 : Number(o.semilla) });
+    await G.generar({ salida: carpeta, cantidad: o.generar === true ? undefined : Number(o.generar), semilla: o.semilla == null ? 1 : Number(o.semilla),
+      porPagina: !!o['por-pagina'], sinPrefijo: !!o['sin-prefijo'], ppp: o.ppp ? Number(o.ppp) : undefined });
     console.log(`Generados en ${((Date.now() - t) / 1000).toFixed(1)} s, en una carpeta temporal.`);
   }
   if (!carpeta) { console.error('Falta la carpeta: node pruebas/medir_diagnostico.js --carpeta <carpeta> | --generar 200 [--semilla 1] [--listado] [--sin-planilla] [--muestra 50]'); process.exit(2); }
@@ -244,9 +259,14 @@ async function medir(carpeta, o) {
   const man = fs.existsSync(rutaMan) ? JSON.parse(fs.readFileSync(rutaMan, 'utf8')) : null;
   const porArchivo = new Map(man ? man.archivos.map(x => [x.archivo, x]) : []);
   const todos = recorrer(carpeta, '', []);
-  let pdfs = todos.filter(f => /\.pdf$/i.test(f.ruta));
-  const totalPdf = pdfs.length;
-  if (o.muestra) { const elegidas = new Set(D.elegirMuestra(pdfs.map(f => f.ruta), Number(o.muestra))); pdfs = pdfs.filter(f => elegidas.has(f.ruta)); }
+  // Lo que se mira: cada expediente en carpeta de páginas, junto; cada otro PDF, solo (como la web).
+  let unidades = D.unidadesDe(todos).unidades;
+  const totalUnidades = unidades.length;
+  if (o.muestra) { const elegidas = new Set(D.elegirMuestra(unidades.map(u => u.ruta), Number(o.muestra))); unidades = unidades.filter(u => elegidas.has(u.ruta)); }
+  if (o.parte) { const [k, n] = String(o.parte).split('/').map(Number); unidades = unidades.filter((u, i) => i % n === k); }
+  // El manifiesto de una carpeta de páginas, también si se eligió la subcarpeta EXPEDIENTES y no la de arriba.
+  const porCarpeta = new Map(man ? man.archivos.filter(x => x.carpeta).map(x => [x.archivo.split('/').pop(), x]) : []);
+  const filaDe = u => porArchivo.get(u.ruta) || (u.carpeta ? porCarpeta.get(u.ruta.split('/').pop()) : null);
 
   const planilla = man && !o['sin-planilla'] ? planillaInventada(man) : null;
   let listado = null, buscador = null;
@@ -263,18 +283,26 @@ async function medir(carpeta, o) {
   const registros = [], fallas = [];
   let picoHeap = 0;
   const t0 = Date.now();
-  for (const f of pdfs) {
-    const t = performance.now();
-    const bytes = fs.readFileSync(f.abs);
-    const msLeer = performance.now() - t;
-    const reg = await D.diagnosticarPdf({ bytes, ruta: f.ruta, tamano: f.tamano, fechaMod: Math.round(fs.statSync(f.abs).mtimeMs), msLeer, leerDesde: performance.timeOrigin + t }, deps);
+  for (const u of unidades) {
+    let reg, bytes = null;
+    if (u.carpeta) {
+      reg = await D.diagnosticarCarpeta({ ruta: u.ruta, archivos: u.archivos.map(f => ({ nombre: f.ruta.split('/').pop(), ruta: f.ruta, tamano: f.tamano,
+        fechaMod: Math.round(fs.statSync(f.abs).mtimeMs),
+        leer: async () => { const t = performance.now(); const b = fs.readFileSync(f.abs); return { bytes: b, msLeer: performance.now() - t, leerDesde: performance.timeOrigin + t }; } })) }, deps);
+    } else {
+      const f = u.archivos[0], t = performance.now();
+      bytes = fs.readFileSync(f.abs);
+      const msLeer = performance.now() - t;
+      reg = await D.diagnosticarPdf({ bytes, ruta: f.ruta, tamano: f.tamano, fechaMod: Math.round(fs.statSync(f.abs).mtimeMs), msLeer, leerDesde: performance.timeOrigin + t }, deps);
+    }
     registros.push(reg);
     picoHeap = Math.max(picoHeap, process.memoryUsage().heapUsed);
-    const fila = porArchivo.get(f.ruta);
-    if (man && !fila) fallas.push(`${f.ruta}: no está en el manifiesto`);
-    if (fila) for (const d of comparar(reg, fila, { hash, bytes, listado: buscador, planilla, ppp: man.ppp || 40 })) fallas.push(`${fila.caso} (${f.ruta}): ${d}`);
+    const fila = filaDe(u);
+    if (man && !fila) fallas.push(`${u.ruta}: no está en el manifiesto`);
+    if (fila) for (const d of comparar(reg, fila, { hash, bytes, listado: buscador, planilla, ppp: man.ppp || 40 })) fallas.push(`${fila.caso} (${u.ruta}): ${d}`);
   }
   const msTotal = Date.now() - t0;
+  if (o.parte) { process.stdout.write(JSON.stringify({ unidades: registros.length, ms: msTotal, paginas: registros.reduce((t, r) => t + (r.paginas || 0), 0) }) + '\n'); return 0; }
 
   // Por expediente: el partido es uno solo, y la situación de la resolución es la que dice el manifiesto.
   if (man) {
@@ -282,7 +310,7 @@ async function medir(carpeta, o) {
     const vistas = new Set(registros.map(r => r.ruta));
     for (const g of grupos) {
       if (!g.expediente) continue;
-      const filas = man.archivos.filter(x => x.expediente === g.expediente && vistas.has(x.archivo));
+      const filas = man.archivos.filter(x => x.expediente === g.expediente && (vistas.has(x.archivo) || (x.carpeta && g.archivos.some(r => r.carpeta && r.ruta.split('/').pop() === x.archivo.split('/').pop()))));
       const esperada = situacionEsperada(filas);
       if (g.situacion !== esperada) fallas.push(`expediente de ${filas.map(x => x.caso).join(', ')}: situación ${g.situacion}, tendría que ser ${esperada}`);
       if (filas.length > 1 && g.archivos.length !== filas.length) fallas.push(`el expediente partido no quedó junto (${g.archivos.length} de ${filas.length} archivos)`);
@@ -298,16 +326,34 @@ async function medir(carpeta, o) {
   const ms = registros.filter(r => r.estado !== 'no_pdf' && r.estado !== 'vacio').map(r => r.ms.total);
   const parte = k => registros.filter(r => r.ms[k] != null).map(r => r.ms[k]);
   const pags = registros.reduce((s, r) => s + (r.estado === 'ok' ? r.paginas : 0), 0);
+  const nArch = registros.reduce((s, r) => s + (r.carpeta ? r.archivos : 1), 0);
   const ru = process.resourceUsage();
-  console.log(`Diagnóstico de ${registros.length} archivos PDF (${pags} páginas) en ${(msTotal / 1000).toFixed(1)} s, un proceso, Node ${process.versions.node}.`);
-  console.log(`  por archivo: mediana ${percentil(ms, 50)} ms · percentil 90: ${percentil(ms, 90)} ms · máximo ${Math.max(0, ...ms)} ms · por página: ${(msTotal / Math.max(1, pags)).toFixed(1)} ms`);
-  console.log(`  mediana por parte: leer ${percentil(parte('leer'), 50)} ms · huella ${percentil(parte('huella'), 50)} · imágenes (pdf-lib) ${percentil(parte('imagenes'), 50)} · abrir (pdf.js) ${percentil(parte('abrir'), 50)} · texto ${percentil(parte('texto'), 50)}`);
+  console.log(`Diagnóstico de ${registros.length} expedientes (${nArch} archivos PDF, ${pags} páginas) en ${(msTotal / 1000).toFixed(1)} s, un proceso, Node ${process.versions.node}.`);
+  console.log(`  por expediente: mediana ${percentil(ms, 50)} ms · percentil 90: ${percentil(ms, 90)} ms · máximo ${Math.max(0, ...ms)} ms · por archivo: ${(msTotal / Math.max(1, nArch)).toFixed(1)} ms · por página: ${(msTotal / Math.max(1, pags)).toFixed(1)} ms`);
+  console.log(`  mediana por parte (por expediente): leer ${percentil(parte('leer'), 50)} ms · huella ${percentil(parte('huella'), 50)} · imágenes (pdf-lib) ${percentil(parte('imagenes'), 50)} · abrir (pdf.js) ${percentil(parte('abrir'), 50)} · texto ${percentil(parte('texto'), 50)}`);
   console.log(`  memoria: pico de RSS ${mb(ru.maxRSS * 1024)} · pico del heap ${mb(picoHeap)} · al final: RSS ${mb(process.memoryUsage().rss)}`);
   const bytesReg = registros.map(r => JSON.stringify(r).length);
-  console.log(`  registro: ${(bytesReg.reduce((a, b) => a + b, 0) / registros.length).toFixed(0)} bytes por archivo en JSON, ${(bytesReg.reduce((a, b) => a + b, 0) / Math.max(1, pags)).toFixed(0)} por página`);
-  console.log(`  a este ritmo, 35.007 archivos: ${(35007 * percentil(ms, 50) / 3.6e6).toFixed(1)} h con un proceso (sin contar la lectura del disco externo)`);
+  console.log(`  registro: ${(bytesReg.reduce((a, b) => a + b, 0) / registros.length).toFixed(0)} bytes por expediente en JSON, ${(bytesReg.reduce((a, b) => a + b, 0) / Math.max(1, pags)).toFixed(0)} por página`);
+  // La proyección a la entrega de SIPO: 1.492.065 archivos en 35.007 carpetas. Lo que pesa es la cantidad de archivos (abrir
+  // cada uno con pdf-lib y pdf.js), así que se proyecta con el promedio por archivo: la suma de los tiempos, no la mediana.
+  const msArch = ms.reduce((a, b) => a + b, 0) / Math.max(1, nArch);
+  console.log(`  a este ritmo, la entrega de SIPO (1.492.065 archivos, 35.007 expedientes): ${(1492065 * msArch / 3.6e6).toFixed(1)} h con un proceso («Despacio»), sin contar la lectura del disco externo`);
+  if (o.procesos > 1) {
+    // «Rápido»: la misma carpeta, repartida entre N procesos a la vez; el tiempo de pared.
+    const { spawn } = require('child_process');
+    const N = Number(o.procesos), t = Date.now();
+    const partes = await Promise.all(Array.from({ length: N }, (_, k) => new Promise((ok, mal) => {
+      const hijo = spawn(process.execPath, [__filename, '--carpeta', carpeta, '--parte', `${k}/${N}`, '--sin-planilla'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      let sal = ''; hijo.stdout.on('data', b => { sal += b; });
+      hijo.on('close', c => { try { ok(JSON.parse(sal.trim().split('\n').pop())); } catch (e) { mal(new Error('un proceso no contestó (' + c + ')')); } });
+    })));
+    const pared = Date.now() - t, n = partes.reduce((a, x) => a + x.unidades, 0);
+    const msArchN = pared / Math.max(1, nArch);
+    console.log(`  con ${N} procesos a la vez («Rápido»): ${n} expedientes en ${(pared / 1000).toFixed(1)} s de reloj (con lo que tarda arrancar cada proceso) · ${msArchN.toFixed(1)} ms por archivo`
+      + ` · la entrega de SIPO: ${(1492065 * msArchN / 3.6e6).toFixed(1)} h · ${os.cpus().length} núcleos en esta máquina`);
+  }
 
-  const resumen = D.resumenDiagnostico(registros, { modo: o.muestra ? 'muestra' : 'todo', totalArchivos: totalPdf,
+  const resumen = D.resumenDiagnostico(registros, { modo: o.muestra ? 'muestra' : 'todo', totalExpedientes: totalUnidades,
     archivos: todos.map(f => ({ ruta: f.ruta, tamano: f.tamano })),
     equipo: { navegador: 'Node', version: process.versions.node, nucleos: os.cpus().length, memoriaGB: os.totalmem() / 1e9, procesos: 1 },
     planilla, listado });
@@ -315,7 +361,7 @@ async function medir(carpeta, o) {
   if (!control.ok) fallas.push(...control.problemas.map(p => 'el control frenó el resumen: ' + p));
   if (!o.callado) { console.log('\n' + resumen + '\n'); }
   console.log(`Control del resumen: ${control.ok ? 'pasa' : 'NO PASA'}.`);
-  if (man) console.log(fallas.length ? `\nNO COINCIDE con el manifiesto (${fallas.length}):\n  ` + fallas.join('\n  ') : `Todo coincide con el manifiesto (${registros.length} archivos).`);
+  if (man) console.log(fallas.length ? `\nNO COINCIDE con el manifiesto (${fallas.length}):\n  ` + fallas.join('\n  ') : `Todo coincide con el manifiesto (${registros.length} expedientes).`);
   return fallas.length ? 1 : 0;
 }
 

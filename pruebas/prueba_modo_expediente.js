@@ -7,7 +7,8 @@
 /**
  * pruebas/prueba_modo_expediente.js — comprueba cortarTomo(pags, expediente, {modo: 'expediente'}) contra expedientes
  * inventados (pruebas/generar_expedientes.js), sin datos de nadie: los ocho casos del §10.2 del diseño del disco y los
- * que se agregan. Los PDF se arman en una carpeta temporal, se leen con pdf.js como en el kit y se borran al terminar.
+ * que se agregan, también en caras (un dorso sin texto después de cada foja, como la entrega de SIPO). Los PDF se arman
+ * en una carpeta temporal, se leen con pdf.js como en el kit y se borran al terminar.
  *
  * Uso:  node pruebas/prueba_modo_expediente.js              los casos fijos
  *       node pruebas/prueba_modo_expediente.js --cantidad 200 --semilla 3   además, una mezcla al azar
@@ -303,6 +304,36 @@ async function expedientes(dir, opciones) {
   return { man, vistos };
 }
 
+// ───────────────────────────── En caras: un dorso después de cada foja ─────────────────────────────
+/**
+ * La entrega de SIPO trae un PDF por cara de hoja, con el dorso (casi siempre en blanco) después de cada frente. Juntadas
+ * en orden, las páginas de un expediente son las de antes con una página sin texto después de cada una: el corte tiene que
+ * dar lo mismo, con las posiciones corridas (la foja p es la página 2p).
+ */
+async function enCaras(dir, man) {
+  let n = 0;
+  for (const a of man.archivos) {
+    if (a.apertura !== 'ok') continue;
+    const nombre = `${a.caso} (${a.archivo}) en caras`;
+    const pags = await Lector.textoPorPagina(fs.readFileSync(path.join(dir, a.archivo)));
+    const caras = [];
+    for (const t of pags) caras.push(t, '');
+    const r = T.cortarTomo(caras, a.expediente, { modo: 'expediente' }), e = a.esperado;
+    const doble = l => l.map(([x, y]) => [2 * x - 1, 2 * y - 1]);
+    controlar(igual(desde1(r.unidades), doble(e.unidades)), `${nombre}: resolución ${JSON.stringify(desde1(r.unidades))}, se esperaba ${JSON.stringify(doble(e.unidades))}`);
+    controlar(igual(desde1(r.cedulas), doble(e.cedulas)), `${nombre}: cédulas ${JSON.stringify(desde1(r.cedulas))}, se esperaba ${JSON.stringify(doble(e.cedulas))}`);
+    controlar(igual(desde1(r.tramite), doble(e.tramite)), `${nombre}: de trámite ${JSON.stringify(desde1(r.tramite))}, se esperaba ${JSON.stringify(doble(e.tramite))}`);
+    if (a.ddjj && a.ddjj.con_texto) {
+      const p = r.marcas.findIndex(m => m & T.MARCAS.DDJJ);
+      controlar(p + 1 === 2 * a.ddjj.pagina - 1 && p < caras.length / 3, `${nombre}: declaración jurada en la página ${p + 1}`);
+    }
+    const docs = r.marcas.map((m, p) => m & T.MARCAS.DOC_FECHA ? p + 1 : -1).filter(p => p > 0);
+    controlar(igual(docs, a.doc_fecha.map(p => 2 * p - 1)), `${nombre}: documentos con fecha ${JSON.stringify(docs)}`);
+    n++;
+  }
+  controlar(n >= 13, `en caras: se probaron ${n} expedientes`);
+}
+
 // ───────────────────────────── El arreglo de motivoModelo ─────────────────────────────
 function limiteDeGasto() {
   // Los errores como los arman el kit (pierri_lector.js) y la web (web/pierri_web.js): «la API respondió N: <cuerpo>».
@@ -335,7 +366,8 @@ function limiteDeGasto() {
   limiteDeGasto();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pierri-expedientes-'));
   try {
-    const { vistos } = await expedientes(path.join(dir, 'fijos'), {});
+    const { man: manFijos, vistos } = await expedientes(path.join(dir, 'fijos'), {});
+    await enCaras(path.join(dir, 'fijos'), manFijos);
     for (const caso of G.OCHO) controlar(vistos.has(caso), `el caso ${caso} (${G.CASOS[caso]}) no pasó`);
     if (op.cantidad) await expedientes(path.join(dir, 'mezcla'), op);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

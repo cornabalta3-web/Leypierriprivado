@@ -16,6 +16,9 @@
  *   node pruebas/generar_expedientes.js --salida C:\pruebas\disco --cantidad 200  200 archivos que mezclan los casos
  *   además: --semilla 7 (la misma semilla da los mismos archivos) · --ppp 40 (resolución de las imágenes; 150 pesa más)
  *           --primero 500 (los expedientes arrancan en 0535-190500: para juntar dos carpetas sin repetir expedientes)
+ *           --por-pagina (como la entrega de SIPO: EXPEDIENTES\<expediente>\0001_FrenteColor-1-1.pdf…, un PDF por cara, los
+ *           dorsos casi todos en blanco, uno de cada cinco expedientes en un solo PDF y el kit de descarga en la raíz; con
+ *           --cantidad, son expedientes y no archivos) · --sin-prefijo (con --por-pagina: los nombres sin el 0001_)
  *
  * Deja en la carpeta manifiesto.json, con la verdad de cada archivo: el caso, el expediente, las páginas de la
  * resolución, de la declaración jurada, de los documentos con fecha… Las páginas se cuentan desde 1. La carpeta no
@@ -446,8 +449,9 @@ async function pdfDePlan(fojas, meta, I, r) {
   if (meta.titulo) doc.setTitle(meta.titulo);
   const fuente = await doc.embedFont(StandardFonts.Helvetica);
   const juego = I[meta.imagenes], refs = new Map();
-  const imagen = async (clase) => {
-    const k = clase + ':' + (clase === 'blanco' ? r.entero(0, juego.blanco.length - 1) : r.entero(0, juego.foja.length - 1));
+  // k0: la imagen elegida de antemano (las caras: el mismo expediente escrito de varias maneras lleva las mismas imágenes).
+  const imagen = async (clase, k0) => {
+    const k = clase + ':' + (k0 != null ? k0 % juego[clase].length : clase === 'blanco' ? r.entero(0, juego.blanco.length - 1) : r.entero(0, juego.foja.length - 1));
     if (refs.has(k)) return refs.get(k);
     const im = juego[clase][Number(k.split(':')[1])];
     let ref;
@@ -467,7 +471,7 @@ async function pdfDePlan(fojas, meta, I, r) {
     const pagina = doc.addPage([w, h]);
     if (f.rotar) pagina.setRotation(degrees(90));
     if (f.imagen) {
-      const nombre = pagina.node.newXObject('Im', await imagen(f.imagen));
+      const nombre = pagina.node.newXObject('Im', await imagen(f.imagen, f.imgK));
       pagina.pushOperators(pushGraphicsState(), concatTransformationMatrix(w, 0, 0, h, 0, 0), drawObject(nombre), popGraphicsState());
     }
     if (f.texto != null && (f.ocr || f.visible)) {
@@ -552,7 +556,12 @@ function verdadDe(caso, fojas, d, op) {
   const util = fojas.map(conTextoUtil);
   const tramos = tipo => {
     const out = [];
-    fojas.forEach((f, p) => { if (f.tipo !== tipo) return; const u = out[out.length - 1]; if (u && u.hasta === p) u.hasta = p + 1; else out.push({ desde: p + 1, hasta: p + 1 }); });
+    // Un dorso entre dos fojas del mismo tramo (las caras) no lo corta.
+    fojas.forEach((f, p) => {
+      if (f.tipo !== tipo) return;
+      const u = out[out.length - 1];
+      if (u && (u.hasta === p || (u.hasta === p - 1 && fojas[p - 1].lado === 'dorso'))) u.hasta = p + 1; else out.push({ desde: p + 1, hasta: p + 1 });
+    });
     return out;
   };
   // La resolución va de su primera a su última foja, aunque un dorso en blanco quede en el medio.
@@ -670,11 +679,130 @@ async function escribirRotos(salida, i0, r, I) {
   return filas;
 }
 
+// ───────────────────────────── La entrega de SIPO: un PDF por cara, en una carpeta por expediente ─────────────────────────────
+// Como el disco real (docs/DISENO_embudo_disco.md §6.2), con datos inventados: en la raíz los archivos del kit de descarga
+// (inventados, con una clave que no es de nadie) y en EXPEDIENTES\<expediente>\ las páginas, una por cara de hoja:
+// 0001_FrenteColor-1-1.pdf, 0002_DorsoColor-1-1.pdf… Los dorsos casi siempre en blanco (una imagen liviana); uno de cada
+// cinco, escrito a mano (una imagen sin OCR). Uno de cada cinco expedientes viene en un solo PDF, 0001_<expediente>.pdf,
+// con los frentes. Con sinPrefijo, los nombres crudos del almacenamiento de SIPO (FrenteColor-1-1.pdf).
+const KIT = {
+  'config.ini': '[descarga]\nusuario=INVENTADO\nclave=ESTA-CLAVE-ES-INVENTADA-Y-NO-SIRVE\n',
+  'LEEME.txt': 'Kit de descarga INVENTADO para pruebas: no hay nada real.\n',
+  'DESCARGAR_IMAGENES.bat': '@echo off\nrem inventado para pruebas\n',
+  'descargar_imagenes.ps1': '# inventado para pruebas\n',
+  'checksums_uejecutora.txt': 'inventado  EXPEDIENTES/x/0001_FrenteColor-1-1.pdf\n',
+  'Expedientes_uejecutora_inventado.xlsx': 'no es un Excel: es un archivo inventado que el panel no tiene que abrir\n',
+  '_descargados.txt': 'inventado\n', '_verificacion.txt': 'inventado\n', 'checksums_md5.txt': 'inventado\n', '_errores.txt': '',
+};
+/**
+ * Las caras de un plan: después de cada foja, su dorso (a veces falta el último). Cada cara lleva elegida su imagen
+ * (imgK), para que el mismo expediente escrito de varias maneras sea el mismo.
+ */
+function enCaras(fojas, r, conDorsos) {
+  const out = [];
+  fojas.forEach((f, k) => {
+    out.push(Object.assign(f, { lado: 'frente', hoja: k + 1, imgK: r.entero(0, 59) }));
+    if (!conDorsos || (k === fojas.length - 1 && r.si(0.3))) return;
+    const escrito = r.si(0.2);
+    out.push({ tipo: escrito ? 'dorso_escrito' : 'blanco', texto: null, imagen: escrito ? 'foja' : 'blanco', ocr: false, visible: false,
+      lado: 'dorso', hoja: k + 1, imgK: r.entero(0, 59) });
+  });
+  return out;
+}
+/** El nombre de cada cara: con el número de orden adelante (0001_) o crudo; con «Color» casi siempre. */
+function nombreCara(f, orden, sinPrefijo, color) {
+  const cara = `${f.lado === 'frente' ? 'Frente' : 'Dorso'}${color ? 'Color' : ''}-${f.hoja}-1.pdf`;
+  return sinPrefijo ? cara : `${String(orden).padStart(4, '0')}_${cara}`;
+}
+/**
+ * Un expediente como lo trae el disco. formas: lista de 'paginas' (una carpeta, un PDF por cara, con el número de orden),
+ * 'crudo' (lo mismo, sin el número de orden), 'un_pdf' (todas las caras en un solo PDF, 0001_<expediente>.pdf),
+ * 'frentes' (un solo PDF con los frentes, como los 6.888 de la entrega). Todas con el mismo plan y las mismas imágenes.
+ * @returns {object[]} una fila del manifiesto por forma: archivo es la ruta de la carpeta; archivos, sus nombres en orden
+ */
+async function escribirEnCaras(salida, base, caso, i, r, I, fijo, formas, extra) {
+  const d = datosExpediente(r, i);
+  const op = opcionesCaso(caso, r, fijo);
+  const fojas = planExpediente(caso, d, r, op);
+  // RES_DORSO: el dorso de la primera foja de la resolución es, acá, una cara de verdad (enCaras).
+  const conDorsos = !formas.includes('frentes');
+  const caras = enCaras(fojas, r, conDorsos);
+  const meta = { imagenes: fijo ? (['SOLO_IMAGEN', 'RES_SIN_OCR'].includes(caso) ? 'jpg' : 'png') : (r.si(0.25) ? 'jpg' : 'png'),
+    version: r.uno(['1.4', '1.5', '1.6', '1.7']), productor: r.uno(PRODUCTORES), titulo: null, objetos: false };
+  const color = !r.si(0.03);
+  // La carpeta: el expediente con guiones; unos pocos con un número de más al final, y algún año de tres cifras (que no se lee).
+  const variante = extra && extra.carpeta != null ? extra.carpeta : r.si(0.05) ? 'sufijo' : r.si(0.03) ? 'anio_corto' : 'normal';
+  const nombreCarpeta = variante === 'sufijo' ? `${d.archivoExp}-${r.entero(1, 3)}` : variante === 'anio_corto' ? d.archivoExp.slice(0, -1) : d.archivoExp;
+  const filas = [];
+  for (const forma of formas) {
+    const carpeta = (extra && extra.subcarpeta ? forma + '/' : '') + (base ? base + '/' : '') + nombreCarpeta;
+    fs.mkdirSync(path.join(salida, carpeta), { recursive: true });
+    let lista;
+    if (forma === 'paginas' || forma === 'crudo') {
+      lista = [];
+      for (let k = 0; k < caras.length; k++) {
+        const nombre = nombreCara(caras[k], k + 1, forma === 'crudo', color);
+        const bytes = await pdfDePlan([caras[k]], Object.assign({}, meta, { titulo: null }), I, r);
+        fs.writeFileSync(path.join(salida, carpeta, nombre), bytes);
+        lista.push({ nombre, bytes: bytes.length });
+      }
+    } else {
+      const nombre = `0001_${d.archivoExp}.pdf`;
+      const bytes = await pdfDePlan(caras, meta, I, r);
+      fs.writeFileSync(path.join(salida, carpeta, nombre), bytes);
+      lista = [{ nombre, bytes: bytes.length }];
+    }
+    filas.push(Object.assign({ archivo: carpeta, carpeta: true, forma, archivos: lista.map(x => x.nombre), caso, descripcion: CASOS[caso], expediente: d.exp,
+      nombre: { forma: 'carpeta_' + variante, trae_expediente: variante !== 'anio_corto' }, apertura: 'ok', bytes: lista.reduce((t, x) => t + x.bytes, 0),
+      imagenes: meta.imagenes, version_pdf: meta.version, productor: meta.productor[0], con_titulo: false,
+      caras: { frentes: caras.filter(f => f.lado === 'frente').length, dorsos: caras.filter(f => f.lado === 'dorso').length } }, verdadDe(caso, caras, d, op)));
+  }
+  return filas;
+}
+/** Una carpeta con una cara dañada (se cortó la descarga): el expediente se mira igual, sin esa página. */
+async function escribirCaraDanada(salida, base, i, r, I) {
+  const [fila] = await escribirEnCaras(salida, base, 'RES_FINAL', i, r, I, true, ['paginas'], { carpeta: 'normal' });
+  // Un dorso en blanco del principio (no toca la resolución): se lo pisa con basura.
+  const k = fila.archivos.findIndex((n, j) => /Dorso/.test(n) && j > 2 && fila.en_blanco.includes(j + 1));
+  const ruta = path.join(salida, fila.archivo, fila.archivos[k]);
+  fs.writeFileSync(ruta, Buffer.concat([Buffer.from('%PDF-1.5\n', 'latin1'), crypto.randomBytes(3000)]));
+  // La verdad, sin esa página: las posiciones de después corren una.
+  const corre = l => (l || []).filter(p => p !== k + 1).map(p => (p > k + 1 ? p - 1 : p));
+  const corrida = x => (x ? Object.assign({}, x, { desde: x.desde > k + 1 ? x.desde - 1 : x.desde, hasta: x.hasta > k + 1 ? x.hasta - 1 : x.hasta }) : x);
+  return Object.assign(fila, { caso: 'CARA_DANADA', descripcion: 'una cara dañada en la carpeta', paginas: fila.paginas - 1, archivos_mal: { danado: 1 },
+    en_blanco: corre(fila.en_blanco), vacias: corre(fila.vacias), sin_texto: corre(fila.sin_texto), doc_fecha: corre(fila.doc_fecha), oficio: corre(fila.oficio), rotadas: corre(fila.rotadas),
+    resolucion: corrida(fila.resolucion), ddjj: fila.ddjj && Object.assign({}, fila.ddjj, { pagina: fila.ddjj.pagina > k + 1 ? fila.ddjj.pagina - 1 : fila.ddjj.pagina }),
+    esperado: { unidades: fila.esperado.unidades.map(([a, b]) => [a > k + 1 ? a - 1 : a, b > k + 1 ? b - 1 : b]), cedulas: fila.esperado.cedulas.map(([a, b]) => [a > k + 1 ? a - 1 : a, b > k + 1 ? b - 1 : b]), tramite: fila.esperado.tramite } });
+}
+/**
+ * La entrega en caras: los casos fijos (o `cantidad` expedientes mezclados) en EXPEDIENTES/, uno de cada cinco en un solo
+ * PDF con los frentes, una carpeta con una cara dañada, y el kit en la raíz.
+ */
+async function generarPorPagina(salida, o, r, I) {
+  for (const [n, t] of Object.entries(KIT)) fs.writeFileSync(path.join(salida, n), t);
+  const archivos = [], fijo = !o.cantidad, base = 'EXPEDIENTES';
+  const forma = () => [r.si(0.2) ? 'frentes' : o.sinPrefijo ? 'crudo' : 'paginas'];
+  let i = Number(o.primero) || 0;
+  for (const caso of OCHO.concat(EXTRAS)) {
+    if (!fijo && archivos.length >= o.cantidad) break;
+    archivos.push(...await escribirEnCaras(salida, base, caso, i++, r, I, fijo, fijo ? [o.sinPrefijo ? 'crudo' : 'paginas'] : forma()));
+  }
+  if (fijo || archivos.length + 1 <= o.cantidad) archivos.push(await escribirCaraDanada(salida, base, i++, r, I));
+  const total = Object.values(PESOS).reduce((a, b) => a + b, 0);
+  while (!fijo && archivos.length < o.cantidad) {
+    let x = r() * total, caso = null;
+    for (const [k, p] of Object.entries(PESOS)) { if ((x -= p) < 0) { caso = k; break; } }
+    archivos.push(...await escribirEnCaras(salida, base, caso || 'RES_FINAL', i++, r, I, false, forma()));
+  }
+  return archivos;
+}
+
 /**
  * Genera la carpeta. Sin `cantidad`: los casos fijos (los ocho, los extras, el partido y los rotos). Con `cantidad`:
  * esa cantidad de archivos, primero uno de cada caso y después al azar según PESOS.
- * @param {{ salida: string, cantidad?: number, semilla?: number, ppp?: number, primero?: number }} o
- *   primero: cuánto se le suma al número de los expedientes (0535-190000 + primero + i); sin él, 0
+ * @param {{ salida: string, cantidad?: number, semilla?: number, ppp?: number, primero?: number, porPagina?: boolean, sinPrefijo?: boolean }} o
+ *   primero: cuánto se le suma al número de los expedientes (0535-190000 + primero + i); sin él, 0 · porPagina: la entrega
+ *   de SIPO, en caras (ver generarPorPagina); cantidad cuenta expedientes
  * @returns {Promise<object>} el manifiesto (también queda en <salida>/manifiesto.json)
  */
 async function generar(o) {
@@ -687,6 +815,7 @@ async function generar(o) {
   const fijo = !o.cantidad;
   const lista = OCHO.concat(EXTRAS);
   let i = Number(o.primero) || 0;
+  if (o.porPagina) return escribirManifiesto(salida, o, semilla, ppp, await generarPorPagina(salida, o, r, I));
   for (const caso of lista) { if (!fijo && archivos.length >= o.cantidad) break; archivos.push(await escribirExpediente(salida, caso, i++, r, I, fijo)); }
   if (fijo || archivos.length + 2 <= o.cantidad) archivos.push(...await escribirPartido(salida, i++, r, I));
   if (fijo || archivos.length + 6 <= o.cantidad) { archivos.push(...await escribirRotos(salida, i, r, I)); i += 4; }
@@ -696,9 +825,13 @@ async function generar(o) {
     for (const [k, p] of Object.entries(PESOS)) { if ((x -= p) < 0) { caso = k; break; } }
     archivos.push(await escribirExpediente(salida, caso || 'RES_FINAL', i++, r, I, false));
   }
+  return escribirManifiesto(salida, o, semilla, ppp, archivos);
+}
+function escribirManifiesto(salida, o, semilla, ppp, archivos) {
   const manifiesto = {
     nota: 'Expedientes INVENTADOS para pruebas: ningún nombre, DNI, cuenta ni expediente es real. Páginas contadas desde 1.',
-    generado_con: 'pruebas/generar_expedientes.js', semilla, ppp, primero: Number(o.primero) || 0, cantidad: archivos.length, casos: CASOS, archivos,
+    generado_con: 'pruebas/generar_expedientes.js', semilla, ppp, primero: Number(o.primero) || 0, cantidad: archivos.length,
+    por_pagina: !!o.porPagina, sin_prefijo: !!o.sinPrefijo, casos: CASOS, archivos,
   };
   fs.writeFileSync(path.join(salida, 'manifiesto.json'), JSON.stringify(manifiesto, null, 1));
   return manifiesto;
@@ -706,14 +839,19 @@ async function generar(o) {
 
 if (require.main === module) {
   const a = process.argv.slice(2), o = {};
-  for (let k = 0; k < a.length; k++) { const c = a[k].replace(/^--/, ''); if (['salida', 'cantidad', 'semilla', 'ppp', 'primero'].includes(c)) o[c] = a[++k]; }
+  for (let k = 0; k < a.length; k++) {
+    const c = a[k].replace(/^--/, '');
+    if (['salida', 'cantidad', 'semilla', 'ppp', 'primero'].includes(c)) o[c] = a[++k];
+    else if (c === 'por-pagina') o.porPagina = true;
+    else if (c === 'sin-prefijo') o.sinPrefijo = true;
+  }
   if (!o.salida) { console.error('Falta la carpeta: node pruebas/generar_expedientes.js --salida <carpeta> [--cantidad 200] [--semilla 1] [--ppp 40] [--primero 500]'); process.exit(2); }
   if (o.cantidad) o.cantidad = Number(o.cantidad);
   const t0 = Date.now();
   generar(o).then(m => {
     const mb = m.archivos.reduce((s, x) => s + (x.bytes || 0), 0) / 1048576;
-    console.log(`Listo: ${m.archivos.length} archivos (${mb.toFixed(1)} MB) en ${path.resolve(o.salida)}, en ${((Date.now() - t0) / 1000).toFixed(1)} s. La verdad de cada uno está en manifiesto.json.`);
+    console.log(`Listo: ${m.archivos.length} ${m.por_pagina ? 'expedientes' : 'archivos'} (${mb.toFixed(1)} MB) en ${path.resolve(o.salida)}, en ${((Date.now() - t0) / 1000).toFixed(1)} s. La verdad de cada uno está en manifiesto.json.`);
   }).catch(e => { console.error('No se pudo generar: ' + e.message); process.exit(1); });
 }
 
-module.exports = { generar, CASOS, OCHO, EXTRAS, azar, pngGris, jpegGris, pdfConClave, textosResolucion, datosExpediente };
+module.exports = { generar, escribirEnCaras, armarImagenes, CASOS, OCHO, EXTRAS, KIT, azar, pngGris, jpegGris, pdfConClave, textosResolucion, datosExpediente };

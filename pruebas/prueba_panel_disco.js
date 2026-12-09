@@ -204,7 +204,12 @@ function ganchos() {
   Object.assign(window, { __mandados: 0, __rutas: [], __registros: {}, __planillaDisco: null, __procesosCreados: 0, __tragados: 0, __tragadas: [],
     __demora: 0, __retener: false, __tragar: null, __desconectarTras: null, __desconectado: false, __fallasGetFile: 0, __registrosCorrida: 0,
     __demoraGetFile: 0, __colgar: null, __colgados: 0, __caer: false, __caidas: 0, __ilegibles: null, __abiertos: 0, __alMandar: {}, __listos: 0,
-    __colgarListado: false, __colgarCarpetas: false });
+    __colgarListado: false, __colgarCarpetas: false, __enviados: [], __leidosEnPagina: [] });
+  // Lo que la página lee de un archivo (no solo lo que pide a Chrome): el nombre de cada File que se lee en la página.
+  for (const k of ['arrayBuffer', 'text', 'stream', 'slice']) {
+    const orig = Blob.prototype[k];
+    Blob.prototype[k] = function (...a) { if (this instanceof File) window.__leidosEnPagina.push(this.name); return orig.apply(this, a); };
+  }
   const W = window.Worker;
   if (W) {
     window.Worker = class extends W {
@@ -225,7 +230,10 @@ function ganchos() {
       }
       postMessage(m, t) {
         if (m && m.de === 'pagina' && m.tipo === 'preparar') window.__planillaDisco = m.planilla ? Array.from(m.planilla) : null;
-        if (m && m.de === 'pagina' && m.tipo === 'archivo') {
+        // Los nombres de todo lo que se le pasa a un proceso (para ver que no reciba nunca lo que no es PDF).
+        if (m && m.de === 'pagina' && m.tipo === 'archivo') window.__enviados.push(m.archivo && m.archivo.name);
+        if (m && m.de === 'pagina' && m.tipo === 'carpeta') for (const a of m.archivos || []) window.__enviados.push(a.archivo && a.archivo.name);
+        if (m && m.de === 'pagina' && (m.tipo === 'archivo' || m.tipo === 'carpeta')) {
           window.__mandados++; window.__rutas.push(m.ruta);
           if (window.__caer) {
             window.__caer = false; window.__caidas++;
@@ -416,9 +424,10 @@ async function main() {
       await pg.evaluate(() => { location.hash = '#cargar'; });
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado !== 'cerrado' && f.estado !== 'abriendo'; });
     }
-    async function copiarAOpfs(pg, lista) {
-      return pg.evaluate(async lista => {
-        const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('disco', { create: true });
+    async function copiarAOpfs(pg, lista, raiz) {
+      return pg.evaluate(async ([lista, raiz]) => {
+        let d = await navigator.storage.getDirectory();
+        for (const p of (raiz || 'disco').split('/')) d = await d.getDirectoryHandle(p, { create: true });
         for (const x of lista) {
           const partes = x.dst.split('/');
           let dir = d;
@@ -428,7 +437,7 @@ async function main() {
           await w.write(bytes); await w.close();
         }
         return lista.length;
-      }, lista);
+      }, [lista, raiz]);
     }
     // Lo que el navegador devolvió de cada archivo, juntado entre visitas (al recargar, la página nueva empieza de cero).
     const REG = new Map();
@@ -511,7 +520,7 @@ async function main() {
       control('dos pestañas: la segunda avisa y no empieza', /Ya hay otra pestaña trabajando con el disco/.test(await aviso(pg2)) && (await foto(pg2)).estado === 'listo', await aviso(pg2));
       await pg2.close(); pg2 = null;
       const lineaCorriendo = await textoEstado(pg);
-      control('la línea de avance mientras mira', /^\d+ de 200 de la muestra rápida · (faltan?|calculando)/.test(lineaCorriendo), lineaCorriendo);
+      control('la línea de avance mientras mira', /^\d+ de 200 de la muestra rápida · [\d.]+ páginas · (faltan?|calculando)/.test(lineaCorriendo), lineaCorriendo);
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().hechos >= 25);
       await pg.click('#btnDiscoPausar');
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo');
@@ -555,7 +564,7 @@ async function main() {
         `último mandado: ${c.rutas[c.rutas.length - 1] === retenido ? 'el que estaba abierto' : 'otro'}`);
       control('con la muestra completa, el botón dice «Mirar lo que cambió»', (await pg.$eval('#btnDiscoCorrer', b => b.textContent)) === 'Mirar lo que cambió');
       f = await foto(pg);
-      control('al terminar la muestra, el resumen pasa el control', f.resumen.ok && D.controlResumen(f.resumen.texto).ok && new RegExp(`muestra rápida: 200 archivos PDF de ${PDFS.length}`).test(f.resumen.texto),
+      control('al terminar la muestra, el resumen pasa el control', f.resumen.ok && D.controlResumen(f.resumen.texto).ok && new RegExp(`muestra rápida: 200 expedientes de ${PDFS.length}`).test(f.resumen.texto),
         f.resumen.ok ? f.resumen.texto.split('\n')[1] : JSON.stringify(f.resumen.problemas));
       control('el resumen se muestra con «Copiar»', await pg.$eval('#discoResumen', e => !!e.querySelector('#btnDiscoCopiar') && !!e.querySelector('pre')));
       await pg.click('#btnDiscoCopiar');
@@ -585,9 +594,9 @@ async function main() {
       // Lo mirado es la muestra entera y 3 más: las horas y el costo salen de la muestra, que es al azar (P7 de la cuarta revisión).
       control('pausado «Todo el disco», el resumen dice «una parte del disco», no «muestra rápida», y proyecta solo con la muestra entera',
         f.resumen && f.resumen.ok && f.resumen.modo === 'parcial' && f.resumen.conMuestra === true
-          && Tparcial.includes(`una parte del disco, en el orden de las carpetas (no es una muestra al azar): ${MUESTRA + 3} archivos PDF de ${PDFS.length} · las proyecciones salen de la muestra rápida, mirada entera: ${MUESTRA} archivos al azar`)
+          && Tparcial.includes(`una parte del disco, en el orden de las carpetas (no es una muestra al azar): ${MUESTRA + 3} expedientes de ${PDFS.length} · las proyecciones salen de la muestra rápida, mirada entera: ${MUESTRA} expedientes al azar`)
           && !/muestra rápida: /.test(Tparcial) && !/Sin proyectar al disco entero/.test(Tparcial) && !/Horas de lo mirado/.test(Tparcial)
-          && Tparcial.includes(`Horas proyectadas para ${PDFS.length} archivos (con la muestra rápida)`) && /Proyectado con la muestra rápida/.test(Tparcial)
+          && Tparcial.includes(`Horas proyectadas para ${PDFS.length} expedientes (con la muestra rápida)`) && /Proyectado con la muestra rápida/.test(Tparcial)
           && await pg.$eval('#discoResumen', e => /una parte del disco; las horas y el costo salen de la muestra rápida/.test(e.textContent)),
         f.resumen ? `${f.resumen.modo} · ${Tparcial.split('\n')[1] || ''} · ${(Tparcial.match(/- Horas[^\n]*/) || [''])[0]}` : 'sin resumen');
       // El tiempo de «Todo el disco» en el panel: con la muestra entera, el de la muestra; si no, lo dice. La función del
@@ -678,7 +687,7 @@ async function main() {
       const linea = await textoEstado(pg);
       const ml = n => n.toLocaleString('es-AR');
       const lineaProb = await pg.$eval('#discoProbLinea', e => e.classList.contains('oculto') ? '' : e.textContent);
-      control('la línea al terminar: la cifra completa y, aparte, los problemas con «ver»', linea === `${ml(PDFS.length)} de ${ml(PDFS.length)} · completo` && lineaProb === `${malos.length} archivos con problemas · ver`, `${linea} | ${lineaProb}`);
+      control('la línea al terminar: la cifra completa y, aparte, los problemas con «ver»', new RegExp(`^${ml(PDFS.length)} de ${ml(PDFS.length)} · [\\d.]+ páginas · completo$`).test(linea) && lineaProb === `${malos.length} expedientes con problemas · ver`, `${linea} | ${lineaProb}`);
       await pg.click('#discoVer');
       control('«(ver)» abre la lista de problemas, con la ruta', await pg.$eval('#discoProblemasLista', e => e.querySelectorAll('tr').length) === malos.length);
       await pg.click('#discoVer');
@@ -744,7 +753,7 @@ async function main() {
 
       // 15. IndexedDB, mirado desde afuera: nada sin cifrar salvo la referencia a la carpeta.
       const idb = await pg.evaluate(mirarIndexedDB);
-      const ajustesOk = idb.ajustes.claves.every(k => /^(control|carpeta|archivos|listado|resumen|preferencias|ultima|en_curso)$/.test(k));
+      const ajustesOk = idb.ajustes.claves.every(k => /^(control|carpeta|archivos|carpetas|listado|resumen|preferencias|ultima|en_curso)$/.test(k));
       control('IndexedDB: cada archivo es un sobre cifrado con una clave HMAC, sin la ruta',
         idb.archivos.cuantos === PDFS.length + 2 && idb.archivos.sobres === idb.archivos.cuantos && idb.archivos.claves.every(k => /^[0-9a-f]{64}$/.test(k)) && idb.archivos.legibles === 0,
         `${idb.archivos.cuantos} sobres · formas ${JSON.stringify(idb.archivos.formas)} · legibles ${idb.archivos.legibles}`);
@@ -961,6 +970,89 @@ async function main() {
         f.carpeta && f.carpeta.tipo === 'lista' && !f.enEstaVisita && await pg.$eval('#discoAlternativa', e => !e.classList.contains('oculto') && e.offsetHeight > 0)
           && await pg.$eval('#btnDiscoCorrer', b => b.disabled),
         `${f.carpeta && f.carpeta.tipo} · alternativa ${f.alternativa}`);
+
+      // 24. La entrega de SIPO, como viene: en la raíz el kit de descarga (config.ini con una clave, el Excel, los .txt, el
+      // .bat) y en EXPEDIENTES\<expediente>\ un PDF por cara de hoja. Se elige primero la carpeta de arriba y después la
+      // subcarpeta EXPEDIENTES: las dos dan los mismos expedientes, y lo que no es PDF no se abre nunca.
+      const ENT = { porPagina: true, semilla: 1, primero: 800 };
+      const pEnt = path.join(dirPdf, 'entrega', 'manifiesto.json');
+      let manEnt = fs.existsSync(pEnt) ? JSON.parse(fs.readFileSync(pEnt, 'utf8')) : null;
+      if (!manEnt || !manEnt.por_pagina || manEnt.primero !== ENT.primero || manEnt.semilla !== ENT.semilla) {
+        fs.rmSync(path.join(dirPdf, 'entrega'), { recursive: true, force: true });
+        manEnt = await G8.generar(Object.assign({ salida: path.join(dirPdf, 'entrega') }, ENT));
+      }
+      const entLocal = listarLocal(path.join(dirPdf, 'entrega'), '', []);
+      await pg.evaluate(async () => { try { await (await navigator.storage.getDirectory()).removeEntry('entrega', { recursive: true }); } catch (e) { /* no estaba */ } });
+      await copiarAOpfs(pg, entLocal.map(r => ({ src: 'entrega/' + r, dst: r })), 'entrega');
+      const entPdf = entLocal.filter(esPdf), nExp = manEnt.archivos.length;
+      const kit = Object.keys(G8.KIT);
+      const REGENT = {};
+      for (const [cual, raizOpfs, prefijo] of [['la carpeta de arriba (E:\\Expedientes)', 'entrega', 'EXPEDIENTES/'], ['la subcarpeta EXPEDIENTES', 'entrega/EXPEDIENTES', '']]) {
+        await abrirMas(pg); await pg.click('#btnDiscoBorrar');
+        await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
+        await pg.evaluate(r => {
+          window.__discoCarpetaDePrueba = async () => { let d = await navigator.storage.getDirectory(); for (const p of r.split('/')) d = await d.getDirectoryHandle(p); return d; };
+          Object.assign(window, { __enviados: [], __leidosEnPagina: [], __registros: {}, __rutas: [], __mandados: 0, __ilegibles: null, __abiertos: 0 });
+        }, raizOpfs);
+        await pg.click('#btnDiscoCarpeta');
+        await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.carpeta && f.expedientes != null; }, null, 120000);
+        f = await foto(pg);
+        const nArch = prefijo ? entLocal.length : entPdf.length;
+        control(`la entrega, ${cual}: cada carpeta de páginas es un expediente`, f.expedientes === nExp && f.pdfs === entPdf.length && f.archivos === nArch && f.total === nExp && f.enCarpetas === nExp,
+          `${f.expedientes} expedientes (${nExp} en el manifiesto) · ${f.pdfs} PDF · ${f.archivos} archivos`);
+        const textoCarpeta = await pg.$eval('#discoCarpeta', e => e.textContent);
+        control(`la entrega, ${cual}: el paso 1 dice expedientes, PDF y archivos`, textoCarpeta.includes(`${nExp} expedientes (${entPdf.length.toLocaleString('es-AR')} PDF${prefijo ? `, ${nArch.toLocaleString('es-AR')} archivos` : ''})`), textoCarpeta);
+        control(`la entrega, ${cual}: la muestra es de expedientes`, await pg.$eval('[data-disco-modo="muestra"]', b => b.textContent) === 'Muestra rápida (200 expedientes)'
+          && /200 expedientes al azar/.test(await pg.$eval('#discoPaso2', e => e.textContent)));
+        // La de arriba, «Despacio»; la subcarpeta, «Rápido»: las dos velocidades, medidas en el navegador.
+        const vel24 = prefijo ? 'despacio' : 'rapido';
+        await pg.click('[data-disco-modo="muestra"]'); await pg.click(`[data-disco-vel="${vel24}"]`);
+        const t24 = Date.now();
+        await pg.click('#btnDiscoCorrer');
+        // Con menos de 200 expedientes, la muestra es el disco entero: el resumen dice «todo el disco».
+        await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.hechos === n && f.resumen && f.resumen.firma === f.firma; }, nExp, 300000);
+        const reloj24 = Date.now() - t24;
+        f = await foto(pg);
+        const c24 = await pg.evaluate(() => ({ registros: window.__registros, rutas: window.__rutas, enviados: window.__enviados, leidos: window.__leidosEnPagina }));
+        control(`la entrega, ${cual}: cada expediente se le pasa a un proceso una sola vez, con todos sus archivos`,
+          c24.rutas.length === nExp && new Set(c24.rutas).size === nExp && c24.enviados.length === entPdf.length,
+          `${c24.rutas.length} expedientes mandados · ${c24.enviados.length} archivos (${entPdf.length} PDF)`);
+        control(`la entrega, ${cual}: config.ini, el Excel, los .txt y el .bat no se abren nunca`,
+          !c24.enviados.some(n => !/\.pdf$/i.test(n || '')) && !c24.leidos.some(n => kit.includes(n)) && !kit.some(n => c24.enviados.includes(n)),
+          `a los procesos: ${c24.enviados.filter(n => !/\.pdf$/i.test(n || '')).join(', ') || 'solo PDF'} · leídos en la página: ${c24.leidos.filter(n => kit.includes(n)).join(', ') || 'ninguno del kit'}`);
+        const difs24 = [];
+        for (const a of manEnt.archivos) {
+          const ruta = prefijo ? a.archivo : a.archivo.replace(/^EXPEDIENTES\//, '');
+          const reg = c24.registros[ruta];
+          if (!reg) { difs24.push(`${ruta}: sin registro`); continue; }
+          REGENT[cual] = REGENT[cual] || {};
+          REGENT[cual][a.archivo.split('/').pop()] = reg;
+          for (const d of comparar(reg, Object.assign({}, a, { archivo: ruta }), { hash, bytes: null, listado: null, planilla: PLANCMP, ppp: manEnt.ppp || 40 })) difs24.push(`${a.caso} (${ruta}): ${d}`);
+        }
+        control(`la entrega, ${cual}: cada expediente coincide con el manifiesto (la resolución entre archivos, las caras, los dorsos en blanco)`, !difs24.length,
+          difs24.slice(0, 6).join(' | '));
+        // Lo que tardó cada archivo en el navegador (con los procesos de «Rápido»): sale en la salida de la prueba, para el diseño (§5.5).
+        const regs24 = Object.values(c24.registros).filter(r => r.estado === 'ok' && r.ms && r.ms.total);
+        const ms24 = regs24.reduce((t, r) => t + r.ms.total, 0), ar24 = regs24.reduce((t, r) => t + (r.archivos || 1), 0);
+        const proc24 = vel24 === 'rapido' ? (await foto(pg)).procesosRapido : 1;
+        console.log(`      (medido en Chromium, ${cual}, «${vel24 === 'rapido' ? 'Rápido' : 'Despacio'}», ${proc24} ${proc24 === 1 ? 'proceso' : 'procesos'}: ${ar24} archivos en ${regs24.length} expedientes · `
+          + `${(ms24 / Math.max(1, ar24)).toFixed(1)} ms por archivo en cada proceso · ${(reloj24 / Math.max(1, ar24)).toFixed(1)} ms por archivo de reloj, con el listado y el resumen)`);
+        const linea24 = await textoEstado(pg);
+        control(`la entrega, ${cual}: la línea dice expedientes y páginas`, new RegExp(`^${nExp} de ${nExp} de la muestra rápida · [\\d.]+ páginas · completo$`).test(linea24)
+          && (await pg.$eval('#discoRot', e => e.textContent)) === 'Expedientes mirados de la muestra rápida', linea24);
+        const T24 = f.resumen.texto || '';
+        control(`la entrega, ${cual}: el resumen pasa el control y dice cómo viene la entrega`,
+          f.resumen.ok && D.controlResumen(T24).ok && T24.includes(`todo el disco: ${nExp} expedientes (${entPdf.length.toLocaleString('es-AR')} archivos PDF)`)
+            && /Mirado: 100 % del disco/.test(await pg.$eval('#discoPaso3', e => e.textContent))
+            && f.problemas === 1 && /un archivo no se pudo abrir/.test(f.listaProblemas[0].que)
+            && /en carpeta de páginas: \d+/.test(T24) && /Caras, por el nombre del archivo: frentes [\d.]+ · dorsos [\d.]+/.test(T24) && /dorsos [\d.]+ \(en blanco probables: [\d.]+/.test(T24)
+            && (prefijo ? /otros: [^\n]*ini 1/.test(T24) : !/ ini \d/.test(T24.split('\n3. ')[0])),
+          (T24.match(/- Expedientes:[^\n]*/) || [''])[0] + ' · ' + (T24.match(/- Caras miradas[^\n]*/) || [''])[0]);
+      }
+      const [r1, r2] = Object.values(REGENT);
+      const quitar = r => { const x = Object.assign({}, r); for (const k of ['ruta', 'ms', 'procesos', 'nombre']) delete x[k]; return JSON.stringify(x); };
+      const distintas24 = r1 && r2 ? Object.keys(r1).filter(k => !r2[k] || quitar(r1[k]) !== quitar(r2[k])) : ['sin registros'];
+      control('la entrega: elegir E:\\Expedientes o E:\\Expedientes\\EXPEDIENTES da el mismo diagnóstico de cada expediente', !distintas24.length, distintas24.slice(0, 4).join(', '));
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));
       if (o.capturas) { try { fs.mkdirSync(o.capturas, { recursive: true }); await pg.screenshot({ path: path.join(o.capturas, 'falla.png'), fullPage: true }); } catch (x) { /* sin captura */ } }
