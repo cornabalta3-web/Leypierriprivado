@@ -96,6 +96,77 @@ function control() {
   controlar(D.miles(1492065) === '1.492.065' && D.miles(35007) === '35.007' && D.miles(999) === '999' && D.dec(131.42, 1) === '131,4' && D.dec(1234.5, 2) === '1.234,50', 'miles y decimales');
 }
 
+// ───────────────────────────── Revisión a ojo ─────────────────────────────
+function revisionAOjo() {
+  // Los registros inventados, con lo que hace falta para cada grupo: sin declaración jurada (E), y con la planilla que
+  // registra la resolución y no apareció, con todo con texto (F). La planilla, la de los registros.
+  const regs = registrosInventados(3000);
+  regs.forEach((r, i) => {
+    if (i % 7 === 0) delete r.ddjj;
+    if (i % 9 && r.planilla.grupo === 'con_resolucion' && i % 17 === 0) delete r.resolucion;
+    if (r.resolucion && i % 3 === 0) delete r.resolucion.coincide;
+    if (r.resolucion && i % 11 === 5) r.planilla = Object.assign({}, r.planilla, { grupo: 'sin_resolucion' });
+  });
+  // Unos pocos, fuera de la planilla.
+  const planilla = new Map(regs.filter((r, i) => i % 23 !== 4).map(r => [r.expediente, r.planilla]));
+  const extra = { planilla };
+  const m = D.muestraRevision(regs, extra, {});
+  const porG = g => m.casos.filter(c => c.g === g);
+  controlar(Object.entries(D.CUPOS_REVISION).every(([g, n]) => porG(g).length === Math.min(n, m.grupos.find(x => x.g === g).elegibles)) && m.grupos.every(x => x.elegibles > 0),
+    'revisión: cada grupo con su cupo (' + m.grupos.map(x => `${x.g} ${x.casos} de ${x.elegibles}`).join(', ') + ')');
+  const R = new Map(regs.map(r => [r.ruta, r]));
+  const de = c => R.get(c.rutas[0]);
+  controlar(porG('A').every(c => de(c).resolucion && (planilla.get(c.expediente) || {}).grupo !== 'con_resolucion' && c.desde === de(c).resolucion.desde && c.hasta === de(c).resolucion.hasta && c.tipo === 'pagina')
+    && porG('B').every(c => de(c).resolucion.coincide === false) && porG('C').every(c => de(c).resolucion.coincide === true)
+    && porG('D').every(c => de(c).ddjj && c.desde === de(c).ddjj.pagina && c.pregunta === '¿Esta página es la declaración jurada?')
+    && porG('E').every(c => !de(c).ddjj && c.desde == null && c.tipo === 'expediente' && c.pregunta === '¿Hay una declaración jurada en el expediente?')
+    && porG('F').every(c => !de(c).resolucion && planilla.get(c.expediente).grupo === 'con_resolucion' && c.pregunta === '¿Está la resolución en el expediente?'),
+    'revisión: cada caso cumple la condición de su grupo, con las páginas marcadas');
+  controlar(porG('A').concat(porG('B')).every(c => c.pregunta === (c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?')),
+    'revisión: la pregunta de la resolución, en singular o plural');
+  const ids = m.casos.map(c => c.id);
+  controlar(new Set(ids).size === ids.length && m.casos.some(c => c.g === 'D' && m.casos.some(x => x.g !== 'D' && x.expediente === c.expediente)),
+    'revisión: un expediente puede caer en un grupo de la resolución y en uno de la declaración (dos preguntas)');
+  // La misma muestra, en cualquier orden de lectura, y la de la cuenta más baja sobre el número de expediente.
+  const al = regs.slice().sort((a, b) => (D.fnv1a(a.ruta) - D.fnv1a(b.ruta)));
+  controlar(igual(D.muestraRevision(al, extra, {}).casos.map(c => c.id), ids) && igual(D.muestraRevision(regs.slice().reverse(), extra, {}).casos.map(c => c.id), ids),
+    'revisión: la muestra no depende del orden en que se miró');
+  const hA = regs.filter(r => r.resolucion && (planilla.get(r.expediente) || {}).grupo !== 'con_resolucion').map(r => [D.fnv1a('revision|' + r.expediente), r.expediente]).sort((a, b) => a[0] - b[0]).slice(0, 15).map(x => x[1]).sort();
+  controlar(igual(porG('A').map(c => c.expediente).sort(), hA), 'revisión: la cuenta fija sobre el número de expediente');
+  // Lo contestado se queda en la muestra aunque se mire más (y aparezcan otros con la cuenta más baja).
+  const chica = D.muestraRevision(regs.slice(0, 600), extra, {});
+  const resp = {};
+  chica.casos.filter(c => c.g === 'A').slice(0, 3).forEach((c, i) => { resp[c.id] = { r: ['si', 'no', 'nose'][i] }; });
+  const e1 = chica.casos.filter(c => c.g === 'E'), f1 = chica.casos.filter(c => c.g === 'F');
+  resp[e1[0].id] = { r: 'si', p: 3 }; resp[e1[1].id] = { r: 'si', p: e1[1].total }; resp[e1[2].id] = { r: 'si' }; resp[e1[3].id] = { r: 'no' };
+  if (f1.length) resp[f1[0].id] = { r: 'si', p: f1[0].total - 1 };
+  const grande = D.muestraRevision(regs, extra, resp);
+  controlar(Object.keys(resp).every(id => grande.casos.some(c => c.id === id)) && grande.casos.filter(c => c.g === 'A').length === 15,
+    'revisión: lo contestado sigue en la muestra al mirar más, y el cupo se respeta');
+  const rec = D.recuentoRevision(grande, resp), rA = rec.find(x => x.g === 'A'), rE = rec.find(x => x.g === 'E');
+  controlar(rA.si === 1 && rA.no === 1 && rA.nose === 1 && rA.falta === 12 && rE.si === 3 && rE.no === 1 && rE.sin_pagina === 1
+    && igual(rE.tramos.map(t => t[3]), [1, 0, 0, 1]) && rE.primer_tercio === 1,
+    'revisión: el recuento por grupo y los tramos de «Sí, está en la página»');
+  // El resumen: el punto 14 solo con respuestas, sin ningún expediente ni la página de un caso, y pasa el control.
+  const sin = D.resumenDiagnostico(regs, { modo: 'todo', planilla, revision: {} });
+  const con = D.resumenDiagnostico(regs, { modo: 'todo', planilla, revision: resp });
+  const p14 = con.slice(con.indexOf('\n14. '));
+  controlar(!sin.includes('14. Revisión a ojo') && con.includes('\n14. Revisión a ojo') && D.controlResumen(con).ok
+    && /- A\. Resolución encontrada, y la planilla no la registra: 15 casos \(de [\d.]+\) · sí 1 · no 1 · no sé 1 · sin responder 12/.test(p14)
+    && /- E\. Con texto, y sin declaración jurada encontrada: 10 casos \(de [\d.]+\) · sí, está 3 · no está 1 · no sé 0 · sin responder 6 · dónde estaba, contando desde el principio: 1 a 6: 1 · 7 a 12: 0 · 13 a 36: 0 · 37 o más: 1 · sin decir dónde: 1 · en el primer tercio del expediente: 1/.test(p14)
+    && !regs.some(r => p14.includes(r.expediente) || p14.includes(r.expediente.replace('/', '-'))),
+    'revisión: el punto 14 del resumen, solo cifras, y pasa el control');
+  controlar(con.startsWith(sin + '\n\n14. Revisión a ojo'), 'revisión: lo demás del resumen no cambia');
+  // El control: en la revisión no puede ir la página de un caso; fuera de ella, el control es el de siempre.
+  const t = '13. Costo\n- por página 12 ms\n\n14. Revisión a ojo (cifras)\n- E. x: 1 caso';
+  controlar(D.controlResumen(t).ok && !D.controlResumen(t + ' · estaba en la página 12').ok && !D.controlResumen(t + ' · pág. 4').ok
+    && !D.controlResumen(t + '\n- p. 7').ok && !D.controlResumen(t + '\n- 0535-190001/2010').ok && D.controlResumen(t + '\n- 1 a 6: 2 · 37 o más: 0').ok,
+    'revisión: el control frena la página de un caso en el punto 14');
+  // Sin la planilla: la resolución encontrada va a A; B, C y F quedan vacíos.
+  const sp = D.muestraRevision(regs.map(r => Object.assign({}, r, { planilla: undefined })).map(r => { const x = Object.assign({}, r); delete x.planilla; if (x.resolucion) x.resolucion = Object.assign({}, x.resolucion, { coincide: undefined }); return x; }), {}, {});
+  controlar(sp.casos.some(c => c.g === 'A') && !sp.casos.some(c => 'BCF'.includes(c.g)), 'revisión: sin la planilla, solo A, D y E');
+}
+
 // ───────────────────────────── El listado de SIPO ─────────────────────────────
 function listado() {
   const filas = [['Listado de digitalizados — INVENTADO'], [],
@@ -595,6 +666,7 @@ async function mismoDiagnostico() {
 
 (async () => {
   control();
+  revisionAOjo();
   nombresEntrega();
   await mismoDiagnostico();
   listado();

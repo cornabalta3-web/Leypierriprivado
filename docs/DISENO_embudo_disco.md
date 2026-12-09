@@ -746,6 +746,7 @@ Solo conteos, etiquetas fijas, máscaras, nombres de columnas y familias de prog
 11. **Documentos con fecha:** cuántos expedientes tienen alguno.
 12. **Programa que generó el PDF:** solo las familias que aparecen en 50 archivos o más.
 13. **Costo y subida proyectados**, con las fórmulas del §5 y los valores medidos.
+14. **Revisión a ojo** (§6.6), solo si hay alguna respuesta: por grupo, cuántos casos, cuántos sí, no, no sé y sin responder, y de los «Sí, está en la página …», en qué tramo (desde el principio o hasta el final). Nunca un expediente ni la página de un caso.
 
 Todas las cifras del resumen van con separador de miles (1.492.065). Las máscaras tapan los dígitos con `#`, que no es un dígito: con `9`, una máscara como «9999-999999-9999» tendría forma de expediente y el control frenaría el resumen entero.
 
@@ -761,6 +762,25 @@ Todas las cifras del resumen van con separador de miles (1.492.065). Las máscar
 - **Lo que falló** se reintenta una vez al final.
 - **En pantalla:** «12.430 de 35.007 · 530.000 páginas · faltan unas 2 h», en grande, con el rótulo «Expedientes mirados de todo el disco», y aparte «3 expedientes con problemas · ver» (así quedó en el Tablero, con los cuatro pasos arriba). Cada problema va en castellano llano (también «un archivo no se pudo abrir: se miró sin esas páginas»); la ruta se ve solo en esa pantalla.
 - **«Guardar copia»** baja un archivo cifrado a la propia computadora, nunca a GitHub, por si se borran los datos del navegador. Incluye el diagnóstico, la verdad del piloto y los pedidos pagados sin subir. **«Cargar copia»** la vuelve a poner. Igual, rehacer el diagnóstico es gratis.
+
+### 6.6 Revisar a ojo (antes de gastar en IA)
+
+**Para qué.** La primera corrida real (379 expedientes, 09/12/2026) dio resoluciones encontradas por texto donde la planilla no registra ninguna, pocas coincidencias con el número o la fecha de la planilla, y declaraciones juradas casi siempre en las primeras páginas. Antes de pagar la IA hay que saber si esas detecciones son reales. Los PDF no pueden salir de la computadora del disco: la verificación la hace Balta mirando las páginas en su pantalla, y lo único que sale es un recuento en el resumen. Las reglas de detección no se tocan hasta tener esa respuesta.
+
+**Cómo es.** Dentro de la caja «Disco», plegado debajo del resumen: «Revisar a ojo».
+- **Una muestra chica y fija** de lo ya mirado (`muestraRevision`, `pierri_disco.js`, armada en el proceso del disco sobre los mismos registros que el resumen, cruzados con la planilla y el listado). En cada grupo, primero los casos ya contestados y después, hasta el cupo, los de cuenta más baja sobre el número de expediente (FNV-1a, como `enMuestra`): no cambia al recargar ni depende del orden en que se miró. Los cupos son constantes (`CUPOS_REVISION`).
+  - **A.** Resolución encontrada y la planilla no la registra (hasta 15).
+  - **B.** Resolución encontrada, la planilla trae número o fecha y no coincide (hasta 15).
+  - **C.** Resolución encontrada y coincide (hasta 5, de control).
+  - **D.** Declaración jurada encontrada (hasta 15).
+  - **E.** Con texto útil y sin declaración jurada encontrada (hasta 10).
+  - **F.** La planilla registra la resolución y no apareció, con todo el expediente con texto (hasta 5). Sin casos, el grupo no se muestra.
+  - Un expediente puede caer en un grupo de la resolución y en uno de la declaración: son dos preguntas distintas. Sin la planilla cargada, toda resolución encontrada va a A, y B, C y F quedan vacíos.
+- **Cada caso:** el número de expediente, la pregunta («¿Esta página es la resolución?», «¿Esta página es la declaración jurada?», «¿Hay una declaración jurada en el expediente?», «¿Está la resolución en el expediente?») y «Ver la página».
+- **«Ver la página»** lee del disco el archivo de esa página con el acceso a la carpeta que ya tiene el panel (el de esta visita, o la carpeta guardada con el permiso de Chrome y el testigo del §6.5) y la dibuja con pdf.js en la misma página, en un lienzo. En una carpeta de páginas, el archivo sale del orden de `ordenarPaginas`; si algún archivo de la carpeta no se pudo abrir al mirarla, se cuentan las páginas de cada uno como al mirarla. Se pasa de página con «Anterior» y «Siguiente» (la resolución, de «desde» a «hasta»); en E y F, también «Ir a la página». Debajo de la página, el archivo, la cara y si está marcada por el texto.
+- **Respuestas:** «Sí», «No», «No sé»; en E y F, «Sí, está en la página …» (con el número, que se puede dejar vacío), «No está» y «No sé». Se guardan en esa computadora, en IndexedDB `pierri_disco`, en el ajuste `revision`, cifradas con la LLD como lo demás. Nunca en `localStorage` ni en GitHub. «Borrar el diagnóstico de esta computadora» las borra también.
+- **Al resumen** va solo el punto 14 (§6.4). El control del resumen frena, además, la página de un caso dentro de ese punto («página 41»): ahí van solo tramos.
+- Lo prueban `pruebas/prueba_diagnostico.js` (la muestra, el recuento, el punto 14 y su control) y `pruebas/prueba_panel_disco.js` (en Chromium: la misma muestra al recargar, la página correcta en un PDF suelto y en una carpeta de páginas, también con un archivo dañado y con la carpeta guardada, las respuestas cifradas y al recargar, el resumen, y que a la red no va nada nuevo).
 
 ---
 
@@ -983,7 +1003,7 @@ Siguen abiertas en el §13.A del diseño anterior (la 29, en el §13.D). Este di
 
 ### 10.2 Lo que se puede programar ya, antes de tener el disco
 
-**Hecho el 06/12/2026:** los puntos 2, 3 y 4 —el modo expediente, `perfilarPdf` (en `pierri_disco.js`, solo para la web: el kit no lo usa todavía) y el panel «Disco» con el diagnóstico—, con sus pruebas en `pruebas/`. **El 09/12/2026**, el diagnóstico se adaptó al formato real de la entrega (§6.2): el expediente en carpeta de páginas como unidad, el orden de las caras, la resolución entre archivos, la página en blanco con la mediana de los frentes, la muestra de expedientes, el listado sin medir cada archivo, y el generador con `--por-pagina` para medir y probar con ese formato. También el 400 y el 429 del límite de gasto, que ahora cortan la cola en «Leer con IA» (parte del punto 6). La regresión con `banco_pruebas_texto.js` queda para la máquina de Balta, que es donde vive. Lo demás de esta lista sigue pendiente.
+**Hecho el 06/12/2026:** los puntos 2, 3 y 4 —el modo expediente, `perfilarPdf` (en `pierri_disco.js`, solo para la web: el kit no lo usa todavía) y el panel «Disco» con el diagnóstico—, con sus pruebas en `pruebas/`. **El 09/12/2026**, el diagnóstico se adaptó al formato real de la entrega (§6.2): el expediente en carpeta de páginas como unidad, el orden de las caras, la resolución entre archivos, la página en blanco con la mediana de los frentes, la muestra de expedientes, el listado sin medir cada archivo, y el generador con `--por-pagina` para medir y probar con ese formato. También el 400 y el 429 del límite de gasto, que ahora cortan la cola en «Leer con IA» (parte del punto 6). La regresión con `banco_pruebas_texto.js` queda para la máquina de Balta, que es donde vive. Después de la primera corrida real, la **revisión a ojo** (§6.6), para saber si lo que encuentra el texto es de verdad antes de tocar las reglas o de gastar en IA. Lo demás de esta lista sigue pendiente.
 
 Todo se prueba con PDF inventados de 43 páginas, con y sin capa de texto, en los ocho casos del relevamiento: con resolución al final, en el medio, con cédula, sin resolución, con una nota que cita el art. 1, con la resolución sin OCR, solo imágenes, y solo la resolución con OCR. Va en orden: cada punto sirve aunque no se haga el siguiente.
 

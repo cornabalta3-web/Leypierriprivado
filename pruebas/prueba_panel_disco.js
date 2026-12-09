@@ -31,7 +31,10 @@
  * de a uno; un archivo que Chrome no entrega nunca no la traba; un disco que se cuelga mientras se lista la carpeta (al
  * medir los archivos o al recorrer las subcarpetas) se corta a los 20 s; la carpeta elegida de la otra manera no da «se
  * desconectó» por tres archivos ilegibles, tampoco en la primera corrida; dos toques seguidos no dicen «otra pestaña»; y
- * una parte de «Todo el disco» no se resume ni se proyecta como si fuera la muestra.
+ * una parte de «Todo el disco» no se resume ni se proyecta como si fuera la muestra. Y «Revisar a ojo»: la muestra es la
+ * de pierri_disco.js y no cambia al recargar; «Ver la página» muestra la página que marcó el texto, en un PDF suelto y en
+ * una carpeta de páginas (también con un archivo dañado, y con la carpeta guardada después de recargar); las respuestas
+ * quedan cifradas y siguen al recargar; el resumen suma el recuento y pasa el control; y a la red no va nada nuevo.
  *
  * Uso (en la carpeta del sistema):
  *   node pruebas/prueba_panel_disco.js
@@ -449,6 +452,26 @@ async function main() {
       return c;
     }
 
+    // Revisar a ojo: abrir la caja y esperar los casos; y el texto de una página tal como la entrega el motor (los bytes
+    // del archivo del disco y qué página es), leído con pdf.js en la misma página.
+    const abrirOjo = async p => {
+      await p.evaluate(() => { document.getElementById('discoOjo').open = true; });
+      await esperar(p, () => document.querySelectorAll('#ojoGrupos .ojo-caso').length > 0, null, 120000);
+    };
+    const textoDePagina = (p, id, n) => p.evaluate(async ([id, n]) => {
+      const r = await window.PIERRI_WEB.disco.pagina(id, n);
+      const lib = await window.PIERRI_WEB.pdfjs();
+      const doc = await lib.getDocument({ data: r.bytes, isEvalSupported: false, verbosity: 0 }).promise;
+      try { const tc = await (await doc.getPage(r.enArchivo)).getTextContent(); return { texto: tc.items.map(i => i.str).join(' '), nombre: r.nombre, enArchivo: r.enArchivo, pagina: r.pagina, paginasArchivo: doc.numPages }; }
+      finally { await doc.destroy(); }
+    }, [id, n]);
+    const selOjo = id => `#ojoGrupos [data-ojo-id="${id.replace(/"/g, '\\"')}"]`;
+    const hojaOjo = p => p.$eval('#ojoHoja', e => { const c = e.querySelector('canvas'); return c ? { pagina: Number(c.dataset.pagina), enArchivo: Number(c.dataset.enArchivo), archivo: c.dataset.archivo, ancho: c.width } : null; }).catch(() => null);
+    const esperarHoja = (p, n) => esperar(p, n => { const c = document.querySelector('#ojoHoja canvas'); return c && Number(c.dataset.pagina) === n; }, n, 60000);
+    const estadoOjo = (p, id, texto) => esperar(p, ([s, t]) => (document.querySelector(s + ' .ojo-est') || {}).textContent === t, [selOjo(id), texto]);
+    const liOjoAbiertos = p => p.$$eval('#ojoGrupos .ojo-caso.abierto', l => l.map(e => e.dataset.ojoId));
+    const DJ = /DECLARACI[ÓO]N\s+JURADA/i, RES = /RESUELVE/;
+
     const pg = await ctx.newPage(); vigilar(pg, 'pestaña 1');
     let pg2 = null;
     let ultimoResumen = null;
@@ -753,7 +776,7 @@ async function main() {
 
       // 15. IndexedDB, mirado desde afuera: nada sin cifrar salvo la referencia a la carpeta.
       const idb = await pg.evaluate(mirarIndexedDB);
-      const ajustesOk = idb.ajustes.claves.every(k => /^(control|carpeta|archivos|carpetas|listado|resumen|preferencias|ultima|en_curso)$/.test(k));
+      const ajustesOk = idb.ajustes.claves.every(k => /^(control|carpeta|archivos|carpetas|listado|resumen|preferencias|ultima|en_curso|revision)$/.test(k));
       control('IndexedDB: cada archivo es un sobre cifrado con una clave HMAC, sin la ruta',
         idb.archivos.cuantos === PDFS.length + 2 && idb.archivos.sobres === idb.archivos.cuantos && idb.archivos.claves.every(k => /^[0-9a-f]{64}$/.test(k)) && idb.archivos.legibles === 0,
         `${idb.archivos.cuantos} sobres · formas ${JSON.stringify(idb.archivos.formas)} · legibles ${idb.archivos.legibles}`);
@@ -805,6 +828,123 @@ async function main() {
       await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro'));
       await pg.setViewportSize({ width: 1360, height: 950 });
       await pg.click('#discoVer');
+
+      // 16b. Revisar a ojo, con PDF sueltos y la planilla: la muestra fija (la de pierri_disco.js sobre lo mismo), «Ver la
+      // página» con la página que marcó el texto, pasar páginas, las respuestas (cifradas, y siguen al recargar) y el
+      // recuento en el resumen, que pasa el control. A GitHub no va nada (lo controla también el punto 18).
+      const ghOjo = G.pedidos.length, redOjo = red.length;
+      control('«Revisar a ojo» se ve con lo mirado, plegado, y dice que las páginas se ven solo acá y que sale solo el recuento',
+        await pg.$eval('#discoOjo', e => !e.classList.contains('oculto') && !e.open && /solo en esta computadora/.test(e.textContent) && /Lo único que sale es el recuento/.test(e.textContent)));
+      await abrirOjo(pg);
+      const ojo1 = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
+      const esperadaOjo = D.muestraRevision([...REG.values()], { planilla: PLANILLA_PAGINA, listado: LISTADO }, {});
+      const idsOjo = ojo1.casos.map(c => c.id);
+      const gruposVistos = await pg.$$eval('#ojoGrupos .ojo-grupo', l => l.map(e => e.dataset.ojoG + ':' + e.querySelectorAll('.ojo-caso').length).join(' '));
+      control('revisar a ojo: la muestra es la de la cuenta fija, por grupo y con su cupo, y en pantalla van los grupos con casos',
+        JSON.stringify(idsOjo) === JSON.stringify(esperadaOjo.casos.map(c => c.id)) && ojo1.grupos.every(g => g.casos === Math.min(g.cupo, g.elegibles))
+          && gruposVistos === ojo1.grupos.filter(g => g.casos).map(g => g.g + ':' + g.casos).join(' ') && ['A', 'B', 'C', 'D', 'E'].every(g => ojo1.grupos.find(x => x.g === g).casos > 0),
+        gruposVistos + ' · en Node: ' + esperadaOjo.grupos.map(g => g.g + ':' + g.casos).join(' '));
+      const casoDe = (g, cond) => ojo1.casos.find(c => c.g === g && (!cond || cond(c)));
+      const cD = casoDe('D', c => porRuta.get(c.rutas[0]) && porRuta.get(c.rutas[0]).ddjj), cA = casoDe('A', c => c.hasta > c.desde) || casoDe('A'), cB = casoDe('B'), cE = casoDe('E', c => c.total >= 3);
+      // La declaración jurada: la página que marcó el texto es la del manifiesto, y es la declaración.
+      await pg.click(selOjo(cD.id) + ' [data-ojo-ver]');
+      await esperarHoja(pg, cD.desde + 1);
+      const hoja = await hojaOjo(pg), tx = await textoDePagina(pg, cD.id, cD.desde);
+      control('revisar a ojo, PDF suelto: «Ver la página» muestra la declaración jurada que marcó el texto',
+        hoja && hoja.pagina === cD.desde + 1 && hoja.enArchivo === cD.desde + 1 && hoja.archivo === cD.rutas[0].split('/').pop() && porRuta.get(cD.rutas[0]).ddjj.pagina === cD.desde + 1
+          && DJ.test(tx.texto) && tx.texto.includes(cD.expediente.split(/[-/]/)[1]) && /marcada por el texto como la declaración jurada/.test(await pg.$eval('#ojoArch', e => e.textContent)),
+        `${cD.rutas[0]} · página ${hoja && hoja.pagina} · ${tx.texto.slice(0, 40).replace(/\d/g, '#')}`);
+      await pg.click(selOjo(cD.id) + ' [data-ojo-r="si"]');
+      await estadoOjo(pg, cD.id, 'Sí');
+      // La resolución: de «desde» a «hasta», con «Siguiente».
+      await pg.click(selOjo(cA.id) + ' [data-ojo-ver]');
+      await esperarHoja(pg, cA.desde + 1);
+      const mA = porRuta.get(cA.rutas[0]) || {};
+      const txA = [];
+      for (let n = cA.desde; n <= cA.hasta; n++) txA.push((await textoDePagina(pg, cA.id, n)).texto);
+      await pg.click('#ojoVisor [data-ojo-nav="1"]');
+      await esperarHoja(pg, cA.desde + 2);
+      control('revisar a ojo, PDF suelto: la resolución, de «desde» a «hasta», y «Siguiente» pasa de página; se abre un caso por vez',
+        (!mA.resolucion || mA.resolucion.desde === cA.desde + 1) && RES.test(txA.join(' ')) && (await pg.$eval('#ojoPag', e => e.textContent)) === `Página ${cA.desde + 2} de ${cA.total}`
+          && JSON.stringify(await liOjoAbiertos(pg)) === JSON.stringify([cA.id]), `${cA.rutas[0]} · ${cA.desde + 1} a ${cA.hasta + 1}`);
+      await pg.click(selOjo(cA.id) + ' [data-ojo-r="no"]');
+      await estadoOjo(pg, cA.id, 'No');
+      await pg.click(selOjo(cB.id) + ' [data-ojo-ver]');
+      await esperarHoja(pg, cB.desde + 1);
+      await pg.click(selOjo(cB.id) + ' [data-ojo-r="nose"]');
+      await estadoOjo(pg, cB.id, 'No sé');
+      // Con texto y sin declaración encontrada: «Ir a la página» y «Sí, está en la página …».
+      await pg.click(selOjo(cE.id) + ' [data-ojo-ver]');
+      await esperarHoja(pg, 1);
+      await pg.fill('#ojoIr', '3'); await pg.click('#ojoVisor [data-ojo-ir]');
+      await esperarHoja(pg, 3);
+      control('revisar a ojo: en «¿Hay una declaración jurada en el expediente?» se pasa a cualquier página', (await pg.$eval('#ojoP', e => e.value)) === '3'
+        && (await hojaOjo(pg)).enArchivo === 3);
+      await pg.click(selOjo(cE.id) + ' [data-ojo-r="si"]');
+      await estadoOjo(pg, cE.id, 'Sí, en la página 3');
+      const resp1 = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
+      const respDe = (x, c) => (x.casos.find(y => y.id === c.id) || {}).respuesta || {};
+      control('revisar a ojo: las respuestas quedan en cada caso (sí, no, no sé y «sí, está en la página 3»)',
+        respDe(resp1, cD).r === 'si' && respDe(resp1, cA).r === 'no' && respDe(resp1, cB).r === 'nose' && respDe(resp1, cE).r === 'si' && respDe(resp1, cE).p === 3 && resp1.respuestas === 4
+          && /4 respuestas guardadas/.test(await pg.$eval('#discoOjoSub', e => e.textContent)));
+      // Una página que no existe: el motor no la busca ni la guarda.
+      const fuera = await pg.evaluate(id => window.PIERRI_WEB.disco.pagina(id, 99999).then(() => 'la buscó', e => e.message), cE.id);
+      const malP = await pg.evaluate(id => window.PIERRI_WEB.disco.responder(id, { r: 'si', p: 99999 }).then(() => 'la guardó', e => e.message), cE.id);
+      control('revisar a ojo: una página fuera del expediente no se busca ni se guarda', /tiene [\d.]+ páginas/.test(fuera) && /tiene que ser un número del 1 al/.test(malP), `${fuera} · ${malP}`);
+      // Las capturas: con la resolución abierta, claro y oscuro, ancho y a 390 px. Nada se corre de costado.
+      await pg.click(selOjo(cA.id) + ' [data-ojo-ver]');
+      await esperarHoja(pg, cA.desde + 1);
+      for (const [ancho, alto] of [[1360, 950], [390, 900]]) {
+        await pg.setViewportSize({ width: ancho, height: alto });
+        for (const tema of ['claro', 'oscuro']) {
+          await pg.evaluate(t => document.documentElement.setAttribute('data-tema', t), tema);
+          await pg.waitForTimeout(200);
+          const m = await medir();
+          control(`revisar a ojo, pantalla ${tema} a ${ancho} px: no se corre de costado ni se encima nada`, m.ancho <= m.w + 1 && !m.fuera.length && !m.encimados.length,
+            `ancho ${m.ancho} de ${m.w} px${m.fuera.length ? ' · fuera: ' + m.fuera.slice(0, 5).join(', ') : ''}${m.encimados.length ? ' · encimados: ' + m.encimados.slice(0, 3).join(', ') : ''}`);
+          if (o.capturas) {
+            fs.mkdirSync(o.capturas, { recursive: true });
+            await pg.locator('#discoOjo').screenshot({ path: path.join(o.capturas, `ojo_${tema}_${ancho === 390 ? '390' : 'ancho'}.png`) });
+            await pg.locator(selOjo(cA.id)).screenshot({ path: path.join(o.capturas, `ojo_caso_${tema}_${ancho === 390 ? '390' : 'ancho'}.png`) });
+          }
+        }
+      }
+      await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro'));
+      await pg.setViewportSize({ width: 1360, height: 950 });
+      // Cifradas en IndexedDB, como lo demás: el ajuste «revision» es un sobre y no se lee ningún expediente.
+      const idbOjo = await pg.evaluate(mirarIndexedDB);
+      control('revisar a ojo: las respuestas se guardan cifradas en esta computadora (IndexedDB), y en ningún otro lado del navegador',
+        idbOjo.ajustes.claves.includes('revision') && idbOjo.ajustes.sobres === idbOjo.ajustes.cuantos && idbOjo.ajustes.legibles === 0 && idbOjo.storage === 0
+          && await pg.evaluate(() => { for (const s of [localStorage, sessionStorage]) for (let i = 0; i < s.length; i++) if (/revision|ojo/i.test(s.key(i))) return false; return true; }),
+        JSON.stringify(idbOjo.ajustes.claves));
+      // Recargar: la misma muestra y las mismas respuestas; «Ver la página» con la carpeta guardada (sin elegirla de nuevo).
+      await pg.reload();
+      await ingresar(pg, USUARIO, CLAVE2, false);
+      await aCargar(pg);
+      await abrirOjo(pg);
+      const ojo2 = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
+      control('revisar a ojo: al recargar, la misma muestra y las respuestas siguen ahí',
+        JSON.stringify(ojo2.casos.map(c => c.id)) === JSON.stringify(idsOjo) && respDe(ojo2, cA).r === 'no' && respDe(ojo2, cE).p === 3
+          && (await pg.$eval(selOjo(cA.id) + ' .ojo-est', e => e.textContent)) === 'No');
+      await pg.click(selOjo(cD.id) + ' [data-ojo-ver]');
+      await esperarHoja(pg, cD.desde + 1);
+      control('revisar a ojo: después de recargar, «Ver la página» lee de la carpeta guardada', (await hojaOjo(pg)).archivo === cD.rutas[0].split('/').pop());
+      // El resumen: el punto 14 con las respuestas contadas, sin expedientes ni páginas; pasa el control.
+      control('revisar a ojo: el resumen armado antes queda marcado como de antes', await pg.$eval('#discoResumen', e => !!e.querySelector('#discoResumenViejo')));
+      await pg.click('#btnDiscoResumen');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.resumen && f.resumen.firma === f.firma && /\n14\. Revisión a ojo/.test(f.resumen.texto || ''); }, null, 120000);
+      f = await foto(pg);
+      const p14 = f.resumen.texto.slice(f.resumen.texto.indexOf('\n14. '));
+      const expsOjo = [...new Set(ojo1.casos.map(c => c.expediente).filter(Boolean))];
+      control('revisar a ojo: el resumen suma el recuento por grupo y pasa el control, sin un expediente ni una página de un caso',
+        f.resumen.ok && D.controlResumen(f.resumen.texto).ok && /- A\. [^\n]*· sí 0 · no 1 · no sé 0 · sin responder \d+/.test(p14) && /- B\. [^\n]*· sí 0 · no 0 · no sé 1/.test(p14)
+          && /- D\. [^\n]*· sí 1 · no 0/.test(p14) && /- E\. [^\n]*· sí, está 1 · no está 0 · no sé 0 · sin responder \d+ · dónde estaba, contando desde el principio: 1 a 6: 1 · 7 a 12: 0/.test(p14)
+          && !expsOjo.some(e => p14.includes(e) || p14.includes(e.split(/[-/]/)[1])) && !/p[áa]gina \d/.test(p14),
+        p14.split('\n').slice(0, 8).join(' | ').slice(0, 500));
+      const redDelOjo = red.slice(redOjo).filter(q => q.host !== new URL(BASE).host && !/fonts\./.test(q.host));
+      control('revisar a ojo: a la red no va nada nuevo (a GitHub, solo lo de volver a entrar, sin escribir)', !G.pedidos.slice(ghOjo).some(escribe) && redDelOjo.every(q => q.host === 'api.github.com' && q.metodo === 'GET'),
+        `${G.pedidos.slice(ghOjo).filter(escribe).length} escrituras · ${[...new Set(redDelOjo.map(q => q.metodo + ' ' + q.host))].join(', ')}`);
+      await pg.evaluate(() => { document.getElementById('discoOjo').open = false; });
 
       // 17. Borrar el diagnóstico de esta computadora. La LLD queda: al volver a elegir la carpeta no se crea otra.
       await abrirMas(pg); await pg.click('#btnDiscoBorrar');
@@ -1049,6 +1189,46 @@ async function main() {
             && (prefijo ? /otros: [^\n]*ini 1/.test(T24) : !/ ini \d/.test(T24.split('\n3. ')[0])),
           (T24.match(/- Expedientes:[^\n]*/) || [''])[0] + ' · ' + (T24.match(/- Caras miradas[^\n]*/) || [''])[0]);
       }
+      // 24b. Revisar a ojo con la entrega (carpetas de páginas, sin la planilla para estos expedientes): «Ver la página» da la
+      // página que marcó el texto, en el archivo que le toca según el orden de las caras, también en la carpeta con un archivo
+      // dañado (ahí se cuentan las páginas de cada archivo); y lo mismo después de recargar, con la carpeta guardada.
+      await abrirOjo(pg);
+      const ojoEnt = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
+      const porExp = new Map(manEnt.archivos.map(a => [a.archivo.split('/').pop(), a]));
+      const casosEnt = ojoEnt.casos.filter(c => c.tipo === 'pagina');
+      const revisarEnt = async (lista, cual) => {
+        const malos = [];
+        for (const c of lista) {
+          const m = porExp.get(c.rutas[0].split('/').pop()) || {};
+          const marca = c.g === 'D' ? DJ : RES;
+          const tx = [];
+          for (let n = c.desde; n <= c.hasta; n++) tx.push(await textoDePagina(pg, c.id, n));
+          const esperado = c.g === 'D' ? m.ddjj && m.ddjj.pagina === c.desde + 1 : m.resolucion && m.resolucion.desde === c.desde + 1;
+          if (!esperado || !marca.test(tx.map(t => t.texto).join(' ')) || !tx.every(t => /\.pdf$/i.test(t.nombre) && t.enArchivo <= t.paginasArchivo)) malos.push(`${c.g} ${m.caso} ${c.desde + 1}: ${tx.map(t => t.nombre + '#' + t.enArchivo).join(',')}`);
+        }
+        control(`revisar a ojo, la entrega ${cual}: la página que se ve es la que marcó el texto, en el archivo de esa cara`, lista.length >= 5 && !malos.length,
+          `${lista.length} casos (${[...new Set(lista.map(c => c.g))].join(', ')})${malos.length ? ' · ' + malos.slice(0, 3).join(' | ') : ''}`);
+      };
+      const dan = casosEnt.find(c => c.g === 'D' && /DANADA/.test((porExp.get(c.rutas[0].split('/').pop()) || {}).caso || ''));
+      control('revisar a ojo, la entrega: en la muestra hay casos en carpetas de páginas, también en la del archivo dañado', casosEnt.length >= 10 && !!dan && ojoEnt.casos.every(c => c.rutas.length === 1),
+        `${casosEnt.length} casos de página`);
+      await revisarEnt(casosEnt, 'en esta visita');
+      if (dan) {
+        await pg.click(selOjo(dan.id) + ' [data-ojo-ver]');
+        await esperarHoja(pg, dan.desde + 1);
+        const h = await hojaOjo(pg);
+        control('revisar a ojo, la entrega: en pantalla, la declaración de la carpeta con un archivo dañado', h && /\.pdf$/.test(h.archivo) && h.enArchivo === 1
+          && /^Archivo /.test(await pg.$eval('#ojoArch', e => e.textContent)), h && h.archivo);
+        if (o.capturas) await pg.locator(selOjo(dan.id)).screenshot({ path: path.join(o.capturas, 'ojo_caso_carpeta_claro_ancho.png') });
+      }
+      await pg.reload();
+      await ingresar(pg, USUARIO, CLAVE2, false);
+      await aCargar(pg);
+      await abrirOjo(pg);
+      const ojoEnt2 = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
+      control('revisar a ojo, la entrega: al recargar, la misma muestra', JSON.stringify(ojoEnt2.casos.map(c => c.id)) === JSON.stringify(ojoEnt.casos.map(c => c.id)));
+      await revisarEnt(casosEnt.filter((c, i) => c === dan || i % 3 === 0), 'con la carpeta guardada (después de recargar)');
+
       const [r1, r2] = Object.values(REGENT);
       const quitar = r => { const x = Object.assign({}, r); for (const k of ['ruta', 'ms', 'procesos', 'nombre']) delete x[k]; return JSON.stringify(x); };
       const distintas24 = r1 && r2 ? Object.keys(r1).filter(k => !r2[k] || quitar(r1[k]) !== quitar(r2[k])) : ['sin registros'];

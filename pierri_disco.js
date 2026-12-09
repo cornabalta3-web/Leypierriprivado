@@ -25,6 +25,9 @@
  *   elegirMuestra(rutas, n)                  la muestra rápida: siempre los mismos expedientes para las mismas rutas
  *   yaMirado(registro, entrada)              al retomar: si el expediente ya tiene su registro con estas reglas
  *   mascaraNombre(ruta)                      la ruta con los dígitos tapados con # y las letras con a
+ *   muestraRevision(registros, extra, resp)  la revisión a ojo: una muestra chica y fija de lo mirado, en grupos (la
+ *                                            resolución y la declaración jurada encontradas o no), para mirar a ojo
+ *   recuentoRevision(muestra, resp)          de las respuestas, solo cifras por grupo (el punto 14 del resumen)
  *
  * El texto de las páginas se saca, se usa y se tira: no se guarda ni se devuelve. Del PDF quedan medidas, conteos,
  * marcas (bits) y el número de expediente.
@@ -1095,7 +1098,8 @@
    *   wakeLock, procesos} · mbps: lecturas medidas (MB/s) · planilla: Map expediente → {grupo, borde, sin_fecha} con toda
    *   la planilla · listado: lo que devolvió leerListadoSipo · salteadas: subcarpetas que no se dejaron leer al listar ·
    *   muestra: las rutas de la muestra rápida, si se intentó entera (con 'parcial', las horas y el costo se proyectan con
-   *   ella) · ventanaFinal (8) · ventanaPrincipio (6). La planilla y el
+   *   ella) · ventanaFinal (8) · ventanaPrincipio (6) · revision: las respuestas de la revisión a ojo (id → {r, p}), que
+   *   suman el punto 14, solo con cifras. La planilla y el
    *   listado se cruzan acá, también con lo mirado antes de cargarlos (cruzarAlArmar).
    * @returns {string}
    */
@@ -1401,6 +1405,13 @@
     if (conMuestra) linea(`- Proyectado con la muestra rápida (${miles(RM.length)} archivos al azar), no con lo mirado en el orden de las carpetas.`);
     const kbP = conMuestra ? RM.filter(r => r.estado === 'ok' && r.paginas).map(r => r.tamano / 1024 / r.paginas) : kb;
     for (const l of proyeccion(conMuestra ? porExpediente(RM) : grupos, E, K, KP, sinProyectar ? 1 : total / Math.max(1, RP.length), kbP.length ? mediana(kbP) : 172.9)) linea(l);
+
+    // 14. Revisión a ojo: solo con alguna respuesta. La misma muestra que ve el panel (muestraDeGrupos sobre lo mismo).
+    const resp = E.revision && typeof E.revision === 'object' ? E.revision : null;
+    if (resp && Object.values(resp).some(respuestaValida)) {
+      titulo('14. Revisión a ojo (las páginas se miraron solo en esta computadora; acá van las respuestas contadas)');
+      for (const l of lineasRevision(recuentoRevision(muestraDeGrupos(grupos, resp), resp))) linea(l);
+    }
     return L.join('\n');
   }
 
@@ -1444,6 +1455,131 @@
     return out;
   }
 
+  // ───────────────────────────── Revisión a ojo ─────────────────────────────
+  /*
+   * Antes de gastar en IA, saber si lo que el texto encontró es de verdad: una muestra chica y fija de lo ya mirado, en
+   * grupos, que el administrador mira en la pantalla de la computadora del disco (la página se lee del disco y no sale de
+   * ahí). Cada caso es una pregunta; un expediente puede caer en un grupo de la resolución y en uno de la declaración
+   * jurada, que son dos preguntas distintas. Del resultado sale solo el recuento, en el resumen (§6.4, punto 14).
+   */
+  // Cuántos casos por grupo: se cambian acá.
+  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5 };
+  // tipo 'pagina': se pregunta por las páginas marcadas · 'expediente': se pregunta si está, y en qué página.
+  const GRUPOS_REVISION = [
+    { g: 'A', tema: 'resolucion', tipo: 'pagina', titulo: 'Resolución encontrada, y la planilla no la registra' },
+    { g: 'B', tema: 'resolucion', tipo: 'pagina', titulo: 'Resolución encontrada, y no tiene el número ni la fecha que trae la planilla' },
+    { g: 'C', tema: 'resolucion', tipo: 'pagina', titulo: 'Resolución encontrada, con el número o la fecha de la planilla (de control)' },
+    { g: 'D', tema: 'ddjj', tipo: 'pagina', titulo: 'Declaración jurada encontrada' },
+    { g: 'E', tema: 'ddjj', tipo: 'expediente', titulo: 'Con texto, y sin declaración jurada encontrada' },
+    { g: 'F', tema: 'resolucion', tipo: 'expediente', titulo: 'La planilla registra la resolución y no apareció, con todo el expediente con texto' },
+  ];
+  const RESPUESTAS_REVISION = ['si', 'no', 'nose'];
+  // «Sí, está en la página …»: de la declaración, a cuántas páginas del principio; de la resolución, cuántas hay después.
+  const TRAMOS_PRINCIPIO = [[1, 6, '1 a 6'], [7, 12, '7 a 12'], [13, 36, '13 a 36'], [37, Infinity, '37 o más']];
+  const TRAMOS_FINAL = [[0, 2, '0 a 2'], [3, 5, '3 a 5'], [6, 8, '6 a 8'], [9, 15, '9 a 15'], [16, Infinity, '16 o más']];
+  /** ¿En qué grupos cae el expediente? Las condiciones de cada uno, sobre lo que da porExpediente. */
+  function gruposDeRevision(g) {
+    const out = [], r = g.resolucion, gr = grupoDe(g.planilla);
+    if (r && gr !== 'con_resolucion') out.push('A');
+    if (r && r.coincide === false) out.push('B');
+    if (r && r.coincide === true) out.push('C');
+    if (g.ddjj) out.push('D');
+    if (g.ok && g.con_texto_util && !g.ddjj) out.push('E');
+    if (gr === 'con_resolucion' && g.situacion === 'no_aparece_todo_con_texto') out.push('F');
+    return out;
+  }
+  /** Una respuesta guardada, si es de las que valen: { r: 'si' | 'no' | 'nose', p?: página del expediente, desde 1 }. */
+  const respuestaValida = x => !!(x && RESPUESTAS_REVISION.includes(x.r));
+  /**
+   * La muestra de la revisión a ojo, sobre los expedientes ya juntados (porExpediente). En cada grupo, primero los que ya
+   * tienen respuesta (lo revisado no se pierde porque se miró más) y después, hasta el cupo, los de cuenta más baja sobre el
+   * número de expediente (FNV-1a, como enMuestra): lo mismo mirado da siempre la misma muestra, en cualquier orden.
+   * @returns {{ casos: object[], grupos: object[] }}   cada caso: { id, g, tema, tipo, pregunta, expediente, rutas, paginas,
+   *   total, desde, hasta } (las páginas, desde 0 y contadas en el expediente entero; rutas: los registros que lo forman, en
+   *   orden, con sus páginas) · cada grupo: { g, tema, tipo, titulo, cupo, elegibles, casos }
+   */
+  function muestraDeGrupos(grupos, respuestas) {
+    const resp = respuestas || {}, por = new Map(GRUPOS_REVISION.map(x => [x.g, []]));
+    for (const g of grupos || []) {
+      if (!g.ok) continue;
+      const lista = gruposDeRevision(g);
+      if (!lista.length) continue;
+      const clave = g.expediente || g.clave, orden = fnv1a('revision|' + clave);
+      const ok = g.archivos.filter(r => r.estado === 'ok');
+      const paginas = ok.map(r => r.paginas || 0), antes = paginas.map((_, i) => paginas.slice(0, i).reduce((a, b) => a + b, 0));
+      const total = paginas.reduce((a, b) => a + b, 0);
+      for (const k of lista) {
+        const c = { id: k + '|' + clave, g: k, expediente: g.expediente || null, rutas: ok.map(r => r.ruta), paginas, total, desde: null, hasta: null, orden };
+        const r = g.resolucion;
+        if ('ABC'.includes(k)) { c.desde = antes[r.archivo] + r.desde; c.hasta = antes[r.archivo] + r.hasta; }
+        if (k === 'D') c.desde = c.hasta = antes[g.ddjj.archivo] + g.ddjj.pagina;
+        por.get(k).push(c);
+      }
+    }
+    const casos = [], salida = [];
+    for (const def of GRUPOS_REVISION) {
+      const lista = por.get(def.g), cupo = Math.max(0, CUPOS_REVISION[def.g] | 0);
+      const conResp = lista.filter(c => respuestaValida(resp[c.id])), sin = lista.filter(c => !respuestaValida(resp[c.id]));
+      sin.sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const elegidos = conResp.concat(sin.slice(0, Math.max(0, cupo - conResp.length)));
+      elegidos.sort((a, b) => compararRutas(a.expediente || a.rutas[0], b.expediente || b.rutas[0]));
+      for (const c of elegidos) {
+        delete c.orden;
+        c.tema = def.tema; c.tipo = def.tipo;
+        c.pregunta = def.tipo === 'expediente' ? (def.tema === 'ddjj' ? '¿Hay una declaración jurada en el expediente?' : '¿Está la resolución en el expediente?')
+          : def.tema === 'ddjj' ? '¿Esta página es la declaración jurada?' : c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?';
+        casos.push(c);
+      }
+      salida.push(Object.assign({}, def, { cupo, elegibles: lista.length, casos: elegidos.length }));
+    }
+    return { casos, grupos: salida };
+  }
+  /**
+   * La muestra de la revisión a ojo de lo mirado: los registros, cruzados con la planilla y el listado como el resumen
+   * (cruzarAlArmar), y juntados por expediente. extra: { planilla, listado } · respuestas: id → { r, p }.
+   */
+  function muestraRevision(registros, extra, respuestas) {
+    return muestraDeGrupos(porExpediente(cruzarAlArmar(registros || [], extra || {})), respuestas);
+  }
+  /**
+   * Solo cifras, por grupo: casos, sí, no, no sé y sin responder; de los «Sí, está en la página …», dónde estaba, en
+   * tramos (nunca la página de un caso ni su expediente).
+   */
+  function recuentoRevision(muestra, respuestas) {
+    const resp = respuestas || {};
+    return muestra.grupos.filter(x => x.casos).map(def => {
+      const cs = muestra.casos.filter(c => c.g === def.g);
+      const x = { g: def.g, titulo: def.titulo, tipo: def.tipo, tema: def.tema, elegibles: def.elegibles, casos: cs.length, si: 0, no: 0, nose: 0, falta: 0, tramos: null, sin_pagina: 0, primer_tercio: 0 };
+      if (def.tipo === 'expediente') x.tramos = (def.tema === 'ddjj' ? TRAMOS_PRINCIPIO : TRAMOS_FINAL).map(([a, b, t]) => [a, b, t, 0]);
+      for (const c of cs) {
+        const r = resp[c.id];
+        if (!respuestaValida(r)) { x.falta++; continue; }
+        x[r.r]++;
+        if (r.r !== 'si' || !x.tramos) continue;
+        const p = Number(r.p);
+        if (!Number.isInteger(p) || p < 1 || p > c.total) { x.sin_pagina++; continue; }
+        const v = def.tema === 'ddjj' ? p : c.total - p;
+        const t = x.tramos.find(([a, b]) => v >= a && v <= b);
+        if (t) t[3]++;
+        if (p - 1 < c.total / 3) x.primer_tercio++;
+      }
+      return x;
+    });
+  }
+  /** Los renglones del punto 14 del resumen. */
+  function lineasRevision(recuento) {
+    return recuento.map(x => {
+      const si = x.tipo === 'expediente' ? 'sí, está' : 'sí', no = x.tipo === 'expediente' ? 'no está' : 'no';
+      let l = `- ${x.g}. ${x.titulo}: ${miles(x.casos)} ${x.casos === 1 ? 'caso' : 'casos'} (de ${miles(x.elegibles)}) · ${si} ${miles(x.si)} · ${no} ${miles(x.no)} · no sé ${miles(x.nose)} · sin responder ${miles(x.falta)}`;
+      if (x.tramos && x.si) {
+        l += ` · dónde estaba, ${x.tema === 'ddjj' ? 'contando desde el principio' : 'páginas que siguen hasta el final'}: ${x.tramos.map(([, , t, n]) => `${t}: ${miles(n)}`).join(' · ')}`
+          + (x.sin_pagina ? ` · sin decir dónde: ${miles(x.sin_pagina)}` : '')
+          + (x.tema === 'ddjj' ? ` · en el primer tercio del expediente: ${miles(x.primer_tercio)}` : '');
+      }
+      return l;
+    });
+  }
+
   // ───────────────────────────── El control del resumen ─────────────────────────────
   const MESES_RE = '(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|set|oct|nov|dic)';
   const CONTROLES = [
@@ -1454,6 +1590,11 @@
     [/(?<!\d)\d{4}-\d{1,2}-\d{1,2}(?!\d)/g, 'una fecha con día y mes'],
     [new RegExp(`(?<!\\d)\\d{1,2}\\s*(?:de\\s+)?${MESES_RE}\\b`, 'gi'), 'una fecha con día y mes'],
   ];
+  // En la revisión a ojo, además: la página de un caso («página 41», «pág. 3», «p. 12»), que junto con lo demás podría
+  // señalar un expediente. Ahí van solo tramos («1 a 6: 2»).
+  const CONTROLES_REVISION = [
+    [/\bp(?:[áa]g(?:ina)?s?)?\.?\s*(?:n[°º.]*\s*)?\d/gi, 'la página de un caso'],
+  ];
   /**
    * El control antes de mostrar o copiar el resumen: si aparece algo con forma de expediente (\d{3,4}-\d{4,7}), una tira
    * de 7 dígitos o más (un DNI, un CUIT o una cuenta) o una fecha con día y mes, el resumen no se muestra. Corre sobre el texto final,
@@ -1463,8 +1604,11 @@
    */
   function controlResumen(texto) {
     const problemas = [], lineas = String(texto == null ? '' : texto).split('\n');
+    let enRevision = false;
     lineas.forEach((l, i) => {
-      for (const [re, que] of CONTROLES) {
+      // La revisión a ojo: desde su título hasta el próximo punto. Ahí no puede ir la página de un caso, solo tramos.
+      if (/^\d+\.\s/.test(l)) enRevision = /^\d+\.\s+Revisión a ojo/i.test(l);
+      for (const [re, que] of enRevision ? CONTROLES.concat(CONTROLES_REVISION) : CONTROLES) {
         re.lastIndex = 0;
         if (re.test(l)) problemas.push(`renglón ${i + 1}: ${que} (${l.slice(0, 80).replace(/\d/g, '#')})`);
       }
@@ -1476,6 +1620,7 @@
     caraDe, esArchivoDeCarpeta, firmaCarpeta, empaquetarPaginas, desempaquetarPaginas, porExpediente, situacion,
     resumenDiagnostico, controlResumen, leerListadoSipo, buscadorListado, elegirMuestra, mascaraNombre, fnv1a, familiaDe,
     modoResumen, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
+    muestraRevision, muestraDeGrupos, recuentoRevision, lineasRevision, gruposDeRevision,
     fechaEnTexto, miles, dec, huellaDe, yaMirado,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_REGLAS,
@@ -1487,5 +1632,7 @@
     CLASES,
     FILTROS,
     PRECIOS,
-    TOKENS };
+    TOKENS,
+    CUPOS_REVISION,
+    GRUPOS_REVISION };
 });

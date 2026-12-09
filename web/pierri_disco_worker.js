@@ -24,6 +24,8 @@
  *   { tipo: 'listado', id, bytes }       → { tipo: 'listado', id, listado }       el listado de SIPO, leído acá y no en la
  *                                                                                  página (como las planillas de Excel)
  *   { tipo: 'resumen', id, registros, extra } → { tipo: 'resumen', id, texto }
+ *   { tipo: 'revision', id, registros, extra, respuestas } → { tipo: 'revision', id, muestra }   la muestra de la revisión
+ *                                                        a ojo (muestraRevision): los casos, con las rutas y las páginas
  *   Si algo falla fuera del PDF: { tipo: 'error', id, error }. Si falla 'preparar' (no se pudo bajar pdf.js), con
  *   id: 'preparar': la página lo trata como un proceso que no arrancó.
  */
@@ -108,6 +110,8 @@ self.addEventListener('message', async e => {
       responder({ tipo: 'listado', id: m.id, listado: self.PierriDisco.leerListadoSipo(m.bytes, self.XLSX) });
     } else if (m.tipo === 'resumen') {
       responder({ tipo: 'resumen', id: m.id, texto: self.PierriDisco.resumenDiagnostico(m.registros, m.extra) });
+    } else if (m.tipo === 'revision') {
+      responder({ tipo: 'revision', id: m.id, muestra: self.PierriDisco.muestraRevision(m.registros, m.extra, m.respuestas) });
     }
   } catch (err) {
     // Solo el nombre del error: el mensaje podría traer un pedazo del archivo.
