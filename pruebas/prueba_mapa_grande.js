@@ -206,10 +206,11 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await listo(pg);
   E = await estado(pg); const depE = await recuento(pg, D, 'ELEGIBLE'); c = malClases(E, depE);
   control(`${et}: con «Elegibles», los departamentos se pintan por sus elegibles y la leyenda lo dice`, !c.mal.length && c.ok && /^Elegibles por dpto\.:/.test(E.leyenda) && !E.dep && !E.puntos.length, c.mal.length ? JSON.stringify(c.mal[0]) : E.leyenda);
-  await pg.click('#filtros .chip[data-f="NO_ELEGIBLE"]'); await listo(pg);
+  // (Resultado se marca de a varios: para pasar de uno al otro se apaga uno y se prende el otro.)
+  await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await pg.click('#filtros .chip[data-f="NO_ELEGIBLE"]'); await listo(pg);
   E = await estado(pg); c = malClases(E, await recuento(pg, D, 'NO_ELEGIBLE'));
   control(`${et}: con «No elegibles», por sus no elegibles (y el cartel de la leyenda lo dice)`, !c.mal.length && /^No elegibles por dpto\.:/.test(E.leyenda) && /no elegibles/.test(await pg.getAttribute('#leyendaDep', 'title')), E.leyenda);
-  await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await listo(pg);
+  await pg.click('#filtros .chip[data-f="NO_ELEGIBLE"]'); await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await listo(pg);
   // 3. Tocar Capital: vuela, pone sus elegibles con parcela y una burbuja por localidad para los que no la tienen.
   await tocarLugar(pg, -31.42, -64.19); await listo(pg, 6000);
   E = await estado(pg); const cap = depE.CAPITAL, capP = await adentro(pg, cap.parcela, 'CAPITAL');
@@ -228,10 +229,10 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   const globo = await pg.isVisible('.leaflet-popup') && await pg.$('.leaflet-popup [data-abrir]');
   control(`${et}: tocar un punto abre su globo con el expediente`, !!globo, String(!!xy));
   if (globo) { await pg.click('.leaflet-popup [data-abrir]'); await pg.waitForTimeout(600);
-    control(`${et}: desde el globo se abre la ficha (y «atrás» vuelve al mapa con Capital)`, await pg.evaluate(() => location.hash === '#expedientes' && !!document.querySelector('#filas tr.det')), '');
+    control(`${et}: desde el globo se abre la ficha (y «atrás» vuelve al mapa con Capital)`, await pg.evaluate(() => location.hash.split('?')[0] === '#expedientes' && !!document.querySelector('#filas tr.det')), '');
     await pg.goBack({ waitUntil: 'commit' }).catch(() => {}); await pg.waitForTimeout(500); await listo(pg);
     E = await estado(pg);
-    control(`${et}: … y al volver, el mapa con Capital y sus puntos`, await pg.evaluate(() => location.hash) === '#mapa' && E.dep === 'CAPITAL' && E.puntos.length === capP.length, `${E.dep} · ${E.puntos.length}`); }
+    control(`${et}: … y al volver, el mapa con Capital y sus puntos`, await pg.evaluate(() => location.hash.split('?')[0]) === '#mapa' && E.dep === 'CAPITAL' && E.puntos.length === capP.length, `${E.dep} · ${E.puntos.length}`); }
   // 5. Atrás vuelve a la provincia; «‹ Toda la provincia» también, y saca su entrada.
   await pg.goBack({ waitUntil: 'commit' }).catch(() => {}); await pg.waitForTimeout(700); await listo(pg);
   E = await estado(pg); let nav1 = await pg.evaluate(() => window.PierriNav.estado());
@@ -266,7 +267,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   const conMapa = await pg.$eval('#filas .ver-mapa:not(.sin-ubicar)', a => a.dataset.verMapa);
   await pg.evaluate(h => document.querySelector(`#filas .ver-mapa[data-ver-mapa="${h}"]`).click(), conMapa); await pg.waitForTimeout(900); await listo(pg);
   E = await estado(pg);
-  control(`${et}: «Ver en el mapa» desde la lista abre su departamento y su globo`, await pg.evaluate(() => location.hash) === '#mapa' && !!E.dep && await pg.isVisible('.leaflet-popup'), String(E.dep));
+  control(`${et}: «Ver en el mapa» desde la lista abre su departamento y su globo`, await pg.evaluate(() => location.hash.split('?')[0]) === '#mapa' && !!E.dep && await pg.isVisible('.leaflet-popup'), String(E.dep));
   control(`${et}: no se corre de costado`, await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 0);
   control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
   await pg.context().close();

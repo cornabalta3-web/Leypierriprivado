@@ -104,7 +104,8 @@ function vigilar(pg) {
   pg.errores = [];
   pg.on('pageerror', e => pg.errores.push(e.message));
   pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|ERR_ABORTED|net::/.test(m.text())) pg.errores.push('consola: ' + m.text()); });
-  pg.on('dialog', d => d.dismiss());
+  // En el celular, «Cerrar sesión» pregunta antes: se acepta (y se anota); lo demás se cancela, como siempre.
+  pg.on('dialog', d => { if (/¿Cerrar la sesión\?/.test(d.message())) { pg.preguntoSalir = true; d.accept(); } else d.dismiss(); });
 }
 async function contexto(nav, { ancho, oscuro }) {
   const movil = ancho < 700;
@@ -145,7 +146,7 @@ function ver(pg) {
     const vistas = [...document.querySelectorAll('main section.vista')].filter(s => !s.classList.contains('oculto')).map(s => s.id.slice(2));
     const r = b && b.getBoundingClientRect(), centro = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return {
-      hash: location.hash, vistas, mapa: !q('#v-mapa').classList.contains('oculto') && !q('#v-expedientes').classList.contains('oculto'),
+      hash: location.hash.split('?')[0], vistas, mapa: !q('#v-mapa').classList.contains('oculto') && !q('#v-expedientes').classList.contains('oculto'),
       dep: window.PierriMapaResumen ? window.PierriMapaResumen.dep() : null,
       ficha: !!q('#filas tr.det'), visor: !q('#visor').classList.contains('oculto'),
       completa: document.fullscreenElement === q('#panelMapa') || q('#panelMapa').classList.contains('completo'),
@@ -452,7 +453,9 @@ async function web(nav, o) {
         control(`${et}: antes de ingresar, «atrás» y #mapa no rompen nada (sigue el ingreso, sin «‹ Volver»)`, antes.ingreso && !antes.volver, JSON.stringify(antes));
         await recorridosWeb(pg, et, o, rol);
         // Cerrar sesión: la página vuelve al ingreso; «atrás» no rompe nada.
+        pg.preguntoSalir = false;
         await pg.click('#btnSalir'); await pg.waitForSelector('#ingForm:not(.oculto)', { timeout: 30000 });
+        control(`${et}: «Cerrar sesión» ${ancho < 700 ? 'pregunta antes en el celular' : 'no pregunta en la computadora'}`, pg.preguntoSalir === (ancho < 700));
         await pg.evaluate(() => { location.hash = 'expedientes'; }); await pg.waitForTimeout(200);
         await pg.goBack({ waitUntil: 'commit', timeout: 3000 }).catch(() => {}); await pg.waitForTimeout(400);
         const despues = await pg.evaluate(() => ({ ingreso: !document.getElementById('ingreso').classList.contains('oculto'), volver: (b => !!(b && !b.classList.contains('oculto') && b.offsetParent))(document.getElementById('btnVolver')) }));

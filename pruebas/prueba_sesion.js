@@ -20,6 +20,9 @@
  *     usuario, el nombre, el perfil, el vencimiento (las 23:59 de hoy) y una huella; ni la contraseña ni bytes de llaves, y
  *     nada en localStorage ni sessionStorage salvo el sí/no de la casilla y lo que ya estaba (el token, cifrado);
  *   - la puesta en marcha (el alta del administrador), el ingreso y el cambio de contraseña siguen andando;
+ *   - con GitHub caído (respuestas 503): al ingresar, «GitHub no está respondiendo: probá de nuevo en unos minutos.» con
+ *     «Probar de nuevo»; al traer los datos, un recuadro con el mismo mensaje en lugar de las pantallas (sin la franja roja
+ *     técnica ni tarjetas vacías), y «Probar de nuevo» los trae y abre la pantalla pedida, con los filtros de la dirección;
  *   - sin errores de JavaScript.
  *
  * Uso (en la carpeta del sistema):
@@ -153,8 +156,11 @@ async function main() {
     async function contexto() {
       const ctx = await nav.newContext({ viewport: { width: 1360, height: 900 } });
       await ctx.route('**/*', r => r.abort());
+      // GitHub caído a pedido (sección 9): 'usuarios' contesta 503 a datos/usuarios.json; 'datos', a todo lo demás de datos/.
+      ctx.caido = null;
       await ctx.route(BASE + '**', route => {
         const u = new URL(route.request().url()), rel = decodeURIComponent(u.pathname.slice(`/${REPO}/`.length)) || 'index.html';
+        if (rel.startsWith('datos/') && ctx.caido && (ctx.caido === 'usuarios') === (rel === 'datos/usuarios.json')) return route.fulfill({ status: 503, body: 'no' });
         if (rel.startsWith('datos/')) { const b = G.archivoEn('main', rel); return b == null ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' }, body: b }); }
         const f = path.join(sitio, rel);
         if (!f.startsWith(sitio + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });
@@ -301,6 +307,31 @@ async function main() {
     await pg.waitForNavigation({ timeout: 15000 }).catch(() => {});
     M = await queMuestra(pg, false);
     control('pasada la medianoche con la pestaña abierta, la próxima acción dice que la sesión terminó y pide la contraseña', /terminó/.test(e8) && M.ingreso && (await guardado(pg)) === null, `${e8} · ${JSON.stringify(M)}`);
+
+    // ── 9. GitHub caído: mensajes en castellano llano y «Probar de nuevo» ──
+    await ingresar(pg, ADMIN, CLAVE2, false);
+    await pg.evaluate(([u, c]) => window.PIERRI_WEB.api('/api/usuarios', { method: 'POST', body: JSON.stringify({ accion: 'crear', usuario: u, nombre: 'Consulta 2 de prueba', clave: c, rol: 'veedor' }) }), ['consulta2.prueba', CLAVE_C]);
+    const ctx3 = await contexto();
+    const pe = await pagina(ctx3, 'GitHub caído');
+    await pe.goto(BASE + 'index.html#expedientes?res=ELEGIBLE');
+    await pe.waitForSelector('#ingForm:not(.oculto)', { timeout: 60000 });
+    ctx3.caido = 'usuarios';
+    await pe.fill('#ingUsuario', 'consulta2.prueba'); await pe.fill('#ingClave', CLAVE_C); await pe.setChecked('#ingRecordar', false); await pe.click('#btnIngresar');
+    await pe.waitForFunction(() => !document.getElementById('ingError').classList.contains('oculto'), null, { timeout: 30000 }).catch(() => {});
+    let E = await pe.evaluate(() => ({ t: document.getElementById('ingError').firstChild ? document.getElementById('ingError').firstChild.textContent : '', boton: (document.querySelector('#ingError .ing-reintentar') || {}).textContent }));
+    control('GitHub caído al ingresar: «GitHub no está respondiendo: probá de nuevo en unos minutos.» con «Probar de nuevo» (sin «respuesta 503» ni el nombre de un archivo)', E.t === 'GitHub no está respondiendo: probá de nuevo en unos minutos.' && E.boton === 'Probar de nuevo', JSON.stringify(E));
+    ctx3.caido = 'datos';
+    await pe.click('#ingError .ing-reintentar');
+    await pe.waitForFunction(() => !document.getElementById('errorDatos').classList.contains('oculto'), null, { timeout: 60000 }).catch(() => {});
+    E = await pe.evaluate(() => ({ t: document.getElementById('errorDatos').innerText.replace(/\s+/g, ' ').trim(), aviso: document.getElementById('aviso').innerText.trim(),
+      vistas: [...document.querySelectorAll('main > .vista')].filter(v => v.offsetParent).length, boton: !!document.getElementById('btnReintentarDatos') }));
+    control('GitHub caído al traer los datos: un recuadro con el mensaje y «Probar de nuevo», sin franja técnica ni tarjetas vacías', /^GitHub no está respondiendo Probá de nuevo en unos minutos\./.test(E.t) && E.boton && !E.aviso && E.vistas === 0, JSON.stringify(E));
+    ctx3.caido = null;
+    await pe.click('#btnReintentarDatos');
+    await pe.waitForFunction(() => document.getElementById('errorDatos').classList.contains('oculto') && document.getElementById('cargandoDatos').classList.contains('oculto') && !document.getElementById('v-expedientes').classList.contains('oculto'), null, { timeout: 60000 }).catch(() => {});
+    E = await pe.evaluate(() => ({ h: location.hash, eleg: (document.querySelector('#filtros .chip[data-f="ELEGIBLE"]') || {}).getAttribute && document.querySelector('#filtros .chip[data-f="ELEGIBLE"]').getAttribute('aria-pressed') }));
+    control('«Probar de nuevo» trae los datos y abre la pantalla pedida, con los filtros de la dirección (#expedientes?res=ELEGIBLE)', E.h === '#expedientes?res=ELEGIBLE' && E.eleg === 'true', JSON.stringify(E));
+    await ctx3.close();
 
     control('sin errores de JavaScript', !errores.length, errores.slice(0, 4).join(' | '));
     await nav.close();

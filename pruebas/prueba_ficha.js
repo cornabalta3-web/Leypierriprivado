@@ -166,7 +166,7 @@ async function botonGlobo(pg, i) {
 }
 /** Toca (o hace clic, en lo ancho) en un punto de la pantalla, como la persona. */
 const tocar = (pg, movil, x, y) => movil ? pg.touchscreen.tap(x, y) : pg.mouse.click(x, y);
-const fichaAbiertaDe = pg => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); return { hash: location.hash, exp: d ? d.querySelector('.fq-exp').textContent : '' }; });
+const fichaAbiertaDe = pg => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); return { hash: location.hash.split('?')[0], exp: d ? d.querySelector('.fq-exp').textContent : '' }; });
 const corrido = pg => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 /** Abre la ficha de un expediente (lo busca por su número y toca la fila) y devuelve lo que dice. */
 async function ficha(pg, numero) {
@@ -262,7 +262,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   let f = await ficha(pg, exp(1));
   control(`${et}: la cabecera: el expediente chico, el nombre grande, dónde queda, el departamento con la cuenta y «Ver en el mapa»`, f && f.exp === 'Expediente ' + exp(1) && f.nombre === 'GÓMEZ, LUCÍA (INVENTADA)'
     && f.donde === 'Dónde queda: SAN MARTIN 123 · Mz 12, Lote 5 · Río Cuarto' && f.lugar === 'Departamento Río Cuarto · cuenta 24-05-0000001/1' && f.mapa, f && `${f.exp} / ${f.nombre} / ${f.donde} / ${f.lugar}`);
-  control(`${et}: el resultado de un estimado: «Elegible», punteado, con «estimado», posee desde y el corte`, f.res === 'Elegible' && /\brc-e\b/.test(f.caja) && /\brc-estimado\b/.test(f.caja) && f.cert === 'estimado' && f.fecha === 'Posee desde 2003 · corte 01/01/2006', `${f.res} · ${f.caja} · ${f.cert} · ${f.fecha}`);
+  control(`${et}: el resultado de un estimado: «Elegible», punteado, con «estimado», posee desde (año aproximado) y el corte`, f.res === 'Elegible' && /\brc-e\b/.test(f.caja) && /\brc-estimado\b/.test(f.caja) && f.cert === 'estimado' && f.fecha === 'Posee desde 2003 (año aproximado) · corte 01/01/2006', `${f.res} · ${f.caja} · ${f.cert} · ${f.fecha}`);
   control(`${et}: la distancia al corte y de dónde sale la fecha (sin darla por firme)`, f.nota === '3 años antes del corte: lejos del borde. Sale de la planilla (ingresó en 2005 declarando 2 años); la resolución puede fijar otra fecha.', f.nota);
   control(`${et}: los pasos numerados: el estimado hecho (lleno), leer y controlar sin hacer (punteados)`, f.pasos.length === 3 && f.pasos[0].lleno && /hecho/.test(f.pasos[0].cls) && !f.pasos[1].lleno && f.pasos[1].borde === 'dashed' && !f.pasos[2].lleno
     && f.pasos.map(p => p.t).join(' → ') === 'Estimado con la planilla → Leer la resolución → Controlar contra el PDF', JSON.stringify(f.pasos));

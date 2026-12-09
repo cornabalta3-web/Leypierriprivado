@@ -292,7 +292,7 @@ function leerResumen(pg) {
       incluyeEst: !!q('#protagonista .tag.p-est'),
       mapa: vis(q('#rsDonde')),
       dondeTexto: q('#rsDonde').innerText, izquierda: [...q('#rsIzq').children].filter(vis).map(e => e.id).join(','),
-      deps: qa('#rsDeps a.rs-dep').map(a => ({ dep: a.dataset.dep, nombre: a.querySelector('.rs-dep-n').textContent, pct: a.querySelector('b').textContent, n: a.querySelector('.rs-dep-t').textContent, ve: vis(a), titulo: a.title })),
+      deps: qa('#rsDeps a.rs-dep').map(a => ({ dep: a.dataset.dep, nombre: a.querySelector('.rs-dep-n').textContent, eleg: a.querySelector('b').textContent, pct: a.querySelector('.rs-dep-p').textContent, n: a.querySelector('.rs-dep-t').textContent, ve: vis(a), titulo: a.title })),
       depsTexto: q('#rsDeps').innerText, verTodos: (q('#rsDeps [data-accion="deps-todos"]') || {}).textContent || null,
       borde: { clase: q('#rsBorde').className, texto: q('#rsBorde').innerText, cifra: (q('#rsBorde .rs-bn') || {}).textContent || null, boton: !!q('#rsBorde button[data-lista="BORDE"]'), enlace: !!q('#rsBorde a[data-lista="BORDE"]') },
       acierto: vis(q('#rsAcierto')) ? q('#rsAcierto').innerText : null,
@@ -315,7 +315,7 @@ async function tocarYContar(pg, selector) {
   await irA(pg, 'resumen');
   await pg.click(selector);
   await pg.waitForTimeout(400);
-  const hash = await pg.evaluate(() => location.hash);
+  const hash = await pg.evaluate(() => location.hash.split('?')[0]);
   return { hash, n: await cuantosEnLista(pg) };
 }
 async function foto(pg, carpeta, nombre) {
@@ -375,7 +375,7 @@ function estado(pg) {
     e.ley = [...document.querySelectorAll('#rsDondeCab .rs-ley-mapa [data-clase]')].map(x => ({ clase: Number(x.dataset.clase), desde: x.dataset.desde, hasta: x.dataset.hasta }));
     e.leyTexto = (q('#rsDondeCab .rs-ley-mapa') || {}).textContent || '';
     e.tip = tip ? tip.innerText : null; e.aviso = av && !av.classList.contains('oculto') ? av.textContent : null;
-    e.abierto = !!(c && c.classList.contains('abierto')); e.scrollY = window.scrollY; e.hash = location.hash;
+    e.abierto = !!(c && c.classList.contains('abierto')); e.scrollY = window.scrollY; e.hash = location.hash.split('?')[0];
     e.volverVisible = !!(q('#rsDondeCab [data-accion="provincia"]') && q('#rsDondeCab [data-accion="provincia"]').offsetParent);
     e.burbujasVisibles = [...document.querySelectorAll('#rsMapaL [data-burbuja]')].filter(x => x.style.opacity !== '0').map(x => x.dataset.burbuja);
     return e;
@@ -599,7 +599,7 @@ async function probarMapa(pg, D, quien) {
     const TF = (await estado(pg)).tip || '';
     control(`${quien}: el cartel de un punto de la flor dice «ubicación aproximada: la localidad»`, TF.split('\n').includes(a.hashes[pf.hash].exp) && /ubicación aproximada: la localidad/.test(TF), TF.replace(/\n/g, ' | '));
     await pg.mouse.click(bb[0] + pf.x, bb[1] + pf.y); await pg.waitForTimeout(500);
-    const ficha = await pg.evaluate(() => ({ hash: location.hash, det: (document.querySelector('#filas tr.det') || { dataset: {} }).dataset.hash || null }));
+    const ficha = await pg.evaluate(() => ({ hash: location.hash.split('?')[0], det: (document.querySelector('#filas tr.det') || { dataset: {} }).dataset.hash || null }));
     control(`${quien}: tocar un punto de la flor abre la ficha de ese expediente`, ficha.hash === '#expedientes' && ficha.det === pf.hash, `${ficha.hash} · ${ficha.det} / ${pf.hash}`);
     hashFlor = pf.hash;
     await irA(pg, 'resumen'); await esperarMapa(pg);
@@ -620,7 +620,7 @@ async function probarMapa(pg, D, quien) {
   // 8. Tocar un punto abre la ficha de ese expediente.
   const A2 = await estado(pg), pt = libres(A2.puntos).sort((a, b) => b.nn - a.nn)[0], b2 = await cajaMapa(pg);
   await pg.mouse.click(b2[0] + pt.x, b2[1] + pt.y); await pg.waitForTimeout(500);
-  const ficha = await pg.evaluate(() => ({ hash: location.hash, det: (document.querySelector('#filas tr.det') || { dataset: {} }).dataset.hash || null }));
+  const ficha = await pg.evaluate(() => ({ hash: location.hash.split('?')[0], det: (document.querySelector('#filas tr.det') || { dataset: {} }).dataset.hash || null }));
   control(`${quien}: tocar un punto abre la ficha de ese expediente`, ficha.hash === '#expedientes' && ficha.det === pt.hash && pt.hash !== hashFlor, `${ficha.hash} · ${ficha.det} / ${pt.hash}`);
   // 9. El tema, cambiado con el Resumen escondido: al volver, los puntos y los departamentos tienen los colores nuevos.
   const tema0 = await pg.evaluate(() => document.documentElement.getAttribute('data-tema')), oscuroAntes = A2.tok.blanco !== '#FFFFFF';
@@ -657,7 +657,7 @@ async function probarMapa(pg, D, quien) {
   } else { await pg.click(`#rsDeps a.rs-dep[data-dep]`); await esperarMapa(pg); await pg.waitForTimeout(600); }
   // 12. «Abrir en el mapa grande», con ese departamento.
   await pg.click('#rsDondeCab [data-accion="mapa-dep"]'); await pg.waitForTimeout(500);
-  control(`${quien}: «Abrir en el mapa grande» abre el mapa con ese departamento`, await pg.evaluate(() => location.hash) === '#mapa' && claveNom(await pg.inputValue('#fDep')) === claveNom(filaDep), await pg.inputValue('#fDep'));
+  control(`${quien}: «Abrir en el mapa grande» abre el mapa con ese departamento`, await pg.evaluate(() => location.hash.split('?')[0]) === '#mapa' && claveNom(await pg.inputValue('#fDep')) === claveNom(filaDep), await pg.inputValue('#fDep'));
   await irA(pg, 'resumen'); await esperarMapa(pg);
   if ((await estado(pg)).dep) { await pg.keyboard.press('Escape'); await esperarMapa(pg); }
   return { capital, dep };
@@ -774,7 +774,7 @@ async function probarDificiles(nav, o) {
     // P2. La lista que abre tiene esos mismos 445 (no los 537 de la localidad), y lo dice entre los filtros.
     await pg.click('#rsMapaL [data-burbuja]'); await pg.waitForTimeout(600);
     const nLista = await cuantosEnLista(pg), dice = await pg.innerText('#v-expedientes');
-    control(`${q}: la burbuja de más de 300 abre la lista con los mismos expedientes que contaba`, await pg.evaluate(() => location.hash) === '#expedientes' && nLista === 445 && /Ubicación aproximada: Cordoba/.test(dice) && await pg.inputValue('#fDep') === 'CAPITAL', `${nLista} / 445`);
+    control(`${q}: la burbuja de más de 300 abre la lista con los mismos expedientes que contaba`, await pg.evaluate(() => location.hash.split('?')[0]) === '#expedientes' && nLista === 445 && /Ubicación aproximada: Cordoba/.test(dice) && await pg.inputValue('#fDep') === 'CAPITAL', `${nLista} / 445`);
     await irA(pg, 'resumen'); await esperarMapa(pg);
     await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
     await irA(pg, 'expedientes');
@@ -821,7 +821,7 @@ async function probarDificiles(nav, o) {
       let hueco = null; for (let a = 0; a < 40 && !hueco; a++) { const x = c[0] + 40 * Math.cos(a), y = c[1] + 40 * Math.sin(a), b = await cajaMapa(pg); if (fl.puntos.every(p => Math.hypot(b[0] + p.x - x, b[1] + p.y - y) > 12)) hueco = [x, y]; }
       await pg.mouse.move(hueco[0] - 6, hueco[1] - 6); await pg.mouse.move(hueco[0], hueco[1]); await pg.waitForTimeout(120);
       const TH = await estado(pg); await pg.mouse.click(hueco[0], hueco[1]); await pg.waitForTimeout(300);
-      control(`${q}: en un hueco de la flor no aparece el cartel ni se abre la ficha de un expediente de abajo`, !!hueco && rr > 0 && !/EXP-/.test(TH.tip || '') && await pg.evaluate(() => location.hash) === '#resumen', String(TH.tip));
+      control(`${q}: en un hueco de la flor no aparece el cartel ni se abre la ficha de un expediente de abajo`, !!hueco && rr > 0 && !/EXP-/.test(TH.tip || '') && await pg.evaluate(() => location.hash.split('?')[0]) === '#resumen', String(TH.tip));
     }
     await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
     const F5 = await estado(pg);
@@ -1058,7 +1058,7 @@ async function main() {
       // Lo que la revisión del rediseño pidió conservar en el mapa nuevo.
       const enMapa = () => pg.evaluate(() => { const t = document.getElementById('subMapa').textContent, f = t.match(/· ([\d.]+) no se cuentan?/);
         return { n: Number(document.querySelector('#subMapa b').textContent.replace(/\./g, '')), fuera: f ? Number(f[1].replace(/\./g, '')) : 0, texto: t,
-          dep: document.getElementById('fDep').value, loc: document.getElementById('fLoc').value, hash: location.hash }; });
+          dep: document.getElementById('fDep').value, loc: document.getElementById('fLoc').value, hash: location.hash.split('?')[0] }; });
       // El cartel de cada departamento en el mapa dice lo mismo que su fila: las elegibles, el total y el % (redondeado igual).
       await irA(pg, 'resumen'); await esperarMapa(pg);
       const enElMapa = Object.fromEntries((await estado(pg)).deps.map(d => [d.nombre, d.rotulo[0]]));
@@ -1073,7 +1073,7 @@ async function main() {
         await pg.evaluate(i => document.querySelectorAll('#rsDeps a.rs-dep')[i].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), i);
         await pg.waitForTimeout(150); await esperarMapa(pg);
         let cartel = null;
-        if (await pg.evaluate(() => location.hash) !== '#mapa') {   // (una fila sin dibujo en el mapa abre el mapa grande directamente)
+        if (await pg.evaluate(() => location.hash.split('?')[0]) !== '#mapa') {   // (una fila sin dibujo en el mapa abre el mapa grande directamente)
           const a = await pg.evaluate(() => { const a = document.querySelector('#rsDondeCab a[data-accion="mapa-dep"]'); if (!a) return null; const x = { t: a.title, h: document.getElementById('hDonde').textContent }; a.click(); return x; });
           if (!a) { malDeps.push(`${d.nombre}: la fila no abrió el departamento`); continue; }
           if (a.h !== d.nombre) malDeps.push(`${d.nombre}: el mapa abrió ${a.h}`);
@@ -1314,7 +1314,7 @@ async function main() {
       await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
       await pg.mouse.click(...await enPantalla(pg, -31.42, -64.19)); await esperarMapa(pg);
       await pg.click('#rsMapaL [data-burbuja]'); await pg.waitForTimeout(700);
-      const lista = { hash: await pg.evaluate(() => location.hash), dep: await pg.inputValue('#fDep'), n: await cuantosEnLista(pg), dice: await pg.innerText('#v-expedientes') };
+      const lista = { hash: await pg.evaluate(() => location.hash.split('?')[0]), dep: await pg.inputValue('#fDep'), n: await cuantosEnLista(pg), dice: await pg.innerText('#v-expedientes') };
       control('50.000: tocar la burbuja de 7.500 abre la lista con esos mismos 7.500 (no todos los de la localidad), y lo dice', lista.hash === '#expedientes' && lista.dep === 'CAPITAL' && lista.n === enLoc.n
         && /Ubicación aproximada: Cordoba/.test(lista.dice), `${lista.n} / ${enLoc.n}`);
       control('sin errores de JavaScript (50.000)', !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
@@ -1343,7 +1343,7 @@ async function main() {
       else control('vacío (Consulta): «Todavía no hay datos», sin botones y sin la planilla de trámites, que el kit no tiene', V.vacio && /Todavía no hay datos/.test(V.vacioTexto) && !V.botonesVacio.length && !/planilla/.test(V.vacioTexto), V.vacioTexto.replace(/\n+/g, ' '));
       control(`vacío (${ROL[rol]}): sin correrse de costado`, V.corrimiento <= 0, String(V.corrimiento));
       await foto(pg, o.capturas, `vacio_${rol}_${ancho}`);
-      if (rol === 'admin') { await pg.click('#resumenVacioCuerpo button:not(.sec)'); await pg.waitForTimeout(300); control('vacío: el botón lleva a cargar', await pg.evaluate(() => location.hash) === '#cargar'); }
+      if (rol === 'admin') { await pg.click('#resumenVacioCuerpo button:not(.sec)'); await pg.waitForTimeout(300); control('vacío: el botón lleva a cargar', await pg.evaluate(() => location.hash.split('?')[0]) === '#cargar'); }
       control(`sin errores de JavaScript (vacío, ${ROL[rol]})`, !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
       await pg.context().close();
     }
@@ -1376,7 +1376,7 @@ async function main() {
         await pg.click('#rsDeps a.rs-dep[data-dep]'); await pg.waitForTimeout(400);
         const titS = await pg.evaluate(() => [...document.querySelectorAll('#rsDeps a.rs-dep[data-dep]')].map(a => a.title));
         control('suelto y sin Leaflet: el cartel de la fila dice que abre Expedientes (y que la lista, no el mapa, trae lo que no se cuenta)', titS.length > 0 && titS.every(t => / en Expedientes: /.test(t) && !/mapa/.test(t)) && titS.some(t => /La lista trae también/.test(t)), titS[0]);
-        control('suelto y sin Leaflet: la fila del departamento abre su lista', await pg.evaluate(() => location.hash) === '#expedientes' && (await pg.inputValue('#fDep')) !== '', await pg.inputValue('#fDep'));
+        control('suelto y sin Leaflet: la fila del departamento abre su lista', await pg.evaluate(() => location.hash.split('?')[0]) === '#expedientes' && (await pg.inputValue('#fDep')) !== '', await pg.inputValue('#fDep'));
         control('sin errores de JavaScript (suelto)', !errores.length, errores.slice(0, 4).join(' | '));
         await ctx.close();
       } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -1537,7 +1537,7 @@ async function main() {
       for (const tecla of ['Enter', 'Space']) {
         const B = e1.burbujas.filter(b => b.partes === 1 && b.n > 1).sort((a, b) => a.n - b.n)[0];
         await pg.evaluate(k => document.querySelector(`#rsMapaL [data-burbuja="${k}"]`).focus(), B.k); await pg.keyboard.press(tecla); await pg.waitForTimeout(500);
-        const h = await pg.evaluate(() => location.hash), n = await cuantosEnLista(pg);
+        const h = await pg.evaluate(() => location.hash.split('?')[0]), n = await cuantosEnLista(pg);
         control(`con el teclado, ${tecla === 'Enter' ? 'Enter' : 'Espacio'} en una burbuja abre la lista con sus expedientes`, h === '#expedientes' && n === B.n, `${h} · ${n} / ${B.n}`);
         await irA(pg, 'resumen'); await esperarMapa(pg);
       }
@@ -1625,14 +1625,16 @@ async function main() {
       control('con un departamento abierto, al pasar a 390 px se vuelve a encuadrar', e390.dep === 'CAPITAL' && contiene(e390), `tam ${e390.tam} · vista ${e390.vista.map(x => x.toFixed(2))}`);
       control('sin errores de JavaScript (la segunda revisión de la junta, el mapa)', !pm.errores.length, pm.errores.slice(0, 3).join(' | '));
       await pm.context().close();
-      // Una burbuja tapa los puntos con parcela que caen cerca del centro de la localidad: la nota dice cuántos y que al acercar aparecen.
+      // Puntos con parcela justo en el centro de la localidad: la burbuja no los tapa (va corrida al costado, con su línea) y
+      // no queda la nota de «puntos debajo de una burbuja».  (Antes de los arreglos del chequeo, la burbuja los tapaba y la nota lo decía.)
       const B = ev.burbujas.slice().sort((a, b) => b.n - a.n)[0];
       for (let i = 0; i < 2; i++) { const r = leida('ELEGIBLE', { r: { hash: 'tapado-' + i } }); r.derivado.geo = { localidad: 'CORDOBA', dep_nombre: 'CAPITAL', lat: B.lat + 0.0004 * i, lon: B.lon }; Dm.registros.push(r); }
       const pt = await abrir(nav, { rol: 'admin', D: Dm, ancho: 1360 }); await esperarMapa(pt);
       await pt.click('#rsDeps a.rs-dep[data-dep="CAPITAL"]'); await esperarMapa(pt);
       const et = await estado(pt), diam = n => Math.round(Math.min(54, 26 + 9 * Math.log10(n)));
       const tapados = et.puntos.filter(p => et.burbujas.some(b => Math.hypot(b.x - p.x, b.y - p.y) < diam(b.n) / 2 + p.r)).length;
-      control('los puntos que quedan debajo de una burbuja: la nota dice cuántos y que al acercar aparecen', tapados >= 2 && new RegExp(`Hay ${tapados} puntos debajo de una burbuja: al acercar aparecen\\.`).test(et.nota), `${tapados} · ${et.nota}`);
+      const corrida = et.burbujas.some(b => Math.hypot(b.x - b.ax, b.y - b.ay) > 1);
+      control('puntos con parcela en el centro de la localidad: la burbuja va corrida al costado y no tapa ninguno; sin la nota de «debajo de una burbuja»', tapados === 0 && corrida && !/debajo de una burbuja/.test(et.nota), `${tapados} tapados · ${et.nota}`);
       await pt.context().close();
       // Leaflet carga pero falla al armar el mapa: queda el dibujo de respaldo, no la tarjeta vacía.
       const pf = await abrir(nav, { rol: 'veedor', D: datos({ conPlanilla: true }), ancho: 1360, fallaL: true }); await pf.waitForTimeout(600);
