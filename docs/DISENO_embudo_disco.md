@@ -1,6 +1,6 @@
 # Embudo con el disco de SIPO: diseño
 
-> **Diseño, no implementado. Fecha: 04/12/2026; revisado contra las fuentes el 05/12/2026.**
+> **Diseño, no implementado. Fecha: 04/12/2026; revisado contra las fuentes el 05/12/2026.** El diagnóstico gratis (§6) está programado desde el 06/12/2026 y se adaptó el 09/12/2026 al formato real de la entrega de SIPO (§6.2).
 
 Este documento complementa `docs/DISENO_lector_expedientes.md`, del 13/10/2026, que acá se llama **el diseño anterior**. No lo repite: cuando algo de ese diseño sigue valiendo, se remite a su sección (§). Lo que reemplaza está dicho en el §1.1.
 
@@ -14,6 +14,7 @@ Como el anterior, tiene dos públicos:
 - Los archivos van a estar en un **disco externo del Gobierno conectado a una sola computadora: la de la Escribana General.** Acá se la llama **la computadora del disco**. Todo lo que lea el disco se hace ahí.
 - El sistema principal es la versión web (GitHub Pages, datos cifrados en `datos/*.enc`), no el kit con `pierri.db` que suponía el diseño anterior.
 - La planilla de trámites (SIA) ya estima la posesión de casi todos los expedientes, y los elegibles ya se dividen en «con resolución» y «sin resolución».
+- **El 09/12/2026 se conoce el formato real de la entrega**, por el manifiesto de checksums del kit, sin bajar imágenes (son cifras agregadas, sin datos de nadie). El disco de SIPO no llegó: la entrega se está bajando con el script del kit a un disco externo (decisión 17). En la carpeta que se elige (`E:\Expedientes`) están los archivos del kit y la carpeta `EXPEDIENTES\<expediente>\`, una por expediente: **1.492.065 archivos PDF, 258 GB, 35.007 carpetas**. Unos 28.100 expedientes vienen **un PDF por cara de hoja**, frente y dorso (`0001_FrenteColor-1-1.pdf`, `0002_DorsoColor-1-1.pdf`…), y 6.888 en **un solo PDF** (`0001_<expediente>.pdf`). Las «1.492.065 páginas» del listado son esos archivos. Lo que cambia en el diagnóstico está en el §6.2.
 
 **Marcas.**
 - **[V]** verificado el 04/12/2026, y la verificación se repitió el 05/12/2026: en el código del repositorio, en la documentación de Anthropic (`platform.claude.com/docs`, consultada esos días), en MDN, en el código fuente de Chromium (`raw.githubusercontent.com`: el código, las definiciones de políticas y las traducciones), en la documentación de .NET, o con pruebas sobre PDF inventados. Lo medido con PDF inventados que no dejó registro en el repositorio va como [C].
@@ -45,7 +46,7 @@ Como el anterior, tiene dos públicos:
   - a Catastro (IDECOR), los números de cuenta de las resoluciones leídas, como hoy.
 - Desde otra computadora se ven todos los resultados. Lo que necesita el PDF se hace solo en la computadora del disco y solo con el usuario de administrador: leer y controlar con IA, mirar una página, controlar el borde a mano, elegir entre la planilla y la declaración, y la verdad a mano del piloto (3 a 4 horas). O sea, Balta frente a esa computadora y en horario de oficina.
 
-**¿Es un PDF por expediente?** Probablemente, pero no está confirmado. Lo dice el diagnóstico en la primera tarde (§6). Si hay expedientes partidos en varios archivos, el sistema los junta.
+**¿Es un PDF por expediente?** No (09/12/2026). Unos 28.100 expedientes vienen en una carpeta con un PDF por cara de hoja, frente y dorso, y 6.888 en un solo PDF. El sistema mira cada carpeta como un solo expediente, con las páginas en el orden de las fojas, y la resolución se busca en el expediente entero aunque quede repartida en varios archivos (§6.2). Los dorsos se escanearon y casi todos están en blanco: no cuentan para la ventana final ni van a la IA.
 
 **¿Se puede saber en qué páginas está la resolución sin leer todo el expediente?** Depende de una sola cosa que todavía no sabemos: **si los PDF traen texto (OCR)**.
 - **Con texto:** sí, gratis. La computadora busca las palabras de la resolución (VISTO, RESUELVE, PROTOCOLÍCESE) y no se le manda nada a la IA para encontrarla.
@@ -63,7 +64,7 @@ Lo que agrega el disco:
 3. **Confirmar con el texto del expediente que de verdad no tienen resolución.** Es gratis si hay OCR.
 
 **¿Cuánto cuesta y cuánto tarda?**
-- Primero, una pasada gratis por todo el disco, sin IA: de 1 a 3 horas según lo medido en pruebas con el programa de consola (Node). En el navegador de la computadora del disco está sin medir [C], y lo dice la muestra rápida.
+- Primero, una pasada gratis por todo el disco, sin IA: con lo medido el 09/12/2026 en Chromium sobre expedientes inventados con el formato de la entrega (un PDF por cara), unas 1,2 h con «Despacio» y unas 0,7 h con «Rápido» (3 procesos); con la lectura del disco, el listado de 1.492.065 archivos y archivos más pesados que los inventados, se da de 1 a 3 horas. En la computadora del disco lo dice la muestra rápida [C].
 - IA con OCR: entre casi nada y unos **US$ 60** como techo. Sin OCR: **US$ 31 a 59**, más unos US$ 25 si hace falta el Paso 5 (hasta 31 si el caché de las instrucciones no acierta; §3.8). Leer todas las páginas costaría US$ 310 a 1.040: el embudo existe para no hacerlo (§5).
 - Máquina: una noche con OCR; una o dos sin OCR, si la cuenta de Anthropic está en el nivel Start o más arriba (el nivel de uso que Anthropic le da a la cuenta; se ve en la consola, §5.5 y §10.1). Con OCR manda la espera de las respuestas; sin OCR, también la velocidad de subida a internet de la oficina.
 - Antes de gastar en serio, y con la autorización contestada, un piloto con 40 expedientes: menos de US$ 3 de IA y unas 3 a 4 horas de Balta verificando a mano (§7).
@@ -128,10 +129,14 @@ Ese archivo no se editó. Lo que hay que corregir en él:
 | Dato | Valor | Marca |
 |---|---|---|
 | Expedientes en el listado de SIPO | 35.007 | dato de SIPO |
-| Páginas | 1.492.065 | dato de SIPO |
-| Tamaño | unos 258 GB | dato de SIPO |
-| Páginas por expediente, promedio | 1.492.065 / 35.007 = 42,6 | [E] |
-| Bytes por página, promedio | 258 GB / 1.492.065 = 172,9 KB | [E] |
+| Archivos PDF (el listado los llama páginas) | 1.492.065, en 35.007 carpetas | dato de SIPO y manifiesto del kit (09/12/2026) |
+| Tamaño | unos 258 GB | dato de SIPO y manifiesto |
+| Expedientes en carpeta de páginas (un PDF por cara) | unos 28.100: 742.559 frentes y 742.516 dorsos «Color», 217 y 217 sin «Color», 2 frentes sin número y 2 con un número de más | manifiesto |
+| Expedientes en un solo PDF | 6.888 (`0001_<expediente>.pdf`, mediana 1,2 MB) y 98 más (`0001_<n>.pdf`) | manifiesto |
+| Archivos por expediente | promedio 1.492.065 / 35.007 = 42,6 [E]; mediana 32, percentil 90: 90, máximo 984 | manifiesto |
+| Tamaño de cada cara | frentes: mediana 210 KB (percentil 10: 104, 90: 342); dorsos: mediana 48 KB (37 y 233). El 60 % de los dorsos pesa menos de 60 KB: casi todos en blanco | manifiesto; [C] cuántos en blanco, lo dice el diagnóstico |
+| Bytes por archivo, promedio | 258 GB / 1.492.065 = 172,9 KB | [E] |
+| Fojas con contenido por expediente | menos que los archivos: la mitad de las caras de los 28.100 son dorsos, casi todos en blanco. Las cuentas del §5 que multiplican por 42,6 páginas por expediente (el peor caso, «todas las páginas») quedan altas | [E]; [C] la cifra, lo dice el diagnóstico (§6.4, puntos 5 y 7) |
 | Con resolución según la planilla | 17.759 | [sin verificar]: sale hoy de la pantalla «Planilla de trámites» |
 | Sin resolución según la planilla | 35.007 − 17.759 = 17.248, solo si la planilla y el listado son el mismo universo | [C]: no está confirmado (el diseño anterior contaba 49.668 expedientes en el SIA). Cuántos hay en la planilla y cuántos de ellos están en el disco lo dice el cruce del diagnóstico (§6.4, punto 8) |
 | Estimados sin resolución, del borde o sin fecha | 3.000, **solo como ejemplo** para las cuentas | [C]: sale hoy de Expedientes |
@@ -211,7 +216,7 @@ Aun así, Node haría **un solo paso**: mandar en Batch las páginas que la web 
 - **La IA ve solo páginas elegidas.** Lo que se paga sube cifrado a GitHub enseguida y nunca se paga dos veces.
 
 ```
-Disco (35.007 PDF) ─▶ Paso 0  Diagnóstico y lectura por texto (gratis, en la computadora)
+Disco (35.007 exp.) ─▶ Paso 0  Diagnóstico y lectura por texto (gratis, en la computadora)
                                   │
  planilla de trámites ──────────▶ Paso 1  Cruce y cola (gratis)
                                   │
@@ -259,22 +264,22 @@ Dentro de cada grupo, por número de expediente.
 
 ### 3.2 Paso 0. Diagnóstico y lectura por texto (gratis)
 
-Es una sola pasada por el disco. El detalle está en el §6. Por cada archivo:
+Es una sola pasada por el disco. El detalle está en el §6. Por cada expediente (una carpeta de páginas, mirada como un solo PDF, o un PDF suelto):
 - lo abre con pdf.js y saca el texto de cada página, que **no se guarda**;
 - mide las imágenes de cada página con pdf-lib, sin decodificarlas;
-- calcula la huella;
+- calcula la huella (de una carpeta, la de las huellas de sus archivos);
 - reconoce el expediente (§3.3);
 - si hay texto útil, ubica la resolución y la declaración jurada, y lee la resolución con las reglas de hoy (§3.4).
 
-Cuesta US$ 0 y tarda de 1 a 3 horas según lo medido en Node (§5.5); en el navegador de la computadora del disco está sin medir [C]. Primero se corre una **muestra rápida de 200 archivos** (unos minutos, sobre todo por listar los 35.007 archivos [C]), que da la velocidad real, y con ella el panel calcula las horas del total (§6.4, punto 1).
+Cuesta US$ 0 y tarda de 1 a 3 horas (lo medido en Chromium con expedientes inventados en caras da 1,2 h con «Despacio» y 0,7 h con «Rápido», sin la lectura del disco ni el listado) (§5.5). Primero se corre una **muestra rápida de 200 expedientes enteros** (unos minutos, sobre todo por listar los 1.492.065 archivos [C]), que da la velocidad real, y con ella el panel calcula las horas del total (§6.4, punto 1).
 
 ### 3.3 Paso 1. Cruce y cola (gratis)
 
 - **Qué expediente es cada archivo**, en este orden: el nombre del archivo (`canonExpediente`, `pierri_sia.js`); la ruta; el listado de SIPO; el texto de la primera página. Se anota de dónde salió (`exp_de`).
   - Hoy `expedienteDelNombre` espera `documento_<expediente>_<hash>.pdf` (`pierri_tomos.js:61-64`) [V]. Cómo nombra SIPO los archivos está por verse [C].
-- **Un expediente en varios archivos:** se ordenan por nombre y se tratan como uno solo, después de confirmar el orden con SIPO [C].
-  - Las páginas se numeran siempre dentro de cada archivo. Una ventana o un bloque nunca cruza de un archivo a otro: la ventana final sale del último archivo y, si no alcanza, sigue en el anterior como ventana aparte.
-  - La clave del pedido y `pdf_disco` usan la huella y la ruta del archivo donde están esas páginas.
+- **Un expediente en una carpeta de páginas** (la entrega real, §6.2): la carpeta es el expediente, y su nombre, el número. Sus archivos se juntan en el orden de las fojas —por el número de orden que pone el script de descarga (`0001_`); sin él, por hoja, el frente antes que el dorso— y se miran como si fueran un solo PDF con esas páginas. Las páginas se numeran en el expediente entero: **una ventana o un bloque cruza de un archivo a otro**, y la resolución de tres páginas en tres archivos es una sola. Que el orden del número de orden sea el de las fojas lo confirma la muestra rápida [C].
+  - La clave del pedido y `pdf_disco` usan la huella y la ruta de cada archivo de esas páginas (con un PDF por cara, uno por página).
+- **Un expediente en varios PDF sueltos** (otras entregas, o los PDF que no son de una carpeta de páginas): se ordenan por nombre y se juntan por el expediente después de mirarlos; ahí las páginas se numeran dentro de cada archivo y la ventana final sale del último.
 - **Lo que no se puede unir con un expediente** va a una lista aparte en el panel «Disco».
 - **Qué expedientes de la planilla no están en el disco:** siguen con el paso «Conseguir la resolución» (§4).
 - **Qué no se lee nunca:** lo ya leído, los anulados o archivados, y los que no tienen resolución y están lejos del borde.
@@ -629,9 +634,10 @@ Con OCR se hizo gratis en el Paso 0. Sin OCR, no se sabe si la planilla se equiv
 | Etapa | Cuenta | Tiempo |
 |---|---|---|
 | Leer los 258 GB del disco | A 130 MB/s (disco rígido USB 3; WD_BLACK P10, 131 MB/s medidos): 33 min. Un SSD en USB 3.2 Gen 2 (Samsung T7, hasta 1.050 MB/s): unos 4 min. A 35 MB/s (USB 2): 123 min. A 400 MB/s (SSD en USB 3.2 Gen 1): 11 min | [B] los 130 y los 1.050 MB/s; [E] los 35 y los 400 MB/s; [E] las cuentas |
-| Procesar, un proceso, en Node | 35.007 × 20 ms (sin texto) a 120 ms (con texto) = 12 a 70 min | [C: medido el 04/12/2026 con PDF inventados, sin registro en el repositorio; E el total] |
-| Procesar en el navegador | — | [C]: la muestra rápida lo mide |
-| **Diagnóstico completo** | Lectura y proceso se superponen, así que manda el más lento: con lo medido en Node, de 33 min (disco a 130 MB/s) a unas 2 h (USB 2). Se da 1 a 3 h por el listado de los 35.007 archivos, la huella y el antivirus, que no se midieron [E] | **1 a 3 h**; en el navegador, [C] |
+| Procesar en Node, la entrega real (un PDF por cara) | 1,6 ms por archivo con un proceso: 1.492.065 × 1,6 ms = 0,7 h («Despacio»). Con 3 procesos a la vez, 0,8 ms de reloj por archivo: 0,3 h («Rápido»). Abrir cada archivo con pdf-lib y pdf.js es lo que pesa: manda la cantidad de archivos, no la de expedientes | [C: medido el 09/12/2026 con `pruebas/medir_diagnostico.js --generar 80 --semilla 5 --por-pagina --ppp 150 --procesos 3`, expedientes inventados con el formato de la entrega, en una máquina de 4 núcleos; E el total] |
+| Procesar en el navegador | 2,4 ms por archivo en el proceso, 3,0 ms de reloj con «Despacio» (1 proceso): 1.492.065 × 3,0 ms = 1,2 h. Con «Rápido» (3 procesos), 1,8 ms de reloj por archivo: 0,7 h. Los archivos inventados pesan menos que los reales (frentes de 210 KB), y la carpeta de prueba está en el almacenamiento del navegador, no en un disco USB | [C: medido el 09/12/2026 en Chromium por `pruebas/prueba_panel_disco.js`, punto 24; E el total]. En la computadora del disco lo mide la muestra rápida |
+| Listar la carpeta | 1.492.065 archivos en 35.007 carpetas. Los de las carpetas de páginas se listan sin medir cada uno (se miden al mirarlos): Chrome solo recorre las carpetas | [C]: sin medir con el disco. El de una carpeta de prueba, en segundos |
+| **Diagnóstico completo** | Lectura y proceso se superponen, así que manda el más lento: el proceso en el navegador (1,2 h «Despacio», 0,7 h «Rápido») o la lectura (33 min con el disco a 130 MB/s; unas 2 h con USB 2). Falta medir el listado de 1.492.065 archivos, la huella sobre archivos reales y el antivirus | **1 a 3 h** [E]; en la computadora del disco, [C] |
 | Pedidos a la IA | unos 22.600 a 24.400 (A: 17.759 + 3.086 + 2.000 controles = 22.845; B: 17.759 + 3.086 + de 1.776 a 3.552 pedidos del 10 % = 22.621 a 24.397); con 8 a la vez y 10 a 15 s cada uno, 32 a 48 por minuto | 8 a 13 h (A: 8 a 12 h). Con 16 a la vez, 4 a 6,5 h [C], solo con OCR o con 50 Mbps: sin OCR y con 10 Mbps la subida deja pasar unas 40 ventanas por minuto (1,8 MB cada una), y mandar más pedidos a la vez no acorta nada [E]. Ojo con los tramos del 10 % (unos 54.000 tokens cada uno): 8 a la vez de esos pueden sumar 1,7 a 2,6 M tokens por minuto y tocar el límite del nivel Start [E] |
 | Límite de la API | En el nivel Start, el más bajo con límites publicados, Haiku 5.5 tiene 4.000 pedidos, 2 millones de tokens de entrada y 400.000 de salida por minuto, y las lecturas de caché no cuentan [V, `api/rate-limits`, 05/12/2026]. B manda unos 350 M sin caché, y A, en el techo, unos 360 M. Con 8 a la vez se usan 0,4 a 0,8 M por minuto. Una cuenta nueva o con poco uso puede estar en el nivel Evaluation, con límites menores que la página no detalla [V]. El nivel se ve en la consola, en Rate limits (§10.1, punto 5) | En Start o más arriba, 3 h como mínimo (3,5 h si las instrucciones no entran en caché): no es lo que frena. En Build, 1,2 h; en Scale, 0,6 h. En Evaluation, [C] |
 | Subida | §5.2 y §5.3 | B con 10 Mbps: 8 a 11 h |
@@ -645,8 +651,10 @@ Con OCR se hizo gratis en el Paso 0. Sin OCR, no se sabe si la planilla se equiv
 **En pocas palabras.**
 - Es un panel nuevo, **«Disco»**, en «Cargar y cruzar», solo para el administrador y solo en la web.
 - Anda sin clave de la API, no escribe nada en el disco externo y no manda nada a la IA.
-- Recorre todos los PDF y contesta lo que define todo lo demás: si traen OCR, cuántas páginas tienen, cómo se llaman, si cruzan con la planilla y, si hay texto, dónde está la resolución.
-- Primero una **muestra rápida de 200 archivos** (unos minutos [C]), que da la velocidad real; después **todo el disco**: de 1 a 3 horas según lo medido en pruebas con el programa de consola (Node), sin medir en el navegador [C]. Una tarde o una noche.
+- Recorre todos los expedientes y contesta lo que define todo lo demás: si traen OCR, cuántas páginas tienen, cuántas en blanco, cómo se llaman, si cruzan con la planilla y, si hay texto, dónde está la resolución.
+- Cada carpeta con un PDF por cara de hoja es **un expediente**: se mira entera, en el orden de las fojas, como si fuera un solo PDF.
+- Primero una **muestra rápida de 200 expedientes** enteros (unos minutos [C]), que da la velocidad real; después **todo el disco**: de 1 a 3 horas (lo medido en Chromium con expedientes inventados en caras da 1,2 h con «Despacio» y 0,7 h con «Rápido», sin la lectura del disco ni el listado). Una tarde o una noche.
+- Lo que no es PDF (el `config.ini` del kit, con la clave de descarga, el Excel, los `.txt`) **no se abre nunca**: solo se cuenta.
 - Se puede **pausar y seguir** cuando se quiera. Si se desconecta el disco, pausa solo y avisa.
 - Para pegar en el chat sale solo un **resumen con cifras**, sin datos de nadie. El estado de cada expediente y las lecturas por texto suben cifrados a GitHub, como todo.
 
@@ -665,21 +673,36 @@ Con OCR se hizo gratis en el Paso 0. Sin OCR, no se sabe si la planilla se equiv
 
 ### 6.2 El recorrido
 
-- Lista los archivos de todas las subcarpetas, ordenados por ruta.
-- La clave de cada archivo es la ruta relativa. Al retomar, se saltea el archivo que ya tiene registro con el mismo tamaño, la misma fecha de modificación y la misma versión de reglas.
+**La entrega real** (manifiesto del kit, 09/12/2026). Se elige `E:\Expedientes` o, si Chrome no deja, `E:\Expedientes\EXPEDIENTES`: las dos andan, y dan los mismos expedientes.
+- En la raíz, los archivos del kit: `Expedientes_uejecutora_2026-12-02.xlsx` (el listado de SIPO), `checksums_uejecutora.txt` (213 MB), **`config.ini`, con las credenciales de descarga**, `DESCARGAR_IMAGENES.bat`, `descargar_imagenes.ps1`, `LEEME.txt` y, al terminar la descarga, `_descargados.txt`, `_verificacion.txt`, `checksums_md5.txt` y `_errores.txt`. **El panel no abre ni lee nunca un archivo que no sea PDF**: los cuenta, por extensión, y nada más (lo controla `pruebas/prueba_panel_disco.js`, punto 24). El listado de SIPO se carga aparte, con su botón.
+- En `EXPEDIENTES\<expediente>\`, las páginas. El nombre de la carpeta es el número de expediente con guiones: casi todos `####-######-####`; unos pocos `####-######-####-#`, `####-#######-####`, `####-#####-####` o `####-######-###`. El último (año de tres cifras) no se reconoce: sale del listado o de la carátula.
+- Unos 28.100 expedientes vienen **un PDF por cara de hoja**, con el número de orden adelante, que pone el script de descarga: `0001_FrenteColor-1-1.pdf`, `0002_DorsoColor-1-1.pdf`, `0003_FrenteColor-2-1.pdf`… El primer número después de la cara es la hoja.
+- 6.888 vienen en **un solo PDF**: `0001_<expediente>.pdf`. Y 98, `0001_<n>.pdf`.
+
+**Las unidades.** Lo que se mira es el expediente, no el archivo (`unidadesDe`, `pierri_disco.js`):
+- **Una carpeta con archivos de páginas** (con el número de orden `0001_` adelante, o que empiezan con Frente o Dorso: `esArchivoDeCarpeta`) es un expediente. Sus archivos se ordenan con `ordenarPaginas`: por el número de orden, si está; si no, por hoja, el frente antes que el dorso, y el segundo número. Con los nombres crudos del almacenamiento de SIPO (sin `0001_`), el orden de las rutas pondría todos los dorsos primero: por eso el orden es propio, y se prueba.
+- **Cualquier otro PDF** es una unidad sola, como antes: un disco con un PDF por expediente, con otros nombres, se sigue mirando igual.
+- `diagnosticarCarpeta` mira los archivos de la carpeta **en orden, como un solo PDF con esas páginas** (`diagnosticar`, el mismo código que un PDF suelto): el texto de cada página se junta en la memoria mientras dura el expediente —como el de un PDF de 900 páginas— y se tira; nunca se guarda. Así la resolución, la declaración jurada, las cédulas, las páginas en blanco y la ventana final salen de la secuencia entera, y el mismo expediente en un PDF y partido en páginas da el mismo diagnóstico (`pruebas/prueba_diagnostico.js`, con y sin número de orden, con dorsos en blanco). Un archivo dañado, vacío o con contraseña adentro de la carpeta no corta el expediente: se mira sin esas páginas y se cuenta (`archivos_mal`). Uno que tarda más de un minuto, o una falla del programa, sí: el expediente queda «lento» o se vuelve a probar.
+- **Página en blanco:** sin texto útil y con la imagen más liviana que el 30 % de la mediana del expediente. Con frente y dorso, la mediana es la de los frentes: los dorsos, casi todos en blanco, la bajarían [C el umbral]. Un dorso en blanco no cuenta para la ventana final, para «fin» ni para «k», y no va nunca a la IA. Cada página guarda su cara (frente, dorso o no se sabe), del nombre del archivo.
+
+**El listado y la escala.**
+- Lista los archivos de todas las subcarpetas. Los PDF de las carpetas de páginas se juntan por carpeta **sin medir cada uno**: de cada carpeta quedan la ruta, cuántos archivos tiene y la firma de sus nombres (`firmaCarpeta`, una cuenta FNV), y de todas juntas, las máscaras de los nombres, cuántos frentes y dorsos y cuántos traen el número de orden (`infoPaginas`). Los demás archivos se miden uno por uno, como antes (son pocos). Medir 1.492.065 archivos en cada visita, y guardar un registro por archivo, no tendría sentido.
+- La clave de cada expediente es la ruta relativa de su carpeta (o del PDF suelto). Al retomar, se saltea el expediente que ya tiene registro con la misma versión de reglas y, si es una carpeta, la misma firma de sus nombres; si es un PDF suelto, el mismo tamaño y la misma fecha de modificación. Que un archivo de una carpeta cambie de contenido sin cambiar de nombre no se ve: la descarga verifica el MD5 de cada archivo y escribe solo en su carpeta [C].
+- Al mirar un expediente, la página le pide a Chrome sus archivos (`getFile`, sin leerlos) y se los pasa todos juntos a un proceso, que los lee de a uno.
 - **Dos modos:**
-  - **«Muestra rápida»:** 200 archivos elegidos por una cuenta fija sobre la ruta;
+  - **«Muestra rápida»:** 200 expedientes enteros, elegidos por una cuenta fija sobre la ruta de la carpeta;
   - **«Todo el disco»**.
 - **Dos velocidades:**
   - **«Despacio»:** 1 proceso, para cuando la Escribana General usa la computadora;
   - **«Rápido»:** núcleos menos uno (`navigator.hardwareConcurrency`), para la noche.
 - Cada proceso es un Web Worker con pdf.js y pdf-lib [C: cómo corre pdf.js dentro de un Worker]. En Node cada proceso usó 200 a 280 MB [C: medido el 04/12/2026 con PDF inventados, sin registro en el repositorio].
-- Un archivo que tarda más de 60 segundos se corta y queda «lento».
+- Un archivo que tarda más de 60 segundos se corta y su expediente queda «lento».
 - Pide Wake Lock mientras corre, y lo vuelve a pedir cada vez que la página se vuelve visible.
 
-### 6.3 Qué se guarda por archivo (solo en la computadora del disco)
+### 6.3 Qué se guarda por expediente (solo en la computadora del disco)
 
-- **Identificación:** ruta, tamaño, fecha de modificación, huella, tiempos en milisegundos (leer, abrir, texto, imágenes).
+Un registro por expediente (35.007, no 1.492.065), cifrado con la LLD en IndexedDB.
+- **Identificación:** ruta (de la carpeta o del PDF suelto), tamaño (de una carpeta, la suma), fecha de modificación (la más nueva), huella (de una carpeta, la de las huellas de sus archivos en orden), y de una carpeta, cuántos archivos tiene, la firma de sus nombres y cuántos no se pudieron abrir; tiempos en milisegundos (leer, abrir, texto, imágenes; de una carpeta, sumados).
 - **Expediente:** el número y de dónde salió (nombre, ruta, listado, texto o ninguno); si está en la planilla, con su grupo (con resolución, sin resolución, cerrado, borde); si está en el listado; si otro archivo tiene el mismo expediente.
 - **Apertura:** ok, dañado, con contraseña, vacío, no es PDF o lento.
 - **Contenido:**
@@ -692,25 +715,26 @@ Con OCR se hizo gratis en el Paso 0. Sin OCR, no se sabe si la planilla se equiv
   - las cédulas, las declaraciones juradas (y a cuántas páginas del principio), la cantidad de documentos con fecha.
 - **Control:** la versión de las reglas.
 
-**Por página**, como un arreglo compacto dentro del registro del archivo (unos 40 bytes por página, unos 60 MB en total [E: 1.492.065 × 40]):
+**Por página**, como un arreglo compacto dentro del registro del expediente (21 bytes por página, 28 en base64; con el resto del registro, unos 37 bytes por página en JSON [C, medido con expedientes inventados]: unos 55 MB en total [E: 1.492.065 × 37]):
 - ancho, alto y rotación;
 - caracteres de texto y calidad del OCR: 0 ninguno, 1 dudoso, 2 bueno;
 - imágenes: cantidad; de la mayor, filtro (`DCTDecode`, `JPXDecode`, `JBIG2Decode`, `CCITTFaxDecode`, `FlateDecode` u otro), ancho y alto en píxeles, bytes y ppp estimados; grises o color;
 - clase: `TEXTO`, `IMAGEN_OCR`, `IMAGEN` o `VACIA`;
-- marcas como bits: INICIO, DISPOSITIVA, FIN, ORDENA, CÉDULA, DDJJ, DOC_FECHA.
+- marcas como bits: INICIO, DISPOSITIVA, FIN, ORDENA, CÉDULA, DDJJ, DOC_FECHA;
+- la cara, por el nombre del archivo (frente, dorso o no se sabe), y si es la primera página de su archivo.
 
 **El texto no se guarda.** Si hace falta, se vuelve a sacar: tarda unos 83 ms por expediente [C: medido el 04/12/2026 en Node con PDF inventados, sin registro en el repositorio].
 
 ### 6.4 El resumen que puede salir de la computadora
 
 Solo conteos, etiquetas fijas, máscaras, nombres de columnas y familias de programas:
-1. **Equipo:** navegador y versión, núcleos, memoria (`navigator.deviceMemory`), si se pudo elegir la raíz del disco, si se obtuvo Wake Lock, MB/s (mediana y percentil 10), milisegundos por expediente (mediana y percentil 90), horas proyectadas.
-2. **Archivos:** total, PDF, otros por extensión, carpetas, profundidad máxima, GB.
-3. **Nombres:** la máscara (dígitos → `#`, letras → `a`; en el código, `/\p{L}/gu`, para tapar también las letras con tilde o cedilla [C]), con su cantidad, **solo para máscaras con 50 archivos o más**; el resto, «otros (n)». Cuántos expedientes tienen 1, 2, 3 o más archivos. Cuántos archivos no tienen expediente en el nombre.
+1. **Equipo:** navegador y versión, núcleos, memoria (`navigator.deviceMemory`), si se pudo elegir la raíz del disco, si se obtuvo Wake Lock, MB/s (mediana y percentil 10), milisegundos por expediente (mediana, percentil 90 y promedio) y por página, horas proyectadas para los expedientes del disco.
+2. **Archivos:** total, PDF, otros por extensión, carpetas, profundidad máxima, GB (de las carpetas de páginas, lo de las ya miradas). La forma de la entrega: expedientes en un solo PDF y en carpeta de páginas, con los archivos por expediente (mediana, percentil 90 y máximo); y las caras, por el nombre del archivo: frentes, dorsos, sin cara, y cuántos traen el número de orden adelante.
+3. **Nombres:** la máscara (dígitos → `#`, letras → `a`; en el código, `/\p{L}/gu`, para tapar también las letras con tilde o cedilla [C]), con su cantidad, **solo para máscaras con 50 archivos o más**; el resto, «otros (n)». De lo mirado, la ruta de cada expediente (la carpeta o el PDF); de las carpetas de páginas, los nombres de sus archivos, de todo lo listado. Cuántos expedientes tienen 1, 2, 3 o más archivos. Cuántos no tienen expediente en el nombre, y de dónde salió (la ruta, el listado, la carátula).
 4. **Apertura:** ok, dañados, con contraseña, vacíos, lentos, no PDF.
 5. **Páginas:** total; por expediente, mínimo, mediana, percentiles 90 y 99 y máximo; cuántos pasan de 36, de 100 y de 600 páginas.
 6. **Texto:** archivos `CON_TEXTO`, `PARCIAL` y `SIN_TEXTO`, separados por grupo de la planilla; páginas por clase; calidad del OCR; caracteres por página (mediana y percentil 10).
-7. **Imágenes:** filtros en porcentaje; ppp en tramos; KB por página (mediana y percentil 90); grises o color; páginas en blanco probables.
+7. **Imágenes:** filtros en porcentaje; ppp en tramos; KB por página (mediana y percentil 90); grises o color; páginas en blanco probables. Con caras: frentes y dorsos mirados, los que están en blanco probables de cada uno, y los KB de la imagen de cada uno (mediana).
 8. **Cruce:** en la planilla y en el disco, en cada uno sin el otro, por grupo; lo mismo con el listado; columnas del listado.
 9. **Resolución por texto:**
    - buscadas, encontradas, con el número o la fecha de la planilla adentro, solo cédula;
@@ -729,13 +753,13 @@ Todas las cifras del resumen van con separador de miles (1.492.065). Las máscar
 
 ### 6.5 Cortar y retomar
 
-- **Cada archivo se anota apenas termina**, en una sola transacción.
-- **«Pausar»** termina los archivos abiertos (como mucho, uno por proceso) y para.
+- **Cada expediente se anota apenas termina**, en una sola transacción.
+- **«Pausar»** termina los expedientes abiertos (como mucho, uno por proceso) y para.
 - **«Seguir»** pide de nuevo el permiso sobre la carpeta guardada (un clic en la página y «Permitir» en el cuadro de Chrome, o nada si el permiso quedó guardado entre visitas) y saltea lo hecho. Si cambió la letra de la unidad, se elige la carpeta otra vez: el avance se reconoce por la ruta relativa.
 - **La misma carpeta, siempre.** Se guarda el nombre de la carpeta elegida y un testigo: ruta y tamaño de 5 archivos fijos. Al tocar «Seguir» o «Ver la página», si la carpeta elegida no da con el testigo (es otra, o un nivel arriba o abajo), se avisa «Elegiste otra carpeta: tiene que ser {nombre}» antes de hacer nada. El nombre sale de lo que da Chrome para la carpeta, y para la raíz de una unidad puede no ser un nombre útil [C]: ahí manda el testigo. Como respaldo, cada archivo se ubica también por nombre, tamaño y huella.
 - **Si se desconecta el disco:** con tres errores de lectura seguidos (`NotFoundError` o `NotReadableError`), pausa sola y dice «Se desconectó el disco: conectalo y tocá Seguir». Esos archivos **no** se marcan como fallados.
 - **Lo que falló** se reintenta una vez al final.
-- **En pantalla:** «12.430 de 35.007 · faltan unas 2 h», en grande, y aparte «3 archivos con problemas · ver» (así quedó en el Tablero, con los cuatro pasos arriba). Cada problema va en castellano llano; la ruta se ve solo en esa pantalla.
+- **En pantalla:** «12.430 de 35.007 · 530.000 páginas · faltan unas 2 h», en grande, con el rótulo «Expedientes mirados de todo el disco», y aparte «3 expedientes con problemas · ver» (así quedó en el Tablero, con los cuatro pasos arriba). Cada problema va en castellano llano (también «un archivo no se pudo abrir: se miró sin esas páginas»); la ruta se ve solo en esa pantalla.
 - **«Guardar copia»** baja un archivo cifrado a la propia computadora, nunca a GitHub, por si se borran los datos del navegador. Incluye el diagnóstico, la verdad del piloto y los pedidos pagados sin subir. **«Cargar copia»** la vuelve a poner. Igual, rehacer el diagnóstico es gratis.
 
 ---
@@ -842,20 +866,22 @@ Con unas 15 resoluciones a ciegas los umbrales son orientativos: un solo error m
 | 14 | Autorización | Que cubra mandar a la IA de Anthropic páginas de estos expedientes. Primero las resoluciones: hoy no está confirmado que estén cubiertas (`docs/SPEC.md`, §13, ABIERTO). Además, nombradas expresamente, las que no son la resolución: las últimas páginas cuando no hay OCR y la declaración jurada, que traen datos de terceros (testigos) y pueden traer datos de salud. Falta revisar los términos de uso de datos de la API y la política de retención comercial de Anthropic (§2, punto 3). Quién la firma (ministro, UEST, EGG) queda para Balta. Sin autorización no corre nada que vaya a la IA, tampoco el piloto. Si cubre las resoluciones y no las demás páginas: con OCR, todo lo de texto sigue igual y a la IA van solo las páginas del bloque ubicado; sin OCR, no hay forma de ubicar la resolución sin mandar páginas vecinas, salvo un OCR local, que es una dependencia nueva |
 | 15 | Listado de SIPO | Al principio, solo los nombres de las columnas y cuántas tienen dato. Si trae una columna de resolución o «fallo», se decide después de ver cuánto coincide con la planilla |
 | 16 | Horario | De noche y los fines de semana, en una ventana aparte, con la opción (a) o (b) del §2; de día, en pausa o «Despacio». Con el visto bueno de la Escribana General y de Sistemas. Al terminar cada tanda, «Salir» de la web. Al terminar el relevamiento: borrar la clave de la API (dejar el campo vacío y guardar), tocar «Olvidar» en el permiso de GitHub y revocar ese token en GitHub |
-| 17 | El script de descarga de SIPO (`.bat` y `.ps1`) | No correrlo: con el disco no hace falta y nadie lo revisó |
+| 17 | El script de descarga de SIPO (`.bat` y `.ps1`) | **Cambió el 09/12/2026.** El disco de SIPO no llegó, y el script se revisó: baja solo de ese bucket, con credenciales de solo lectura; verifica el MD5 de cada archivo; escribe solo en su carpeta; y borra su archivo temporal con la clave. Se usó para bajar la entrega a un disco externo. Lo que deja en la raíz (`config.ini` con las credenciales, los `.txt`, el Excel) el panel no lo abre nunca (§6.2) |
 | 18 | Indicios documentales (boletas, boletos, cesiones) | No por ahora. Lo que los frena son las preguntas jurídicas, no la plata |
 
 ### 8.2 Preguntas para SIPO
 
-1. ¿Hay un PDF por expediente, o hay expedientes partidos en varios archivos? En ese caso, ¿cómo se ordenan?
-2. ¿Cómo se nombran los archivos? ¿El nombre trae el número de expediente, y con qué forma?
+Contestadas en parte el 09/12/2026 con el manifiesto de checksums y el listado del kit (cifras agregadas, sin datos de nadie):
+
+1. ¿Hay un PDF por expediente, o hay expedientes partidos en varios archivos? En ese caso, ¿cómo se ordenan? **Contestada:** una carpeta por expediente (35.007). Unos 28.100 vienen un PDF por cara de hoja; 6.888, en un solo PDF (y 98 más, `0001_<n>.pdf`). El orden lo da el número de orden que el script de descarga pone adelante (`0001_`); sin él, la hoja del nombre, el frente antes que el dorso (§6.2).
+2. ¿Cómo se nombran los archivos? ¿El nombre trae el número de expediente, y con qué forma? **Contestada:** el número va en la carpeta, con guiones: casi todos `####-######-####`, y unos pocos `####-######-####-#`, `####-#######-####`, `####-#####-####` y `####-######-###`. Los archivos de cada carpeta: `0001_FrenteColor-1-1.pdf`, `0002_DorsoColor-1-1.pdf`… (742.559 frentes y 742.516 dorsos «Color»; 217 y 217 sin «Color»; 2 `FrenteColor.pdf` sin números; 2 con un número de más), o `0001_<expediente>.pdf` si viene en un solo PDF.
 3. ¿Los PDF traen capa de texto (OCR)? Si no, ¿pueden generarla con su software?
-4. ¿Las páginas van en el orden de las fojas? ¿Se escanearon los dorsos en blanco?
-5. ¿Qué significa cada columna del listado? Sobre todo: ¿hay una de resolución o «fallo», la foja de la resolución, la cantidad de páginas, la fecha de digitalización?
+4. ¿Las páginas van en el orden de las fojas? ¿Se escanearon los dorsos en blanco? **En parte:** los dorsos se escanearon (742.516) y casi todos están en blanco: el 60 % pesa menos de 60 KB, contra una mediana de 210 KB de los frentes. Que el número de orden siga las fojas lo confirma la muestra rápida [C].
+5. ¿Qué significa cada columna del listado? Sobre todo: ¿hay una de resolución o «fallo», la foja de la resolución, la cantidad de páginas, la fecha de digitalización? **En parte:** las columnas son EXPEDIENTE, ASUNTO, INICIADOR, FECHA, DEPARTAMENTO, NRO_RESOLUCION (7.082 con dato, 66 de ellos «NO POSEE»), FALLO (6.414 con dato: ORDENAR 5.689, APROBAR 517, SUSPENDER 135, RECHAZAR 16, otros 57) y PATH_IMAGENES. 16 números de expediente aparecen repetidos. No hay foja de la resolución, cantidad de páginas ni fecha de digitalización. Falta que SIPO diga qué es FECHA y de dónde salen NRO_RESOLUCION y FALLO (decisión 15).
 6. ¿Las resoluciones están adentro del expediente, o algunas se escanearon aparte?
 7. ¿Los 35.007 son todos los expedientes de la UEST o solo los digitalizados?
 8. ¿Con qué escáner y a cuántos ppp se digitalizó? ¿Cada PDF trae algún índice de documentos por foja?
-9. El disco: ¿modelo, rígido o SSD, USB 2 o 3, sistema de archivos? ¿Es de solo lectura? ¿Los checksums del kit con qué algoritmo están?
+9. El disco: ¿modelo, rígido o SSD, USB 2 o 3, sistema de archivos? ¿Es de solo lectura? ¿Los checksums del kit con qué algoritmo están? **En parte:** el manifiesto trae el MD5 y el tamaño de cada archivo (MD5 no está en Web Crypto: el panel no lo verifica; lo verifica el script al bajar). El disco no llegó: la entrega se bajó a un disco externo (decisión 17), así que el modelo y la velocidad son los de ese disco.
 10. ¿Va a haber entregas nuevas o actualizaciones? ¿Cómo se reconoce un expediente nuevo o rehecho?
 11. ¿Hay condiciones de uso o de confidencialidad para estos archivos?
 
@@ -864,7 +890,7 @@ Con unas 15 resoluciones a ciegas los umbrales son orientativos: un solo error m
 1. ¿Están fijadas en Chrome (o en Edge) `DefaultFileSystemReadGuardSetting`, `FileSystemReadBlockedForUrls` o `AllowFileSelectionDialogs`? Si la primera está en 2, ¿pueden agregar el sitio a `FileSystemReadAskForUrls`? (§2)
 2. ¿Hay pestañas dormidas o ahorro de memoria fijados por política? En Edge, si la opción está prendida, las pestañas se duermen a las 2 horas (`SleepingTabsEnabled` y `SleepingTabsTimeout`) [B]. Para la corrida con la sesión bloqueada (§2, opción b): ¿pueden fijar `IntensiveWakeUpThrottlingEnabled` en deshabilitada en esa computadora?
 3. ¿Esa computadora se suspende, se bloquea o se reinicia para actualizarse de noche? ¿Puede quedar prendida?
-4. ¿El antivirus revisa cada archivo que se lee? Con 35.007 archivos puede frenar la lectura.
+4. ¿El antivirus revisa cada archivo que se lee? Con 1.492.065 archivos puede frenar la lectura.
 5. ¿Cuál es la velocidad real de subida de la oficina?
 6. ¿Hay salida a `api.anthropic.com`, `api.github.com`, `github.io` e `idecor-ws.mapascordoba.gob.ar` (Catastro) desde esa computadora? Si Catastro está bloqueado no traba nada: queda para el botón «Catastro».
 7. Solo para el plan B: ¿se puede instalar Node?
@@ -896,7 +922,7 @@ Siguen abiertas en el §13.A del diseño anterior (la 29, en el §13.D). Este di
 | La computadora se suspende, se apaga o Windows se reinicia | Al volver, el panel en pausa, con el avance | Hay que volver a ingresar (la sesión vive solo en memoria), tocar «Seguir» y dar el permiso. Primero sube lo pagado pendiente | Lo gratis en curso. Lo pagado en vuelo: unos US$ 0,02 |
 | Se cierra la pestaña, o el navegador la descarta | Lo mismo | Lo mismo: las respuestas ya están en IndexedDB | Lo mismo |
 | La pestaña se frena oculta o con la sesión bloqueada | En el piloto: «anoche: 40 de 600 por hora» | El trabajo avanza con lecturas y respuestas, no con temporizadores. Wake Lock solo con la opción (a) del §2 | Tiempo. Si no se resuelve: la opción (a), en una oficina cerrada con llave; que Sistemas apague el freno con `IntensiveWakeUpThrottlingEnabled` (§2); o el plan B |
-| Chrome o Edge no dejan elegir `E:\` | «No se puede abrir esta carpeta», con el botón «Elegir otra carpeta» (§2) | Primero, elegir la subcarpeta donde están los PDF. Si tampoco: `<input webkitdirectory>`, con dos limitaciones que el panel avisa en castellano llano antes de abrir el selector. Una: Chrome pregunta «¿Deseas cargar 35.007 archivos a este sitio?» («Esta acción cargará todos los archivos de "{carpeta}". Hazlo únicamente si el sitio es de confianza.»), con el botón «Cargar»; con Chrome en español de España dice «subir» [V, traducciones de Chromium; C qué idioma tiene esa máquina]. No se sube nada y hay que tocar «Cargar»: el botón marcado es Cancelar, y Enter cancela. El cuadro sale después de que Chrome lista los 35.007 archivos, así que puede tardar. Dos: hay que volver a elegir la carpeta cada vez que se abre la web y después de cada desconexión | Si tampoco anda: Sistemas, o el plan B |
+| Chrome o Edge no dejan elegir `E:\` | «No se puede abrir esta carpeta», con el botón «Elegir otra carpeta» (§2) | Primero, elegir la subcarpeta donde están los PDF. Si tampoco: `<input webkitdirectory>`, con dos limitaciones que el panel avisa en castellano llano antes de abrir el selector. Una: Chrome pregunta «¿Deseas cargar 1.492.065 archivos a este sitio?» («Esta acción cargará todos los archivos de "{carpeta}". Hazlo únicamente si el sitio es de confianza.»), con el botón «Cargar»; con Chrome en español de España dice «subir» [V, traducciones de Chromium; C qué idioma tiene esa máquina]. No se sube nada y hay que tocar «Cargar»: el botón marcado es Cancelar, y Enter cancela. El cuadro sale después de que Chrome lista los 1.492.065 archivos, así que puede tardar. Dos: hay que volver a elegir la carpeta cada vez que se abre la web y después de cada desconexión | Si tampoco anda: Sistemas, o el plan B |
 | La IA se niega o el PDF le da error | «La IA no la leyó: {se negó, el PDF no se pudo procesar}» | Un reintento con Haiku 4.5 si se negó; si no, queda en Leer, a mano | Un pedido |
 | La API está saturada, o se llega al límite por minuto o al de rampa (429, 529) | «Anthropic está saturado: sigue solo en 10 minutos» | Si viene `retry-after`, se espera eso. Si no, 5 intentos en unos 46 s, como hoy; después, una espera larga de hasta 15 minutos (código nuevo) y, si sigue, pausa. Con `ramp_limit_exceeded`, baja los pedidos a la vez y los vuelve a subir de a poco [V, `api/rate-limits`] | Tiempo |
 | Se llega a un límite de gasto en Anthropic: el del Workspace o uno propio de la organización (400 `invalid_request_error`, «You have reached your specified … API usage limits»), o el tope mensual del nivel (429 `enforced_spend_limit_reached`, sin `retry-after`) | «Se llegó al límite de gasto de Anthropic: pausado» | Pausa enseguida, sin reintentar y sin marcar ningún expediente. Hoy ese 400 se toma como «la API rechazó el PDF» (`pierri_tomos.js:255`; el texto no es el de «credit balance» que atrapa `:249`) y el expediente se saltea (`web/pierri_web.js:1330`): con el código de hoy, cada expediente de la cola quedaría en Leer, a mano. Para seguir hay que subir el límite en la consola; el tope del nivel vuelve solo el 1.º del mes siguiente [V, `api/rate-limits`] | Nada |
@@ -933,13 +959,13 @@ Siguen abiertas en el §13.A del diseño anterior (la 29, en el §13.D). Este di
 3. **Pedir la autorización** (condición 1): que cubra las resoluciones, que hoy no está confirmado, y que nombre expresamente las páginas que no son la resolución (las últimas páginas cuando no hay OCR, y la declaración jurada), con sus datos de terceros y los datos de salud que puedan aparecer; y revisar los términos de uso de datos de la API. Puede servir lo que dice la documentación de Anthropic, citado en inglés y con la fecha de consulta (05/12/2026): “Retained data is never used for model training without your express permission”; “Even with ZDR or HIPAA arrangements in place, Anthropic may retain data where required by law or where it has been flagged by Anthropic’s automated trust and safety systems. As a result, if a chat or session is flagged, Anthropic may retain inputs and outputs for up to 2 years” (`manage-claude/api-and-data-retention`); y “Batch processing stores request and response data for up to 29 days after batch creation” (`build-with-claude/batch-processing`). No decir que no se retiene por defecto hasta leer la política de retención comercial (`privacy.claude.com`), a la que esa misma página remite: según resúmenes del buscador, dice 30 días [B]. El 05/12/2026 no se pudo abrir desde la sesión de Claude Code: hay que permitir ese dominio en la red de la sesión, o que Balta la abra en su navegador, **antes de mandar el pedido**. Si piden retención cero, avisar antes de aceptarla: con ella la web no puede llamar a la IA (§2).
 4. **Hablar con Sistemas** (§8.3) **y con la Escribana General** (horario, perfil aparte en su computadora, la opción para la noche del §2 y los controles a mano en horario de oficina).
 5. **Anthropic:** un Workspace para este trabajo, con límite de gasto de US$ 110 (decisión 13), una clave nueva, y ver en qué nivel está la cuenta: en la consola, en Rate limits (`platform.claude.com/spending/rate-limits`). Con Start o más arriba, el límite por minuto no frena (§5.5). Si dice Evaluation, los límites son menores que los publicados: anotar los que muestra esa página (sobre todo los tokens de entrada por minuto) y avisar antes del piloto.
-6. **Tener a mano el zip del 02/12** con el listado de SIPO. No correr el `.bat` ni el `.ps1`.
+6. **Tener a mano el zip del 02/12** con el listado de SIPO. El `.bat` y el `.ps1` se revisaron y se usaron para bajar la entrega a un disco externo (decisión 17).
 7. **El día que llega el disco, en la computadora del disco, antes de nada.** Son comandos que solo leen. Se abre PowerShell (menú Inicio, escribir «PowerShell»). Donde dice `E:` va la letra que Windows le dio al disco.
    - Qué disco es (modelo y tamaño). Si contesta «Access to a CIM resource was not available to the client», se saltea: puede pedir administrador [C], y no hace falta pedirlo por esto. Si en tipo dice «Unspecified», el tipo no se sabe; tampoco dice si el puerto es USB 2 o 3. La velocidad real la mide el panel «Disco»:
      ```
      Get-PhysicalDisk | Select-Object FriendlyName, MediaType, BusType, Size
      ```
-   - Cuántos PDF hay y cuánto pesan (con 35.007 archivos puede tardar unos minutos):
+   - Cuántos PDF hay y cuánto pesan (con 1.492.065 archivos puede tardar bastante):
      ```
      Get-ChildItem E:\ -Recurse -File -Filter *.pdf | Measure-Object Length -Sum -Average -Maximum
      ```
@@ -951,13 +977,13 @@ Siguen abiertas en el §13.A del diseño anterior (la 29, en el §13.D). Este di
 
    El resultado de estos comandos se puede pegar en el chat. **No pegar en ningún lado nombres de archivo sin tapar**: traen números de expediente.
 8. **En el perfil «Relevamiento»**, ingresar como administrador y cargar en Configuración el token propio de esa computadora y la clave del Workspace (§2, Credenciales).
-9. **Cuando el panel «Disco» esté programado:** entrar a la web con el usuario de administrador, en el perfil «Relevamiento»; correr la muestra rápida (unos minutos) y después «Todo el disco» una tarde o una noche. Copiar el resumen y pegarlo en el chat.
+9. **Con el panel «Disco» (ya programado):** entrar a la web con el usuario de administrador, en el perfil «Relevamiento»; elegir `E:\Expedientes` (o `E:\Expedientes\EXPEDIENTES`); correr la muestra rápida (200 expedientes, unos minutos) y después «Todo el disco» una tarde o una noche. Copiar el resumen y pegarlo en el chat.
 10. **Piloto:** solo con la autorización contestada (punto 3). Unas 3 a 4 horas de verificación a mano (§7).
 11. **Aprobar el presupuesto** con los números del piloto y arrancar de noche.
 
 ### 10.2 Lo que se puede programar ya, antes de tener el disco
 
-**Hecho el 06/12/2026:** los puntos 2, 3 y 4 —el modo expediente, `perfilarPdf` (en `pierri_disco.js`, solo para la web: el kit no lo usa todavía) y el panel «Disco» con el diagnóstico—, con sus pruebas en `pruebas/`. También el 400 y el 429 del límite de gasto, que ahora cortan la cola en «Leer con IA» (parte del punto 6). La regresión con `banco_pruebas_texto.js` queda para la máquina de Balta, que es donde vive. Lo demás de esta lista sigue pendiente.
+**Hecho el 06/12/2026:** los puntos 2, 3 y 4 —el modo expediente, `perfilarPdf` (en `pierri_disco.js`, solo para la web: el kit no lo usa todavía) y el panel «Disco» con el diagnóstico—, con sus pruebas en `pruebas/`. **El 09/12/2026**, el diagnóstico se adaptó al formato real de la entrega (§6.2): el expediente en carpeta de páginas como unidad, el orden de las caras, la resolución entre archivos, la página en blanco con la mediana de los frentes, la muestra de expedientes, el listado sin medir cada archivo, y el generador con `--por-pagina` para medir y probar con ese formato. También el 400 y el 429 del límite de gasto, que ahora cortan la cola en «Leer con IA» (parte del punto 6). La regresión con `banco_pruebas_texto.js` queda para la máquina de Balta, que es donde vive. Lo demás de esta lista sigue pendiente.
 
 Todo se prueba con PDF inventados de 43 páginas, con y sin capa de texto, en los ocho casos del relevamiento: con resolución al final, en el medio, con cédula, sin resolución, con una nota que cita el art. 1, con la resolución sin OCR, solo imágenes, y solo la resolución con OCR. Va en orden: cada punto sirve aunque no se haga el siguiente.
 
@@ -979,7 +1005,7 @@ Todo se prueba con PDF inventados de 43 páginas, con y sin capa de texto, en lo
 ### 10.3 Lo que espera al disco
 
 - El diagnóstico real y sus umbrales: texto útil, página en blanco, calidad del OCR.
-- Cómo se llaman los archivos, y si `canonExpediente` los reconoce.
+- Si la carpeta de cada expediente se reconoce (`canonExpediente`): la forma es conocida desde el 09/12/2026, y la del año de tres cifras no se reconoce.
 - K, la ventana del principio, las instrucciones, esfuerzo y pensamiento: el piloto.
 - La velocidad de pdf.js en un Worker del navegador de esa computadora.
 - Si la raíz del disco se puede elegir, si el permiso se conserva y si la pestaña aguanta una noche.
