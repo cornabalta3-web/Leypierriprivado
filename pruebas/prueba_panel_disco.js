@@ -24,17 +24,23 @@
  * rápida y todo el disco terminan y cada archivo coincide con el manifiesto; el resumen pasa su control y se puede copiar;
  * pausar y seguir no repite nada; una desconexión (getFile tira NotFoundError) pausa sin marcar fallas; una segunda pestaña
  * avisa; un archivo que no contesta o que tarda queda «lento»; recargar a mitad de camino no pierde lo mirado y «Seguir»
- * retoma; en IndexedDB no hay nada sin cifrar salvo la referencia a la carpeta; a GitHub solo va la escritura de la
- * bóveda; no hay errores de JavaScript; y la pantalla se lee en claro, en oscuro, ancha y a 390 px. Y los cortes de la
- * noche: un proceso que no arranca porque no bajó pdf.js (o su worker) no cuelga la corrida ni deja todo «dañado»; con
- * otros procesos andando, uno que no arranca no la para; lo que estaba abierto cuando se cayó la página se vuelve a probar
+ * retoma; en IndexedDB no hay nada sin cifrar salvo la referencia a la carpeta (y las claves HMAC de lo que falta subir);
+ * a la rama principal de GitHub solo va la escritura de la bóveda, y lo mirado va cifrado a la rama «disco»; no hay
+ * errores de JavaScript; y la pantalla se lee en claro, en oscuro, ancha y a 390 px. Y los cortes de la noche: un
+ * proceso que no arranca porque no bajó pdf.js (o su worker) no cuelga la corrida ni deja todo «dañado»; con otros
+ * procesos andando, uno que no arranca no la para; lo que estaba abierto cuando se cayó la página se vuelve a probar
  * de a uno; un archivo que Chrome no entrega nunca no la traba; un disco que se cuelga mientras se lista la carpeta (al
  * medir los archivos o al recorrer las subcarpetas) se corta a los 20 s; la carpeta elegida de la otra manera no da «se
  * desconectó» por tres archivos ilegibles, tampoco en la primera corrida; dos toques seguidos no dicen «otra pestaña»; y
  * una parte de «Todo el disco» no se resume ni se proyecta como si fuera la muestra. Y «Revisar a ojo»: la muestra es la
  * de pierri_disco.js y no cambia al recargar; «Ver la página» muestra la página que marcó el texto, en un PDF suelto y en
  * una carpeta de páginas (también con un archivo dañado, y con la carpeta guardada después de recargar); las respuestas
- * quedan cifradas y siguen al recargar; el resumen suma el recuento y pasa el control; y a la red no va nada nuevo.
+ * quedan cifradas y siguen al recargar; el resumen suma el recuento y pasa el control; y a la red va solo el guardado en
+ * el sistema. Y «En el sistema» (punto 25): dos computadoras (dos contextos de Chromium, cada uno con su IndexedDB) contra el
+ * mismo GitHub falso. A mira y contesta; B abre sin haber mirado nada y ve las mismas cifras, la misma muestra, las mismas
+ * respuestas y el mismo resumen (también armado de nuevo en B, sin el disco); lo subido está cifrado; con GitHub caído
+ * queda pendiente, el panel lo dice y al volver sube; con GitHub lento, mirar no se frena; las dos mirando y contestando a
+ * la vez no pierden nada; las partes se vuelven a armar; y borrar solo acá o también en el sistema.
  *
  * Uso (en la carpeta del sistema):
  *   node pruebas/prueba_panel_disco.js
@@ -139,11 +145,19 @@ function githubFalso(OWNER, REPO) {
     const a = G.trees.get(c.tree), b = p ? G.trees.get(p.tree) : new Map();
     return [...new Set([...a.keys(), ...b.keys()])].filter(k => a.get(k) !== b.get(k)).sort();
   };
+  /** Los commits de una rama, del último al primero (por el primer padre). */
+  G.historia = rama => { const out = []; for (let id = G.refs.get(rama); id; id = (G.commits.get(id).parents || [])[0]) out.push(id); return out; };
+  /** El árbol de la punta de una rama: ruta → contenido. */
+  G.arbolDe = rama => { const id = G.refs.get(rama); const t = id ? G.trees.get(G.commits.get(id).tree) : new Map(); return new Map([...t].map(([r, b]) => [r, G.blobs.get(b)])); };
+  G.caido = false;   // GitHub no contesta (se corta la conexión): cada pedido falla enseguida
+  G.lento = 0;       // ms de espera antes de contestar cada pedido
   const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS', 'access-control-expose-headers': '*' };
   G.ruta = async route => {
     const q = route.request(), url = new URL(q.url()), metodo = q.method();
     const json = (status, cuerpo) => route.fulfill({ status, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: JSON.stringify(cuerpo) });
     if (metodo === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    if (G.caido) { G.cortados = (G.cortados || 0) + 1; return route.abort('internetdisconnected'); }
+    if (G.lento) await new Promise(ok => setTimeout(ok, G.lento));
     const pre = `/repos/${OWNER}/${REPO}`;
     G.pedidos.push({ metodo, ruta: url.pathname.replace(pre, '') });
     if (!url.pathname.startsWith(pre)) return json(404, { message: 'Not Found' });
@@ -170,7 +184,7 @@ function githubFalso(OWNER, REPO) {
     if (p === '/git/commits' && metodo === 'POST') return json(201, { sha: commit(c.tree, c.parents || [], c.message) });
     if ((m = p.match(/^\/git\/refs\/heads\/(.+)$/)) && metodo === 'PATCH') {
       const rama = decodeURIComponent(m[1]), actual = G.refs.get(rama), k = G.commits.get(c.sha);
-      if (!k || (actual && k.parents[0] !== actual && !c.force)) return json(422, { message: 'Update is not a fast forward' });
+      if (!k || (actual && k.parents[0] !== actual && !c.force)) { G.rechazos = (G.rechazos || 0) + 1; return json(422, { message: 'Update is not a fast forward' }); }
       G.refs.set(rama, c.sha); G.mensajes.push(k.message); return json(200, { object: { sha: c.sha } });
     }
     if (p === '/git/refs' && metodo === 'POST') {
@@ -284,6 +298,10 @@ function ganchos() {
     };
   }
   window.__discoCarpetaDePrueba = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('disco');
+  // El guardado en el sistema, con los tiempos achicados: cada 40 expedientes (o cada minuto), las respuestas a los 4 s, y
+  // los reintentos enseguida.
+  // Con 6 partes o más se vuelven a armar (de verdad, 60): pasa varias veces en la prueba.
+  window.__discoSistemaPrueba = { cadaExpedientes: 40, cadaMs: 60000, respuestasMs: 4000, ajustesMs: 300, reintentosMs: [1500, 3000], juntarPartes: 6 };
 }
 
 // ───────────────────────────── En la página ─────────────────────────────
@@ -370,7 +388,7 @@ async function main() {
     // Playwright usa la ÚLTIMA ruta que coincide: primero la que corta todo, después lo permitido.
     await ctx.route('**/*', r => r.abort());
     const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.txt': 'text/plain' };
-    await ctx.route(BASE + '**', route => {
+    const rutaSitio = route => {
       const u = new URL(route.request().url());
       const rel = decodeURIComponent(u.pathname.slice(`/${REPO}/`.length)) || 'index.html';
       if (rel.startsWith('datos/')) {   // lo publicado: la rama principal del GitHub falso
@@ -381,7 +399,8 @@ async function main() {
       const [raiz, f] = rel.startsWith('__pdf/') ? [dirPdf, path.join(dirPdf, rel.slice(6))] : [sitio, path.join(sitio, rel)];
       if (!f.startsWith(raiz + path.sep) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return route.fulfill({ status: 404, body: '' });
       return route.fulfill({ status: 200, headers: { 'content-type': TIPOS[path.extname(f).toLowerCase()] || 'application/octet-stream' }, body: fs.readFileSync(f) });
-    });
+    };
+    await ctx.route(BASE + '**', rutaSitio);
     // Un corte de red al abrir un proceso: el script del proceso (mientras CORTAR.worker), o los próximos pedidos de pdf.js
     // o de su worker (CORTAR.pdf, CORTAR.pdfWorker: cuántos). Lo demás pasa a la ruta del sitio.
     const CORTAR = { worker: false, pdf: 0, pdfWorker: 0, cortados: 0 };
@@ -413,6 +432,13 @@ async function main() {
     const textoEstado = pg => pg.$eval('#discoEstado', e => e.textContent);
     // «Elegir la carpeta otra vez» y «Borrar» van plegados en «Más opciones» (hasta elegir la carpeta, el botón está en el paso 1).
     const abrirMas = pg => pg.evaluate(() => { document.getElementById('discoMas').open = true; });
+    // «Borrar el diagnóstico…»: la pregunta se abre en «Más opciones», con las dos opciones. Sin decir nada, en el sistema
+    // también (cada parte de la prueba empieza de cero).
+    async function borrarDiagnostico(pg, soloAca) {
+      await abrirMas(pg);
+      if (await pg.$eval('#discoBorrarCaja', e => e.classList.contains('oculto'))) await pg.click('#btnDiscoBorrar');
+      await pg.click(soloAca ? '#btnDiscoBorrarAca' : '#btnDiscoBorrarSistema');
+    }
     const aviso = pg => pg.$eval('#aviso', e => e.textContent.trim());
     async function ingresar(pg, usuario, clave, navegar) {
       if (navegar !== false) await pg.goto(BASE + 'index.html');
@@ -508,7 +534,7 @@ async function main() {
       await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
       await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.archivos === n; }, DISCO.length);
       f = await foto(pg);
-      const nuevos = G.mensajes.slice(msjDisco);
+      const nuevos = G.mensajes.slice(msjDisco).filter(m => !/^Diagnóstico del disco/.test(m));   // lo listado va al sistema (punto 25)
       const idLld = [...G.commits.entries()].filter(([, c]) => c.message === 'Llave del disco').map(([id]) => id);
       control('la LLD se guarda con un solo commit, que cambia solo la bóveda',
         nuevos.length === 1 && nuevos[0] === 'Llave del disco' && idLld.length === 1 && JSON.stringify(G.cambios(idLld[0])) === '["datos/admin.enc"]',
@@ -776,12 +802,15 @@ async function main() {
 
       // 15. IndexedDB, mirado desde afuera: nada sin cifrar salvo la referencia a la carpeta.
       const idb = await pg.evaluate(mirarIndexedDB);
-      const ajustesOk = idb.ajustes.claves.every(k => /^(control|carpeta|archivos|carpetas|listado|resumen|preferencias|ultima|en_curso|revision)$/.test(k));
+      const ajustesOk = idb.ajustes.claves.every(k => /^(control|carpeta|archivos|carpetas|listado|resumen|preferencias|ultima|en_curso|revision|sistema)$/.test(k));
       control('IndexedDB: cada archivo es un sobre cifrado con una clave HMAC, sin la ruta',
         idb.archivos.cuantos === PDFS.length + 2 && idb.archivos.sobres === idb.archivos.cuantos && idb.archivos.claves.every(k => /^[0-9a-f]{64}$/.test(k)) && idb.archivos.legibles === 0,
         `${idb.archivos.cuantos} sobres · formas ${JSON.stringify(idb.archivos.formas)} · legibles ${idb.archivos.legibles}`);
       control('IndexedDB: los ajustes, cifrados', ajustesOk && idb.ajustes.sobres === idb.ajustes.cuantos && idb.ajustes.legibles === 0, `${JSON.stringify(idb.ajustes.claves)}`);
-      control('IndexedDB: sin cifrar solo la referencia a la carpeta y el sello (un número al azar)', JSON.stringify(idb.almacenes) === '["ajustes","archivos","carpeta"]' && JSON.stringify(idb.carpeta.claves) === '["carpeta","sello"]'
+      // «subir»: lo que falta guardar en el sistema, con la misma clave HMAC que el registro y sin nada adentro (un 1).
+      control('IndexedDB: lo que falta subir al sistema, solo con la clave HMAC', idb.subir.claves.every(k => /^[0-9a-f]{64}$/.test(k) && idb.archivos.claves.includes(k)) && JSON.stringify(idb.subir.formas).replace('[]', '["number"]') === '["number"]',
+        `${idb.subir.cuantos} marcas · ${JSON.stringify(idb.subir.formas)}`);
+      control('IndexedDB: sin cifrar solo la referencia a la carpeta y el sello (un número al azar)', JSON.stringify(idb.almacenes) === '["ajustes","archivos","carpeta","subir"]' && JSON.stringify(idb.carpeta.claves) === '["carpeta","sello"]'
         && idb.carpeta.textos.length === 1 && /^(en_curso:)?[0-9a-f]{16}$/.test(idb.carpeta.textos[0])
         && JSON.stringify(idb.carpeta.handles) === '["directory:disco"]' && JSON.stringify(idb.bases) === '["pierri_disco"]' && idb.storage === 0,
         `almacenes ${JSON.stringify(idb.almacenes)} · carpeta ${JSON.stringify(idb.carpeta.handles)} · bases ${JSON.stringify(idb.bases)}`);
@@ -790,6 +819,7 @@ async function main() {
       // Nada se corre de costado ni se encima.
       await pg.click('#discoVer');
       await pg.evaluate(() => { document.getElementById('discoMas').open = true; const v = document.getElementById('discoResumenVer'); if (v) v.open = true; });
+      await pg.click('#btnDiscoBorrar');   // la pregunta de borrar, abierta: también se mide (y sale en las capturas)
       const medir = () => pg.evaluate(() => {
         const caja = document.getElementById('cajaDisco'), w = document.documentElement.clientWidth, fuera = [], encimados = [];
         const enScroll = e => !!e.closest('pre, .tabla-scroll');
@@ -828,13 +858,15 @@ async function main() {
       await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro'));
       await pg.setViewportSize({ width: 1360, height: 950 });
       await pg.click('#discoVer');
+      await pg.click('#btnDiscoBorrarNo');
+      control('«Cancelar» cierra la pregunta de borrar sin borrar nada', await pg.$eval('#discoBorrarCaja', e => e.classList.contains('oculto')) && (await foto(pg)).mirados === PDFS.length + 2);
 
       // 16b. Revisar a ojo, con PDF sueltos y la planilla: la muestra fija (la de pierri_disco.js sobre lo mismo), «Ver la
       // página» con la página que marcó el texto, pasar páginas, las respuestas (cifradas, y siguen al recargar) y el
-      // recuento en el resumen, que pasa el control. A GitHub no va nada (lo controla también el punto 18).
-      const ghOjo = G.pedidos.length, redOjo = red.length;
-      control('«Revisar a ojo» se ve con lo mirado, plegado, y dice que las páginas se ven solo acá y que sale solo el recuento',
-        await pg.$eval('#discoOjo', e => !e.classList.contains('oculto') && !e.open && /solo en esta computadora/.test(e.textContent) && /Lo único que sale es el recuento/.test(e.textContent)));
+      // recuento en el resumen, que pasa el control. A GitHub van solo al sistema (la rama «disco»), cifradas.
+      const ghOjo = G.pedidos.length, redOjo = red.length, cOjo = G.commits.size, mainOjo = G.refs.get('main');
+      control('«Revisar a ojo» se ve con lo mirado, plegado, y dice que las páginas se ven solo acá, que las respuestas van cifradas al sistema y al resumen solo el recuento',
+        await pg.$eval('#discoOjo', e => !e.classList.contains('oculto') && !e.open && /solo en esta computadora/.test(e.textContent) && /respuestas se guardan cifradas en el sistema; al resumen va solo el recuento/.test(e.textContent)));
       await abrirOjo(pg);
       const ojo1 = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
       const esperadaOjo = D.muestraRevision([...REG.values()], { planilla: PLANILLA_PAGINA, listado: LISTADO }, {});
@@ -941,16 +973,24 @@ async function main() {
           && /- D\. [^\n]*· sí 1 · no 0/.test(p14) && /- E\. [^\n]*· sí, está 1 · no está 0 · no sé 0 · sin responder \d+ · dónde estaba, contando desde el principio: 1 a 6: 1 · 7 a 12: 0/.test(p14)
           && !expsOjo.some(e => p14.includes(e) || p14.includes(e.split(/[-/]/)[1])) && !/p[áa]gina \d/.test(p14),
         p14.split('\n').slice(0, 8).join(' | ').slice(0, 500));
+      // A la red: solo GitHub. Las respuestas (y el resumen nuevo) van al sistema: commits en la rama «disco», que tocan solo
+      // datos/disco/, y la rama principal no cambia.
+      await esperar(pg, () => { const s = window.PIERRI_WEB.disco.foto().sistema; return s.estado === 'listo' && !s.respuestas && !s.otros.length && !s.expedientes; }, null, 60000);
       const redDelOjo = red.slice(redOjo).filter(q => q.host !== new URL(BASE).host && !/fonts\./.test(q.host));
-      control('revisar a ojo: a la red no va nada nuevo (a GitHub, solo lo de volver a entrar, sin escribir)', !G.pedidos.slice(ghOjo).some(escribe) && redDelOjo.every(q => q.host === 'api.github.com' && q.metodo === 'GET'),
-        `${G.pedidos.slice(ghOjo).filter(escribe).length} escrituras · ${[...new Set(redDelOjo.map(q => q.metodo + ' ' + q.host))].join(', ')}`);
+      const commitsOjo = [...G.commits.keys()].slice(cOjo), enDisco = new Set(G.historia('disco'));
+      const patchOjo = G.pedidos.slice(ghOjo).filter(p => p.metodo === 'PATCH').map(p => p.ruta);
+      control('revisar a ojo: a la red, solo GitHub; las respuestas van al sistema (la rama «disco», solo datos/disco/), y la rama principal no cambia',
+        redDelOjo.every(q => q.host === 'api.github.com') && commitsOjo.length >= 1 && commitsOjo.every(id => enDisco.has(id) && G.commits.get(id).message === 'Diagnóstico del disco' && G.cambios(id).every(r => /^datos\/disco\/(\d{6}|indice|archivos|carpetas|listado)\.enc$/.test(r)))
+          && patchOjo.every(r => r === '/git/refs/heads/disco') && G.refs.get('main') === mainOjo,
+        `${commitsOjo.length} commits · ${[...new Set(commitsOjo.flatMap(id => G.cambios(id)))].join(', ')} · ${[...new Set(redDelOjo.map(q => q.metodo + ' ' + q.host))].join(', ')}`);
       await pg.evaluate(() => { document.getElementById('discoOjo').open = false; });
 
-      // 17. Borrar el diagnóstico de esta computadora. La LLD queda: al volver a elegir la carpeta no se crea otra.
-      await abrirMas(pg); await pg.click('#btnDiscoBorrar');
+      // 17. Borrar el diagnóstico de esta computadora y del sistema. La LLD queda: al volver a elegir la carpeta no se crea otra.
+      await borrarDiagnostico(pg);
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
       const quedan = await pg.evaluate(() => new Promise(ok => { const r = indexedDB.open('pierri_disco'); r.onsuccess = () => { const t = r.result.transaction('archivos'); const k = t.objectStore('archivos').count(); t.oncomplete = () => { ok(k.result); r.result.close(); }; }; }));
-      control('borrar: no queda nada mirado', quedan === 0 && /Se borró/.test((await foto(pg)).mensaje));
+      control('borrar: no queda nada mirado, ni acá ni en el sistema (en la rama «disco» queda solo el índice, vacío)', quedan === 0 && /Se borró el diagnóstico de esta computadora y del sistema/.test((await foto(pg)).mensaje)
+        && JSON.stringify([...G.arbolDe('disco').keys()]) === '["datos/disco/indice.enc"]', [...G.arbolDe('disco').keys()].join(', '));
       control('borrar: el resumen de antes ya no se ve', await pg.$eval('#discoResumen', e => e.innerHTML.trim() === '' && !e.querySelector('#btnDiscoCopiar')));
       // Mientras mide la carpeta no hay «Pausar»: «Salir» dice que espere, no que pause. (Cada archivo tarda un poco en medirse.)
       await pg.evaluate(() => { window.__demoraGetFile = 300; document.getElementById('aviso').innerHTML = ''; });
@@ -977,10 +1017,16 @@ async function main() {
       }
       control('la LLD se creó una sola vez en toda la prueba', G.mensajes.filter(m => m === 'Llave del disco').length === 1 && [...G.commits.values()].filter(x => x.message === 'Llave del disco').length === 1);
 
-      // 18. A GitHub solo fue la escritura de la bóveda: en lo del disco, los cuatro pedidos de ese commit y nada más.
+      // 18. A la rama principal (la que se publica) solo fue la escritura de la bóveda; lo mirado, a la rama «disco», que no
+      // se publica, y ahí solo archivos de datos/disco/ con nombres sin datos.
       const escrituras = G.pedidos.slice(ghDisco, ghFinDisco).filter(escribe).concat(G.pedidos.slice(ghRotado).filter(escribe));
-      control('a GitHub solo va la escritura de la bóveda', JSON.stringify(escrituras.map(p => p.metodo + ' ' + p.ruta.replace(/\/[0-9a-f]{40}$/, ''))) === JSON.stringify(['POST /git/blobs', 'POST /git/trees', 'POST /git/commits', 'PATCH /git/refs/heads/main']),
-        escrituras.map(p => p.metodo + ' ' + p.ruta).join(', '));
+      const deMain = G.historia('main').map(id => G.commits.get(id).message), deDisco = G.historia('disco');
+      control('a la rama principal solo va la escritura de la bóveda; lo mirado, a la rama «disco»',
+        !deMain.some(m => /Diagnóstico del disco/.test(m)) && deMain.filter(m => m === 'Llave del disco').length === 1
+          && escrituras.filter(p => p.metodo === 'PATCH').every(p => /^\/git\/refs\/heads\/(main|disco)$/.test(p.ruta))
+          && escrituras.filter(p => p.ruta === '/git/refs/heads/main').length === 1
+          && deDisco.length > 0 && deDisco.every(id => /^Diagnóstico del disco(: borrado)?$/.test(G.commits.get(id).message) && G.cambios(id).every(r => /^datos\/disco\/(\d{6}|indice|archivos|carpetas|listado)\.enc$/.test(r))),
+        `main: ${deMain.length} commits · disco: ${deDisco.length} commits · ${[...new Set(escrituras.map(p => p.metodo + ' ' + p.ruta.replace(/\/[0-9a-f]{40}$/, '')))].join(', ')}`);
 
       // 21. La noche en «Rápido», sobre la carpeta recién elegida: la página se cae con varios archivos abiertos (los
       // procesos se quedan con uno cada uno, sin contestar, y se recarga).
@@ -1041,7 +1087,7 @@ async function main() {
 
       // 23. La carpeta de los casos fijos, elegida de la otra manera, Todo el disco, Despacio. Al empezar no baja pdf.js
       // tres veces: no arranca y se pausa con el aviso de la red.
-      await abrirMas(pg); await pg.click('#btnDiscoBorrar');
+      await borrarDiagnostico(pg);
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
       await pg.evaluate(() => { window.__discoCarpetaDePrueba = null; window.showDirectoryPicker = undefined; });
       await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
@@ -1128,7 +1174,7 @@ async function main() {
       const kit = Object.keys(G8.KIT);
       const REGENT = {};
       for (const [cual, raizOpfs, prefijo] of [['la carpeta de arriba (E:\\Expedientes)', 'entrega', 'EXPEDIENTES/'], ['la subcarpeta EXPEDIENTES', 'entrega/EXPEDIENTES', '']]) {
-        await abrirMas(pg); await pg.click('#btnDiscoBorrar');
+        await borrarDiagnostico(pg);
         await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
         await pg.evaluate(r => {
           window.__discoCarpetaDePrueba = async () => { let d = await navigator.storage.getDirectory(); for (const p of r.split('/')) d = await d.getDirectoryHandle(p); return d; };
@@ -1233,6 +1279,214 @@ async function main() {
       const quitar = r => { const x = Object.assign({}, r); for (const k of ['ruta', 'ms', 'procesos', 'nombre']) delete x[k]; return JSON.stringify(x); };
       const distintas24 = r1 && r2 ? Object.keys(r1).filter(k => !r2[k] || quitar(r1[k]) !== quitar(r2[k])) : ['sin registros'];
       control('la entrega: elegir E:\\Expedientes o E:\\Expedientes\\EXPEDIENTES da el mismo diagnóstico de cada expediente', !distintas24.length, distintas24.slice(0, 4).join(', '));
+
+      // 25. En el sistema: dos computadoras (dos contextos del navegador, cada uno con su IndexedDB y su carpeta) contra el
+      // mismo GitHub falso. A (esta pestaña) mira la muestra rápida: mientras mira se guarda cada tanto; a mitad de camino
+      // GitHub se cae (queda pendiente, el panel lo dice y mirar no se frena) y vuelve (sube solo); con GitHub lento, mirar
+      // tampoco se frena. A contesta casos de la revisión (varios seguidos son un solo guardado) y arma el resumen. B abre
+      // sin haber mirado nada y ve las mismas cifras, la misma muestra, las mismas respuestas y el mismo resumen; sin el
+      // disco, lo dice. Lo subido está cifrado. Las dos miran y contestan a la vez y nada se pierde. Borrar solo en B lo
+      // vuelve a traer; borrar en el sistema desde A lo borra también en B.
+      const cap = nombre => (o.capturas ? path.join(o.capturas, nombre) : null);
+      const sis = pg => pg.evaluate(() => window.PIERRI_WEB.disco.foto().sistema);
+      const lineaSis = pg => pg.$eval('#discoSistema', e => (e.classList.contains('oculto') ? '' : e.textContent.trim()));
+      const sisAlDia = (pg, ms) => esperar(pg, () => { const s = window.PIERRI_WEB.disco.foto().sistema; return s.estado === 'listo' && !s.expedientes && !s.respuestas && !s.otros.length && !!s.ok; }, null, ms || 90000);
+      await pg.evaluate(() => Object.assign(window, { __tragar: null, __retener: false, __demora: 0, __ilegibles: null, __desconectado: false, __desconectarTras: null, __colgar: null, __caer: false, __registros: {}, __rutas: [], __mandados: 0 }));
+      await pg.evaluate(() => { document.getElementById('discoOjo').open = false; });
+      await borrarDiagnostico(pg);
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
+      const SIS_A = DISCO.filter(x => !x.dst.startsWith('aparte/'));
+      await pg.evaluate(async () => { try { await (await navigator.storage.getDirectory()).removeEntry('sis', { recursive: true }); } catch (e) { /* no estaba */ } });
+      await copiarAOpfs(pg, SIS_A, 'sis');
+      await pg.evaluate(() => { window.__discoCarpetaDePrueba = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('sis'); });
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
+      await esperar(pg, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.archivos === n; }, SIS_A.length);
+      await pg.click('[data-disco-modo="muestra"]'); await pg.click('[data-disco-vel="despacio"]');
+      await pg.evaluate(() => { window.__demora = 30; });
+      const commits0 = G.historia('disco').length;
+      await pg.click('#btnDiscoCorrer');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.hechos >= 45 && !!f.sistema.ok && f.sistema.estado === 'listo'; }, null, 120000);
+      f = await foto(pg);
+      control('sistema: mientras mira, lo mirado se guarda en el sistema cada tanto (cada 40 en la prueba), sin esperar al final',
+        f.estado === 'trabajando' && G.historia('disco').length > commits0 && f.sistema.expedientes < 45, `${f.hechos} mirados · ${f.sistema.expedientes} sin guardar · ${G.historia('disco').length - commits0} commits`);
+      // GitHub se cae: lo que se mira queda pendiente, el panel lo dice y mirar sigue.
+      G.caido = true;
+      const hCaido = (await foto(pg)).hechos;
+      await esperar(pg, h => { const f = window.PIERRI_WEB.disco.foto(); return f.sistema.estado === 'error' && f.hechos >= h + 45; }, hCaido, 120000);
+      f = await foto(pg);
+      const lineaCaido = await lineaSis(pg);
+      control('sistema: con GitHub caído, mirar sigue y lo mirado queda pendiente; el panel lo dice en una línea',
+        f.estado === 'trabajando' && f.hechos >= hCaido + 45 && f.sistema.expedientes >= 40 && /^Sin guardar en el sistema: [\d.]+ expedientes, se reintenta solo\.$/.test(lineaCaido)
+          && await pg.$eval('#discoSistema', e => e.classList.contains('ds-mal')),
+        `${f.hechos} mirados · «${lineaCaido}»`);
+      if (o.capturas) {
+        for (const tema of ['claro', 'oscuro']) {
+          await pg.evaluate(t => document.documentElement.setAttribute('data-tema', t), tema);
+          await pg.locator('#cajaDisco .disco-avance').screenshot({ path: cap(`sistema_sin_guardar_${tema}_ancho.png`) });
+        }
+        await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro'));
+      }
+      // Vuelve GitHub: lo pendiente sube solo (el reintento), sin tocar nada.
+      G.caido = false;
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.sistema.estado === 'listo' && f.sistema.expedientes < 40; }, null, 60000);
+      f = await foto(pg);
+      control('sistema: cuando GitHub vuelve, lo pendiente sube solo', f.sistema.estado === 'listo' && f.sistema.expedientes < 40 && /^Guardado en el sistema hace un momento/.test(await lineaSis(pg)),
+        `${f.sistema.expedientes} sin guardar · «${await lineaSis(pg)}» · ${G.cortados || 0} pedidos cortados mientras estuvo caído`);
+      // GitHub lento: mientras sube, mirar sigue.
+      G.lento = 1500;
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().sistema.estado === 'subiendo', null, 120000);
+      const hSube = (await foto(pg)).hechos;
+      await pg.waitForTimeout(4000);
+      const fSube = await foto(pg);
+      control('sistema: con GitHub lento, mirar no espera a la subida', fSube.sistema.estado === 'subiendo' && fSube.hechos >= hSube + 5, `${fSube.hechos - hSube} mirados en 4 s mientras subía`);
+      G.lento = 0;
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.hechos === f.total && f.resumen && f.resumen.modo === 'muestra'; }, null, 300000);
+      await sisAlDia(pg);
+      // La revisión: seis respuestas seguidas no son seis guardados (la espera corta las junta; como mucho se cruza el
+      // guardado de cada tanto); después, el resumen con el recuento.
+      await abrirOjo(pg);
+      const ojoA = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
+      const casosA = ojoA.casos.filter(c => c.tipo === 'pagina').slice(0, 6);
+      const cResp = G.historia('disco').length;
+      for (const [i, c] of casosA.entries()) await pg.evaluate(([id, r]) => window.PIERRI_WEB.disco.responder(id, { r }), [c.id, ['si', 'no', 'nose'][i % 3]]);
+      await sisAlDia(pg);
+      control('sistema: seis respuestas seguidas de la revisión no son seis guardados (uno, o dos si se cruza el de cada tanto)', casosA.length === 6 && G.historia('disco').length - cResp >= 1 && G.historia('disco').length - cResp <= 2,
+        `${G.historia('disco').length - cResp} commits`);
+      await pg.evaluate(() => { document.getElementById('discoOjo').open = false; });
+      await pg.click('#btnDiscoResumen');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.resumen && f.resumen.firma === f.firma && /\n14\. Revisión a ojo/.test(f.resumen.texto || ''); }, null, 120000);
+      await sisAlDia(pg);
+      const fA = await foto(pg), revA = await pg.evaluate(() => window.PIERRI_WEB.disco.revision()), lineaA = await textoEstado(pg);
+      if (o.capturas) {
+        for (const [ancho, alto] of [[1360, 950], [390, 900]]) {
+          await pg.setViewportSize({ width: ancho, height: alto });
+          for (const tema of ['claro', 'oscuro']) {
+            await pg.evaluate(t => document.documentElement.setAttribute('data-tema', t), tema);
+            await pg.waitForTimeout(100);
+            await pg.locator('#cajaDisco .disco-avance').screenshot({ path: cap(`sistema_guardado_${tema}_${ancho === 390 ? '390' : 'ancho'}.png`) });
+          }
+        }
+        await pg.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro'));
+        await pg.setViewportSize({ width: 1360, height: 950 });
+      }
+
+      // B: otra computadora, sin nada mirado. Entra, carga el permiso de GitHub de esa computadora y abre la caja.
+      const ctxB = await nav.newContext({ viewport: { width: 1360, height: 950 }, colorScheme: 'light' });
+      ctxB.on('request', q => { if (anotarRed && /^https?:/.test(q.url())) { const u = new URL(q.url()); red.push({ host: u.host, ruta: u.pathname, metodo: q.method() }); } });
+      await ctxB.route('**/*', r => r.abort());
+      await ctxB.route(BASE + '**', rutaSitio);
+      await ctxB.route('https://api.github.com/**', G.ruta);
+      await ctxB.addInitScript(ganchos);
+      const pgB = await ctxB.newPage(); vigilar(pgB, 'computadora B');
+      try {
+        await ingresar(pgB, USUARIO, CLAVE2);
+        await pgB.evaluate(() => window.PIERRI_WEB.api('/api/web/token', { method: 'POST', body: JSON.stringify({ token: 'token-falso-de-prueba' }) }));
+        await aCargar(pgB);
+        await esperar(pgB, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === n && f.sistema.estado === 'listo'; }, fA.mirados, 120000);
+        const fB = await foto(pgB);
+        const cifras = x => JSON.stringify({ mirados: x.mirados, hechos: x.hechos, total: x.total, paginas: x.paginas, problemas: x.problemas, lista: x.listaProblemas, expedientes: x.expedientes,
+          archivos: x.archivos, pdfs: x.pdfs, modo: x.modo, firma: x.firma, revisadas: x.revisadas, msArchivo: x.msArchivo, alAzar: x.alAzar, carpeta: x.carpeta, listado: x.listado });
+        control('sistema: B, sin haber mirado nada, ve las mismas cifras que A', cifras(fB) === cifras(fA) && (await textoEstado(pgB)) === lineaA,
+          `A ${fA.mirados} mirados, ${fA.paginas} páginas · B ${fB.mirados}, ${fB.paginas} · «${await textoEstado(pgB)}»`);
+        const revB = await pgB.evaluate(() => window.PIERRI_WEB.disco.revision());
+        control('sistema: B ve la misma muestra de la revisión y las mismas respuestas', JSON.stringify(revB.casos.map(c => [c.id, c.respuesta])) === JSON.stringify(revA.casos.map(c => [c.id, c.respuesta])) && revB.respuestas === 6,
+          `${revB.casos.length} casos, ${revB.respuestas} respuestas`);
+        control('sistema: B ve el mismo resumen (texto idéntico) y no está «de antes»', fB.resumen && fA.resumen && fB.resumen.texto === fA.resumen.texto && fB.resumen.firma === fB.firma
+          && (await pgB.$eval('#discoResumenTexto', e => e.textContent)) === fA.resumen.texto && !(await pgB.$('#discoResumenViejo')));
+        await pgB.click('#btnDiscoResumen');
+        await esperar(pgB, en => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.resumen && f.resumen.en !== en; }, fB.resumen.en, 120000);
+        const reB = (await foto(pgB)).resumen;
+        control('sistema: armado de nuevo en B (sin el disco), el resumen sale con el mismo texto', reB.ok && reB.texto === fA.resumen.texto,
+          reB.ok ? (reB.texto.split('\n').find((l, i) => l !== fA.resumen.texto.split('\n')[i]) || 'igual') : JSON.stringify(reB.problemas));
+        const verB = await pgB.evaluate(id => window.PIERRI_WEB.disco.pagina(id, 0).then(() => 'la leyó', e => e.message), revB.casos[0].id);
+        control('sistema: B sin el disco lo dice: el paso 1, «Seguir» apagado y «Ver la página» con el aviso',
+          fB.sinDiscoAca && /el disco está en otra computadora/.test(await pgB.$eval('#discoCarpeta', e => e.textContent)) && await pgB.$eval('#btnDiscoCorrer', b => b.disabled)
+            && /^El disco está enchufado en otra computadora: acá se ve lo guardado en el sistema\. Para ver la página, enchufalo en esta/.test(verB),
+          verB);
+        if (o.capturas) await pgB.locator('#cajaDisco').screenshot({ path: cap('sistema_computadora_B_claro_ancho.png') });
+
+        // Lo subido: cifrado. Ni un expediente, ni una ruta, ni un nombre de archivo en los cuerpos ni en los nombres.
+        const exps = new Set(MAN.archivos.map(a => a.expediente).filter(Boolean).concat(manEnt.archivos.map(a => a.expediente).filter(Boolean)));
+        const subidos = new Map(), nombres = new Set(), mensajes = new Set();
+        for (const id of G.historia('disco')) {
+          mensajes.add(G.commits.get(id).message);
+          for (const [r, b] of G.trees.get(G.commits.get(id).tree)) { nombres.add(r); subidos.set(b, G.blobs.get(b).toString('utf8')); }
+        }
+        const legibles = [...subidos.values()].filter(t => {
+          let j = null; try { j = JSON.parse(t); } catch (e) { return true; }
+          if (!j || JSON.stringify(Object.keys(j).sort()) !== '["datos","iv","v"]') return true;
+          return /\.pdf|EXPEDIENTES|"ruta"|documento|fijos\//i.test(t) || [...exps].some(e => t.includes(e) || t.includes(e.replace(/-/g, '')));
+        });
+        control('sistema: lo subido está cifrado (sobres con iv y datos), sin un expediente, una ruta ni un nombre de archivo, tampoco en los nombres ni en los commits',
+          subidos.size > 5 && !legibles.length && [...nombres].every(r => /^datos\/disco\/(\d{6}|indice|archivos|carpetas|listado)\.enc$/.test(r))
+            && [...mensajes].every(m => /^Diagnóstico del disco(: borrado)?$/.test(m)),
+          `${subidos.size} archivos subidos · ${legibles.length} legibles · nombres ${[...nombres].map(r => r.replace(/\d{6}/, 'NNNNNN')).filter((x, i, a) => a.indexOf(x) === i).join(', ')}`);
+
+        // Las dos miran a la vez (B con su copia del mismo disco) y contestan a la vez: nada se pierde.
+        await pgB.evaluate(async () => { try { await (await navigator.storage.getDirectory()).removeEntry('sis', { recursive: true }); } catch (e) { /* no estaba */ } });
+        await copiarAOpfs(pgB, SIS_A, 'sis');
+        await pgB.evaluate(() => { window.__discoCarpetaDePrueba = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('sis'); });
+        await pgB.click('#btnDiscoCarpeta');
+        await esperar(pgB, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.archivos === n && !f.sinDiscoAca; }, SIS_A.length);
+        G.lento = 300; G.rechazos = 0;
+        for (const p of [pg, pgB]) { await p.click('[data-disco-modo="todo"]'); await p.click('[data-disco-vel="despacio"]'); await p.evaluate(() => { window.__demora = 20; }); }
+        await Promise.all([pg.click('#btnDiscoCorrer'), pgB.click('#btnDiscoCorrer')]);
+        const todos = (await foto(pg)).expedientes;
+        for (const p of [pg, pgB]) await esperar(p, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.hechos === n; }, todos, 300000);
+        // Contestan a la vez casos distintos.
+        const casosAB = revA.casos.filter(c => !c.respuesta).slice(0, 2);
+        await Promise.all([pg.evaluate(id => window.PIERRI_WEB.disco.responder(id, { r: 'si' }), casosAB[0].id), pgB.evaluate(id => window.PIERRI_WEB.disco.responder(id, { r: 'no' }), casosAB[1].id)]);
+        for (let i = 0; i < 3; i++) for (const p of [pg, pgB]) { await sisAlDia(p, 120000); await p.evaluate(() => window.PIERRI_WEB.disco.sincronizar()); }
+        G.lento = 0;
+        const [fA2, fB2] = [await foto(pg), await foto(pgB)];
+        const [rA2, rB2] = [await pg.evaluate(() => window.PIERRI_WEB.disco.revision()), await pgB.evaluate(() => window.PIERRI_WEB.disco.revision())];
+        const respuestas = r => JSON.stringify(r.casos.filter(c => c.respuesta).map(c => [c.id, c.respuesta.r]));
+        control('sistema: las dos mirando y contestando a la vez, nada se pierde (las dos terminan con todo y con las ocho respuestas)',
+          fA2.mirados === todos && fB2.mirados === todos && cifras(fA2) === cifras(fB2) && rA2.respuestas === 8 && respuestas(rA2) === respuestas(rB2),
+          `A ${fA2.mirados}, B ${fB2.mirados} de ${todos} · respuestas A ${rA2.respuestas}, B ${rB2.respuestas} · ${G.rechazos} veces GitHub rechazó un guardado por otro en el medio`);
+        control('sistema: hubo guardados cruzados (GitHub rechazó uno porque el otro guardó en el medio) y se volvieron a armar', G.rechazos >= 1, `${G.rechazos} rechazos`);
+        // Con muchas partes, una computadora que tiene todo (sin corrida) las vuelve a armar y borra las viejas; las dos siguen igual.
+        await pg.evaluate(() => window.PIERRI_WEB.disco.sincronizar()); await pgB.evaluate(() => window.PIERRI_WEB.disco.sincronizar());
+        const juntadas = G.historia('disco').filter(id => G.commits.get(id).message === 'Diagnóstico del disco' && G.cambios(id).some(r => /\/\d{6}\.enc$/.test(r) && !G.trees.get(G.commits.get(id).tree).has(r)));
+        const partesHoy = [...G.arbolDe('disco').keys()].filter(r => /\/\d{6}\.enc$/.test(r)).length;
+        const [fA2b, fB2b] = [await foto(pg), await foto(pgB)];
+        control('sistema: con muchas partes, se vuelven a armar (y se borran las viejas) sin perder nada', juntadas.length >= 1 && partesHoy < 6 && cifras(fA2b) === cifras(fA2) && cifras(fB2b) === cifras(fA2),
+          `${juntadas.length} veces · hoy ${partesHoy} partes`);
+
+        // Borrar: la pregunta, en claro y oscuro, ancha y a 390 px.
+        await abrirMas(pgB); await pgB.click('#btnDiscoBorrar');
+        control('borrar: la pregunta ofrece «Solo en esta computadora» y «En esta computadora y en el sistema»',
+          await pgB.$eval('#discoBorrarCaja', e => !e.classList.contains('oculto') && /Solo en esta computadora/.test(e.textContent) && /En esta computadora y en el sistema/.test(e.textContent) && /se vuelve a traer/.test(e.textContent)));
+        if (o.capturas) {
+          for (const [ancho, alto] of [[1360, 950], [390, 900]]) {
+            await pgB.setViewportSize({ width: ancho, height: alto });
+            for (const tema of ['claro', 'oscuro']) {
+              await pgB.evaluate(t => document.documentElement.setAttribute('data-tema', t), tema);
+              await pgB.waitForTimeout(100);
+              await pgB.locator('#discoMas').screenshot({ path: cap(`borrar_${tema}_${ancho === 390 ? '390' : 'ancho'}.png`) });
+            }
+          }
+          await pgB.evaluate(() => document.documentElement.setAttribute('data-tema', 'claro'));
+          await pgB.setViewportSize({ width: 1360, height: 950 });
+        }
+        // Solo en B: lo guardado en el sistema queda y vuelve.
+        const arbolAntes = JSON.stringify([...G.arbolDe('disco').keys()]);
+        await pgB.click('#btnDiscoBorrarAca');
+        await esperar(pgB, () => /^Se borró el diagnóstico de esta computadora\./.test(window.PIERRI_WEB.disco.foto().mensaje), null, 60000);
+        const traidoDeNuevo = await pgB.evaluate(() => window.__registrosCorrida);   // ningún proceso miró nada: vino del sistema
+        await esperar(pgB, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === n && f.sistema.estado === 'listo'; }, todos, 120000);
+        const fB3 = await foto(pgB);
+        control('borrar solo en esta computadora: en el sistema no se toca nada y se vuelve a traer', JSON.stringify([...G.arbolDe('disco').keys()]) === arbolAntes && cifras(fB3).replace(/"carpeta":[^}]*}/, '') === cifras(fA2).replace(/"carpeta":[^}]*}/, '')
+          && /Lo guardado en el sistema se vuelve a traer/.test(fB3.mensaje) && (await pgB.evaluate(() => window.__registrosCorrida)) === traidoDeNuevo && fB3.sinDiscoAca, fB3.mensaje);
+        // En el sistema, desde A: B lo borra cuando vuelve a abrir.
+        await borrarDiagnostico(pg);
+        await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0 && !f.carpeta; });
+        await pgB.evaluate(() => window.PIERRI_WEB.disco.sincronizar());
+        await esperar(pgB, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.mirados === 0; }, null, 60000);
+        const fB4 = await foto(pgB);
+        control('borrar en el sistema desde A: B lo borra también al volver a abrir, y lo dice', fB4.mirados === 0 && !fB4.carpeta && /desde otra computadora: también se borró de esta/.test(fB4.mensaje)
+          && JSON.stringify([...G.arbolDe('disco').keys()]) === '["datos/disco/indice.enc"]', fB4.mensaje);
+      } finally { await ctxB.close().catch(() => {}); }
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));
       if (o.capturas) { try { fs.mkdirSync(o.capturas, { recursive: true }); await pg.screenshot({ path: path.join(o.capturas, 'falla.png'), fullPage: true }); } catch (x) { /* sin captura */ } }
