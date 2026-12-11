@@ -21,6 +21,7 @@ const path = require('path');
 const G = require('./generar_expedientes.js');
 const T = require('../pierri_tomos.js');
 const X = require('../pierri_texto.js');
+const D = require('../pierri_disco.js');
 const Lector = require('../pierri_lector.js');
 
 const fallas = [];
@@ -28,6 +29,8 @@ let bien = 0;
 function controlar(cond, que) { if (cond) bien++; else fallas.push(que); return cond; }
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const desde1 = lista => lista.map(u => [u.desde + 1, u.hasta + 1]);
+/** La declaración jurada del corte, con la regla de pierri_disco.js (fuera de la resolución, las de trámite y las cédulas). */
+const ddjjDelCorte = r => D.paginaDdjj(r.marcas, r.unidades.concat(r.tramite, r.cedulas).map(u => [u.desde, u.hasta]));
 const isoDe = f => { const [d, m, a] = f.split('/'); return `${a}-${m}-${d}`; };
 
 // ───────────────────────────── Reglas sueltas, sin PDF ─────────────────────────────
@@ -275,10 +278,14 @@ async function expedientes(dir, opciones) {
     const enUnidad = new Set(); for (const u of r.unidades) for (let p = u.desde; p <= u.hasta; p++) enUnidad.add(p);
     controlar(r.resto.length + enUnidad.size === pags.length && r.resto.every(p => !enUnidad.has(p)), `${nombre}: el resto no cuadra con la resolución`);
     controlar(r.marcas.length === pags.length, `${nombre}: faltan marcas`);
-    // La declaración jurada: la primera página marcada, en el primer tercio.
-    if (a.ddjj && a.ddjj.con_texto) {
-      const p = r.marcas.findIndex(m => m & T.MARCAS.DDJJ);
-      controlar(p + 1 === a.ddjj.pagina && p < pags.length / 3, `${nombre}: declaración jurada en la página ${p + 1}, se esperaba ${a.ddjj.pagina}`);
+    // La declaración jurada: la primera página marcada en el primer tercio que no es de la resolución ni de una cédula.
+    const pdj = ddjjDelCorte(r);
+    if (a.ddjj && a.ddjj.con_texto) controlar(pdj + 1 === a.ddjj.pagina && pdj < pags.length / 3, `${nombre}: declaración jurada en la página ${pdj + 1}, se esperaba ${a.ddjj.pagina}`);
+    else controlar(pdj < 0, `${nombre}: encontró una declaración jurada en la página ${pdj + 1} que no está (o no tiene texto)`);
+    // En los cortos, la resolución cae en el primer tercio y nombra la declaración: la regla anterior la tomaba por ella.
+    if (G.CORTAS.includes(a.caso)) {
+      const vieja = r.marcas.findIndex(m => m & T.MARCAS.DDJJ);
+      controlar(vieja + 1 === a.resolucion.desde && vieja < pags.length / 3, `${nombre}: la resolución tendría que tener la marca de la declaración (${vieja + 1})`);
     }
     const docs = r.marcas.map((m, p) => m & T.MARCAS.DOC_FECHA ? p + 1 : -1).filter(p => p > 0);
     controlar(igual(docs, a.doc_fecha), `${nombre}: documentos con fecha ${JSON.stringify(docs)}, se esperaba ${JSON.stringify(a.doc_fecha)}`);
@@ -323,15 +330,14 @@ async function enCaras(dir, man) {
     controlar(igual(desde1(r.unidades), doble(e.unidades)), `${nombre}: resolución ${JSON.stringify(desde1(r.unidades))}, se esperaba ${JSON.stringify(doble(e.unidades))}`);
     controlar(igual(desde1(r.cedulas), doble(e.cedulas)), `${nombre}: cédulas ${JSON.stringify(desde1(r.cedulas))}, se esperaba ${JSON.stringify(doble(e.cedulas))}`);
     controlar(igual(desde1(r.tramite), doble(e.tramite)), `${nombre}: de trámite ${JSON.stringify(desde1(r.tramite))}, se esperaba ${JSON.stringify(doble(e.tramite))}`);
-    if (a.ddjj && a.ddjj.con_texto) {
-      const p = r.marcas.findIndex(m => m & T.MARCAS.DDJJ);
-      controlar(p + 1 === 2 * a.ddjj.pagina - 1 && p < caras.length / 3, `${nombre}: declaración jurada en la página ${p + 1}`);
-    }
+    const pdj = ddjjDelCorte(r);
+    if (a.ddjj && a.ddjj.con_texto) controlar(pdj + 1 === 2 * a.ddjj.pagina - 1 && pdj < caras.length / 3, `${nombre}: declaración jurada en la página ${pdj + 1}`);
+    else controlar(pdj < 0, `${nombre}: encontró una declaración jurada en la página ${pdj + 1} que no está`);
     const docs = r.marcas.map((m, p) => m & T.MARCAS.DOC_FECHA ? p + 1 : -1).filter(p => p > 0);
     controlar(igual(docs, a.doc_fecha.map(p => 2 * p - 1)), `${nombre}: documentos con fecha ${JSON.stringify(docs)}`);
     n++;
   }
-  controlar(n >= 13, `en caras: se probaron ${n} expedientes`);
+  controlar(n >= 15, `en caras: se probaron ${n} expedientes`);
 }
 
 // ───────────────────────────── El arreglo de motivoModelo ─────────────────────────────
@@ -368,7 +374,7 @@ function limiteDeGasto() {
   try {
     const { man: manFijos, vistos } = await expedientes(path.join(dir, 'fijos'), {});
     await enCaras(path.join(dir, 'fijos'), manFijos);
-    for (const caso of G.OCHO) controlar(vistos.has(caso), `el caso ${caso} (${G.CASOS[caso]}) no pasó`);
+    for (const caso of G.OCHO.concat(G.CORTAS)) controlar(vistos.has(caso), `el caso ${caso} (${G.CASOS[caso]}) no pasó`);
     if (op.cantidad) await expedientes(path.join(dir, 'mezcla'), op);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   if (fallas.length) {

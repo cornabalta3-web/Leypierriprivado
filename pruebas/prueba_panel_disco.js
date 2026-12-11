@@ -113,7 +113,8 @@ async function prepararPdf(dir) {
     const p = path.join(dir, sub, 'manifiesto.json');
     if (!fs.existsSync(p)) return null;
     const m = JSON.parse(fs.readFileSync(p, 'utf8'));
-    return m.semilla === o.semilla && (m.primero || 0) === (o.primero || 0) && (o.cantidad ? m.cantidad === o.cantidad : true) ? m : null;
+    // Los fijos, con los cortos (agregados después): si no están, se vuelven a generar.
+    return m.semilla === o.semilla && (m.primero || 0) === (o.primero || 0) && (o.cantidad ? m.cantidad === o.cantidad : m.archivos.some(a => a.caso === 'RES_CORTA')) ? m : null;
   };
   let mezcla = hecho('mezcla', MEZCLA), fijos = hecho('fijos', FIJOS);
   if (!mezcla) { fs.rmSync(path.join(dir, 'mezcla'), { recursive: true, force: true }); mezcla = await G8.generar(Object.assign({ salida: path.join(dir, 'mezcla') }, MEZCLA)); }
@@ -924,6 +925,25 @@ async function main() {
       const fuera = await pg.evaluate(id => window.PIERRI_WEB.disco.pagina(id, 99999).then(() => 'la buscó', e => e.message), cE.id);
       const malP = await pg.evaluate(id => window.PIERRI_WEB.disco.responder(id, { r: 'si', p: 99999 }).then(() => 'la guardó', e => e.message), cE.id);
       control('revisar a ojo: una página fuera del expediente no se busca ni se guarda', /tiene [\d.]+ páginas/.test(fuera) && /tiene que ser un número del 1 al/.test(malP), `${fuera} · ${malP}`);
+      // H: la fecha de posesión de una resolución leída entera. Sin abrir el caso no se contesta (la fecha se lee del disco
+      // al abrirlo); «Ver la página» lee la fecha, muestra la página donde aparece y la pregunta la dice; la respuesta va con
+      // la fecha (cifrada, como las demás) y al resumen solo el recuento.
+      const cH = casoDe('H', c => (porRuta.get(c.rutas[0]) || {}).posesion);
+      const sinVer = await pg.evaluate(id => window.PIERRI_WEB.disco.responder(id, { r: 'si' }).then(() => 'la guardó', e => e.message), cH.id);
+      const mH = porRuta.get(cH.rutas[0]);
+      const fechaH = (() => { const [d, m, a] = mH.posesion.al.split('/'); const f = new Date(Date.UTC(Number(a) - mH.posesion.anios, Number(m) - 1, Number(d))); return f.toISOString().slice(0, 10); })();
+      const dmaH = fechaH.split('-').reverse().join('/');
+      await pg.click(selOjo(cH.id) + ' [data-ojo-ver]');
+      await esperarHoja(pg, cH.desde + 1);
+      const preguntaH = await pg.$eval('#ojoVisor .ojo-preg b', e => e.textContent), txH = await textoDePagina(pg, cH.id, cH.desde);
+      control('revisar a ojo, H: sin abrir el caso no se contesta; «Ver la página» lee la fecha del disco y muestra la página de la resolución donde aparece, con la fecha en la pregunta',
+        /Primero tocá «Ver la página»/.test(sinVer) && preguntaH === `¿La fecha de posesión que leyó, ${dmaH}, es la que dice la resolución?` && /antig[üu]edad de la posesi[óo]n/i.test(txH.texto)
+          && /acá leyó la fecha de posesión/.test(await pg.$eval('#ojoArch', e => e.textContent)) && (await pg.$eval(selOjo(cH.id) + ' .ojo-q', e => e.textContent)).includes(dmaH),
+        `${sinVer} · ${preguntaH.replace(/\d/g, '#')}`);
+      await pg.click(selOjo(cH.id) + ' [data-ojo-r="si"]');
+      await estadoOjo(pg, cH.id, `Sí (${dmaH})`);
+      const respH = respDe(await pg.evaluate(() => window.PIERRI_WEB.disco.revision()), cH);
+      control('revisar a ojo, H: la respuesta guarda la fecha sobre la que se preguntó, y nada más del texto', respH.r === 'si' && respH.f === fechaH && Object.keys(respH).sort().join(',') === 'en,f,r', JSON.stringify(Object.keys(respH)));
       // Las capturas: con la resolución abierta, claro y oscuro, ancho y a 390 px. Nada se corre de costado.
       await pg.click(selOjo(cA.id) + ' [data-ojo-ver]');
       await esperarHoja(pg, cA.desde + 1);
@@ -972,6 +992,7 @@ async function main() {
       control('revisar a ojo: el resumen suma el recuento por grupo y pasa el control, sin un expediente ni una página de un caso',
         f.resumen.ok && D.controlResumen(f.resumen.texto).ok && /- A\. [^\n]*· sí 0 · no 1 · no sé 0 · sin responder \d+/.test(p14) && /- B\. [^\n]*· sí 0 · no 0 · no sé 1/.test(p14)
           && /- D\. [^\n]*· sí 1 · no 0/.test(p14) && /- E\. [^\n]*· sí, está 1 · no está 0 · no sé 0 · sin responder \d+ · dónde estaba, contando desde el principio: 1 a 6: 1 · 7 a 12: 0/.test(p14)
+          && /- H\. La fecha de posesión que leyó el texto[^\n]*· sí 1 · no 0/.test(p14) && !/\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}/.test(p14)
           && !expsOjo.some(e => p14.includes(e) || p14.includes(e.split(/[-/]/)[1])) && !/p[áa]gina \d/.test(p14),
         p14.split('\n').slice(0, 8).join(' | ').slice(0, 500));
       // A la red: solo GitHub. Las respuestas (y el resumen nuevo) van al sistema: commits en la rama «disco», que tocan solo
@@ -1164,7 +1185,7 @@ async function main() {
       const ENT = { porPagina: true, semilla: 1, primero: 800 };
       const pEnt = path.join(dirPdf, 'entrega', 'manifiesto.json');
       let manEnt = fs.existsSync(pEnt) ? JSON.parse(fs.readFileSync(pEnt, 'utf8')) : null;
-      if (!manEnt || !manEnt.por_pagina || manEnt.primero !== ENT.primero || manEnt.semilla !== ENT.semilla) {
+      if (!manEnt || !manEnt.por_pagina || manEnt.primero !== ENT.primero || manEnt.semilla !== ENT.semilla || !manEnt.archivos.some(a => a.caso === 'RES_CORTA')) {
         fs.rmSync(path.join(dirPdf, 'entrega'), { recursive: true, force: true });
         manEnt = await G8.generar(Object.assign({ salida: path.join(dirPdf, 'entrega') }, ENT));
       }
@@ -1347,7 +1368,7 @@ async function main() {
       // guardado de cada tanto); después, el resumen con el recuento.
       await abrirOjo(pg);
       const ojoA = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
-      const casosA = ojoA.casos.filter(c => c.tipo === 'pagina').slice(0, 6);
+      const casosA = ojoA.casos.filter(c => c.tipo === 'pagina' && c.g !== 'H').slice(0, 6);
       const cResp = G.historia('disco').length;
       for (const [i, c] of casosA.entries()) await pg.evaluate(([id, r]) => window.PIERRI_WEB.disco.responder(id, { r }), [c.id, ['si', 'no', 'nose'][i % 3]]);
       await sisAlDia(pg);
@@ -1435,7 +1456,7 @@ async function main() {
         const todos = (await foto(pg)).expedientes;
         for (const p of [pg, pgB]) await esperar(p, n => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.hechos === n; }, todos, 300000);
         // Contestan a la vez casos distintos.
-        const casosAB = revA.casos.filter(c => !c.respuesta).slice(0, 2);
+        const casosAB = revA.casos.filter(c => !c.respuesta && c.g !== 'H').slice(0, 2);
         await Promise.all([pg.evaluate(id => window.PIERRI_WEB.disco.responder(id, { r: 'si' }), casosAB[0].id), pgB.evaluate(id => window.PIERRI_WEB.disco.responder(id, { r: 'no' }), casosAB[1].id)]);
         for (let i = 0; i < 3; i++) for (const p of [pg, pgB]) { await sisAlDia(p, 120000); await p.evaluate(() => window.PIERRI_WEB.disco.sincronizar()); }
         G.lento = 0;

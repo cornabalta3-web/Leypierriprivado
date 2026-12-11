@@ -195,10 +195,13 @@ function comparar(reg, a, ctx) {
   mal(igual(ced, a.esperado.cedulas || []), `cédulas ${JSON.stringify(ced)}, tendrían que ser ${JSON.stringify(a.esperado.cedulas)}`);
   mal((reg.cedulas || []).every(c => c[2] === 1), 'una cédula que transcribe la resolución no quedó marcada');
   mal((reg.tramite || 0) === (a.esperado.tramite || []).length, `resoluciones de trámite ${reg.tramite || 0}, tendrían que ser ${(a.esperado.tramite || []).length}`);
+  // La declaración jurada sale de lo guardado (ddjjDe); el registro ya no la guarda.
+  const dj = D.ddjjDe(reg);
+  mal(reg.ddjj === undefined, 'el registro guarda la declaración jurada (tendría que salir de las marcas, con ddjjDe)');
   if (a.ddjj && a.ddjj.con_texto) {
-    mal(reg.ddjj && reg.ddjj.pagina + 1 === a.ddjj.pagina && reg.ddjj.k === contar(0, a.ddjj.pagina),
-      `declaración jurada ${JSON.stringify(reg.ddjj)}, tendría que ser la página ${a.ddjj.pagina} (k ${contar(0, a.ddjj.pagina)})`);
-  } else mal(!reg.ddjj, `encontró una declaración jurada en ${reg.ddjj && reg.ddjj.pagina + 1} que no está`);
+    mal(dj && dj.pagina + 1 === a.ddjj.pagina && dj.k === contar(0, a.ddjj.pagina),
+      `declaración jurada ${JSON.stringify(dj)}, tendría que ser la página ${a.ddjj.pagina} (k ${contar(0, a.ddjj.pagina)})`);
+  } else mal(!dj, `encontró una declaración jurada en ${dj && dj.pagina + 1} que no está`);
   mal((reg.doc_fecha || 0) === (a.doc_fecha || []).length, `documentos con fecha ${reg.doc_fecha || 0}, tendrían que ser ${(a.doc_fecha || []).length}`);
   return dif;
 }

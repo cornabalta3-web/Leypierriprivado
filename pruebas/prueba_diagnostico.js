@@ -30,6 +30,12 @@ let bien = 0;
 function controlar(cond, que) { if (cond) bien++; else fallas.push(que); return cond; }
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const md5 = s => crypto.createHash('md5').update(String(s)).digest('hex');
+/** Cambia las marcas de una página de un registro (las páginas van empaquetadas en pp). */
+function marcar(r, pagina, bits) {
+  const pags = D.paginasDe(r);
+  pags[pagina].marcas = bits;
+  r.pp = Buffer.from(D.empaquetarPaginas(pags)).toString('base64');
+}
 
 // ───────────────────────────── El control del resumen ─────────────────────────────
 /** Registros inventados, sin PDF: 3.000 archivos de unas 40 páginas, con nombres como los de la UEST. */
@@ -40,7 +46,8 @@ function registrosInventados(n) {
     const paginas = 30 + (i % 25);
     const pags = Array.from({ length: paginas }, (_, p) => ({ ancho: 595, alto: 842, rotacion: 0, calidad: i % 9 === 0 ? 0 : 2,
       clase: i % 9 === 0 ? 'IMAGEN' : 'IMAGEN_OCR', caracteres: i % 9 === 0 ? 0 : 1200 + p, imagenes: 1, filtro: p % 5 ? 'JBIG2Decode' : 'DCTDecode',
-      color: 'gris', bpc: 1, imgAncho: 2480, imgAlto: 3508, imgBytes: p === 7 ? 900 : 60000 + p, ppp: 300, enBlanco: p === 7, marcas: 0 }));
+      color: 'gris', bpc: 1, imgAncho: 2480, imgAlto: 3508, imgBytes: p === 7 ? 900 : 60000 + p, ppp: 300, enBlanco: p === 7,
+      marcas: p === 1 && i % 9 ? T.MARCAS.DDJJ : 0 }));
     const r = { v: D.VERSION_REGLAS, ruta: `${anio}/documento_${exp.replace('/', '-')}_${md5(i)}.pdf`, nombre: null, tamano: 180000 * paginas / 40,
       huella: md5('h' + i).slice(0, 16), estado: i % 97 === 0 ? 'danado' : 'ok', ms: { leer: 30, total: 900 + (i % 400) },
       expediente: exp, exp_de: 'nombre', en_muestra: S.enMuestra(exp), paginas, version_pdf: '1.4',
@@ -48,6 +55,7 @@ function registrosInventados(n) {
       clase: i % 9 === 0 ? 'SIN_TEXTO' : 'CON_TEXTO', pp: Buffer.from(D.empaquetarPaginas(pags)).toString('base64') };
     r.nombre = r.ruta.split('/').pop();
     if (i % 9 && i % 5 < 3) r.resolucion = { desde: paginas - 3, hasta: paginas - 2, ordena: true, fin: 1, k: 3, lectura: i % 11 ? 'completa' : 'incompleta', coincide: i % 13 !== 0 };
+    // La declaración jurada en la página 2 (la marca); `ddjj`, como lo guardaban las reglas disco-4 (lo mirado antes).
     if (i % 9) r.ddjj = { pagina: 1, k: 2 };
     if (i % 4 === 0) r.doc_fecha = 2;
     r.planilla = { grupo: i % 5 < 3 ? 'con_resolucion' : 'sin_resolucion', borde: i % 6 === 0, sin_fecha: i % 31 === 0 };
@@ -102,7 +110,7 @@ function revisionAOjo() {
   // registra la resolución y no apareció, con todo con texto (F). La planilla, la de los registros.
   const regs = registrosInventados(3000);
   regs.forEach((r, i) => {
-    if (i % 7 === 0) delete r.ddjj;
+    if (i % 7 === 0) { delete r.ddjj; if (i % 9) marcar(r, 1, 0); }
     if (i % 9 && r.planilla.grupo === 'con_resolucion' && i % 17 === 0) delete r.resolucion;
     if (r.resolucion && i % 3 === 0) delete r.resolucion.coincide;
     if (r.resolucion && i % 11 === 5) r.planilla = Object.assign({}, r.planilla, { grupo: 'sin_resolucion' });
@@ -119,8 +127,10 @@ function revisionAOjo() {
   const de = c => R.get(c.rutas[0]);
   controlar(porG('A').every(c => de(c).resolucion && (planilla.get(c.expediente) || {}).grupo !== 'con_resolucion' && c.desde === de(c).resolucion.desde && c.hasta === de(c).resolucion.hasta && c.tipo === 'pagina')
     && porG('B').every(c => de(c).resolucion.coincide === false) && porG('C').every(c => de(c).resolucion.coincide === true)
-    && porG('D').every(c => de(c).ddjj && c.desde === de(c).ddjj.pagina && c.pregunta === '¿Esta página es la declaración jurada?')
-    && porG('E').every(c => !de(c).ddjj && c.desde == null && c.tipo === 'expediente' && c.pregunta === '¿Hay una declaración jurada en el expediente?')
+    && porG('D').every(c => D.ddjjDe(de(c)) && c.desde === D.ddjjDe(de(c)).pagina && c.id === `D|${c.expediente}|${c.desde}` && c.alias === undefined && c.pregunta === '¿Esta página es la declaración jurada?')
+    && porG('E').every(c => !D.ddjjDe(de(c)) && c.desde == null && c.tipo === 'expediente' && c.pregunta === '¿Hay una declaración jurada en el expediente?')
+    && porG('H').every(c => de(c).resolucion.lectura === 'completa' && c.desde === de(c).resolucion.desde && c.hasta === de(c).resolucion.hasta && c.tipo === 'pagina'
+      && c.pregunta === '¿La fecha de posesión que leyó es la que dice la resolución?')
     && porG('F').every(c => !de(c).resolucion && planilla.get(c.expediente).grupo === 'con_resolucion' && c.pregunta === '¿Está la resolución en el expediente?'),
     'revisión: cada caso cumple la condición de su grupo, con las páginas marcadas');
   controlar(porG('A').concat(porG('B')).every(c => c.pregunta === (c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?')),
@@ -613,7 +623,7 @@ async function mismoDiagnostico() {
       const unoNombre = uno.archivos[0];
       const c = await D.diagnosticarPdf({ bytes: fs.readFileSync(path.join(dir, uno.archivo, unoNombre)), ruta: uno.archivo + '/' + unoNombre }, deps);
       regs.push(a, b);
-      const vista = x => ({ estado: x.estado, expediente: x.expediente, paginas: x.paginas, clase: x.clase, resolucion: x.resolucion, ddjj: x.ddjj, cedulas: x.cedulas,
+      const vista = x => ({ estado: x.estado, expediente: x.expediente, paginas: x.paginas, clase: x.clase, resolucion: x.resolucion, ddjj: D.ddjjDe(x), cedulas: x.cedulas,
         tramite: x.tramite, doc_fecha: x.doc_fecha, version_pdf: x.version_pdf, productor: x.productor,
         pags: D.paginasDe(x).map(p => [p.clase, p.calidad, p.enBlanco, p.marcas, p.caracteres, p.imgBytes]) });
       const [va, vb, vc] = [a, b, c].map(vista);
@@ -665,9 +675,113 @@ async function mismoDiagnostico() {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
+/**
+ * La declaración jurada fuera de la resolución (ddjjDe), de lo guardado: con marcas inventadas, con los expedientes cortos
+ * del generador (la resolución en el primer tercio nombra la declaración) en un PDF y en caras, y con un registro de antes
+ * (disco-4, con la `ddjj` de la regla anterior) que no se vuelve a mirar. Las respuestas de D de antes: la de la misma
+ * página sigue valiendo, la de otra no se muestra como de ningún caso y se cuenta aparte. Y el grupo H: la fecha de
+ * posesión que leen las reglas en la resolución, la página donde aparece, y al resumen solo el recuento.
+ */
+async function declaracionJurada() {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const G = require('./generar_expedientes.js');
+  const P = require('../pierri_core.js');
+  const M = T.MARCAS;
+  controlar(Object.entries(D.MARCAS_DDJJ).every(([k, v]) => M[k] === v), 'las marcas que usa ddjjDe son las de pierri_tomos.js');
+  // Con marcas inventadas: 15 páginas (el primer tercio, hasta la 5).
+  const m = (pares, n) => { const a = new Array(n || 15).fill(0); for (const [p, b] of pares) a[p] = b; return a; };
+  const casos = [
+    ['la resolución guardada, en el primer tercio, nombra la declaración', m([[1, M.INICIO | M.DDJJ], [2, M.DISPOSITIVA | M.ORDENA], [4, M.DDJJ]]), [[1, 2]], 4],
+    ['la resolución sin otra declaración: ninguna', m([[1, M.INICIO | M.DDJJ], [2, M.DDJJ], [3, M.DISPOSITIVA | M.ORDENA]]), [[1, 3]], -1],
+    ['una resolución que no quedó guardada (de trámite): se arma con las marcas', m([[0, M.INICIO], [1, M.DDJJ], [2, M.DISPOSITIVA], [3, M.DDJJ]]), [], 3],
+    ['un VISTO sin parte dispositiva no tapa nada', m([[0, M.INICIO], [1, M.DDJJ]]), [], 1],
+    ['una cédula guardada que la nombra', m([[1, M.CEDULA | M.DDJJ], [2, M.DDJJ], [4, M.DDJJ]]), [[1, 2]], 4],
+    ['una página marcada INICIO, DISPOSITIVA, ORDENA o CÉDULA no es la declaración', m([[0, M.DISPOSITIVA | M.DDJJ], [1, M.ORDENA | M.DDJJ], [2, M.CEDULA | M.DDJJ], [3, M.DDJJ]]), [], 3],
+    ['fuera del primer tercio, no', m([[1, M.INICIO | M.DDJJ], [2, M.DISPOSITIVA], [5, M.DDJJ]]), [[1, 2]], -1],
+    ['sin resolución, la primera marcada', m([[2, M.DDJJ], [3, M.DDJJ]]), [], 2],
+  ];
+  for (const [que, marcas, rangos, esperada] of casos) controlar(D.paginaDdjj(marcas, rangos) === esperada, `declaración jurada: ${que} (${D.paginaDdjj(marcas, rangos)}, se esperaba ${esperada})`);
+
+  // Los cortos del generador, en un PDF y en caras: el registro nuevo no guarda la declaración; ddjjDe la da fuera de la
+  // resolución. Un registro de antes (con la de la regla anterior) da lo mismo sin volver a mirarlo.
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const deps = { pdfjsLib, PDFLib: L, T, X, S, opcionesPdfjs: { useSystemFonts: true } };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pierri-ddjj-'));
+  try {
+    const man = await G.generar({ salida: path.join(dir, 'fijos'), semilla: 1, primero: 300 });
+    const fila = caso => man.archivos.find(a => a.caso === caso);
+    const leer = async a => { const bytes = fs.readFileSync(path.join(dir, 'fijos', a.archivo)); return { bytes, reg: await D.diagnosticarPdf({ bytes, ruta: a.archivo, tamano: bytes.length }, deps) }; };
+    const corta = fila('RES_CORTA'), sinDj = fila('RES_CORTA_SIN_DJ'), final = fila('RES_FINAL');
+    const [rc, rs, rf] = [await leer(corta), await leer(sinDj), await leer(final)];
+    const vieja = reg => { const p = D.paginasDe(reg).findIndex(x => x.marcas & M.DDJJ); return p >= 0 && p < reg.paginas / 3 ? p : -1; };
+    controlar(corta.resolucion.desde <= corta.paginas / 3 && vieja(rc.reg) + 1 === corta.resolucion.desde && vieja(rs.reg) + 1 === sinDj.resolucion.desde,
+      `los cortos: la regla anterior tomaba la resolución por la declaración (${vieja(rc.reg) + 1}, ${vieja(rs.reg) + 1})`);
+    controlar(rc.reg.ddjj === undefined && rs.reg.ddjj === undefined && D.ddjjDe(rc.reg) && D.ddjjDe(rc.reg).pagina + 1 === corta.ddjj.pagina && D.ddjjDe(rs.reg) === null,
+      `los cortos: ddjjDe da la declaración de verdad (${JSON.stringify(D.ddjjDe(rc.reg))}) o ninguna, y el registro no la guarda`);
+    controlar(D.ddjjDe(rf.reg) && D.ddjjDe(rf.reg).pagina + 1 === final.ddjj.pagina, 'con la resolución al final, la declaración de siempre');
+    const enCaras = await G.escribirEnCaras(path.join(dir, 'caras'), '', 'RES_CORTA', 310, G.azar(3), G.armarImagenes(G.azar(4), 40), true, ['paginas'], { carpeta: 'normal' });
+    const fc = enCaras[0];
+    const regC = await D.diagnosticarCarpeta({ ruta: fc.archivo, archivos: fc.archivos.map(n => ({ nombre: n, leer: async () => ({ bytes: fs.readFileSync(path.join(dir, 'caras', fc.archivo, n)) }) })) }, deps);
+    controlar(D.ddjjDe(regC) && D.ddjjDe(regC).pagina + 1 === fc.ddjj.pagina && vieja(regC) + 1 === fc.resolucion.desde,
+      `el corto en caras: la declaración fuera de la resolución (${JSON.stringify(D.ddjjDe(regC))}, se esperaba ${fc.ddjj.pagina})`);
+    // Lo mirado antes: las reglas disco-4 guardaban `ddjj` con la regla anterior. No se vuelve a mirar y da lo de ahora.
+    const deAntes = (x, conDdjj) => { const r = JSON.parse(JSON.stringify(x.reg)); const p = vieja(r); if (conDdjj && p >= 0) r.ddjj = { pagina: p, k: p + 1 }; return r; };
+    const oc = deAntes(rc, true), os_ = deAntes(rs, true), of = deAntes(rf, true);
+    controlar(oc.v === 'disco-4' && D.yaMirado(oc, { tamano: rc.bytes.length }) && D.ddjjDe(oc).pagina === D.ddjjDe(rc.reg).pagina && D.ddjjDe(os_) === null,
+      'un registro de antes: no se vuelve a mirar (las reglas siguen en disco-4) y la declaración sale corregida de lo guardado');
+    const grupos = D.porExpediente([oc, os_, of]), gDe = a => grupos.find(g => g.expediente === a.expediente);
+    controlar(gDe(corta).ddjj.pagina + 1 === corta.ddjj.pagina && gDe(corta).ddjj_anterior.pagina + 1 === corta.resolucion.desde && !gDe(sinDj).ddjj
+      && D.gruposDeRevision(gDe(corta)).includes('D') && D.gruposDeRevision(gDe(sinDj)).includes('E') && !D.gruposDeRevision(gDe(sinDj)).includes('D'),
+      'por expediente: la declaración de ahora y la de la regla anterior; el corto sin declaración con texto pasa a E');
+    // Las respuestas de antes, con el id sin la página: la del de siempre (misma página) sigue; las de los cortos (que
+    // contestaron sobre la resolución) no se muestran como de ningún caso, no se borran y se cuentan aparte.
+    const resp = { ['D|' + final.expediente]: { r: 'si' }, ['D|' + corta.expediente]: { r: 'no' }, ['D|' + sinDj.expediente]: { r: 'no' } };
+    const mu = D.muestraRevision([oc, os_, of], {}, resp), caso = (g, a) => mu.casos.find(c => c.g === g && c.expediente === a.expediente);
+    const dF = caso('D', final), dC = caso('D', corta);
+    controlar(dF && dF.alias === 'D|' + final.expediente && dF.id === `D|${final.expediente}|${final.ddjj.pagina - 1}` && D.respuestaDe(resp, dF).r === 'si'
+      && dC && !dC.alias && dC.desde + 1 === corta.ddjj.pagina && D.respuestaDe(resp, dC) === null && caso('E', sinDj) && D.respuestaDe(resp, caso('E', sinDj)) === null
+      && igual(mu.anteriores, { si: 0, no: 2, nose: 0 }),
+      `revisión: la respuesta de antes sobre la misma página sigue; las de la resolución se cuentan aparte (${JSON.stringify(mu.anteriores)})`);
+    const rec = D.recuentoRevision(mu, resp).find(x => x.g === 'D');
+    controlar(rec.si === 1 && rec.no === 0 && rec.falta === 1, `revisión: el recuento de D cuenta la de antes sobre la misma página (${JSON.stringify(rec)})`);
+    // Contestar el caso nuevo (con la página en el id) no pisa la de antes.
+    const resp2 = Object.assign({}, resp, { [dC.id]: { r: 'si' } });
+    const mu2 = D.muestraRevision([oc, os_, of], {}, resp2);
+    controlar(D.respuestaDe(resp2, mu2.casos.find(c => c.id === dC.id)).r === 'si' && igual(mu2.anteriores, { si: 0, no: 2, nose: 0 }) && resp2['D|' + corta.expediente].r === 'no',
+      'revisión: la respuesta nueva va con la página; la de antes queda guardada aparte');
+
+    // H: la fecha de posesión que leen las reglas, en la página donde aparece; con la respuesta va solo la fecha.
+    const textos = async (x, u) => (await Lector.textoPorPagina(x.bytes)).slice(u.desde - 1, u.hasta);
+    const esperada = a => P.fmtFecha(P.calcularPoseeDesde({ antiguedad_anios: a.posesion.anios, fecha_referencia: a.posesion.al.split('/').reverse().join('-') }).fecha);
+    for (const [x, a] of [[rc, corta], [rf, final]]) {
+      const tx = await textos(x, a.resolucion), f = D.fechaPosesion(tx, { X, P });
+      const [aa, mm, dd] = esperada(a).split('-');
+      controlar(f && f.fecha === esperada(a) && f.mostrar === `${dd}/${mm}/${aa}` && f.pagina === 0 && D.preguntaFecha(f.mostrar) === `¿La fecha de posesión que leyó, ${dd}/${mm}/${aa}, es la que dice la resolución?`,
+        `H, ${a.caso}: la fecha que leen las reglas y la página donde aparece (${JSON.stringify(f && { fecha: f.fecha, pagina: f.pagina })}, se esperaba ${esperada(a)})`);
+      // La fecha en la segunda página: se la encuentra ahí.
+      const f2 = D.fechaPosesion(['RESOLUCIÓN N° 1 VISTO: el expediente de prueba.', tx.join(' ')], { X, P });
+      controlar(f2 && f2.fecha === esperada(a) && f2.pagina === 1, `H, ${a.caso}: la fecha en la segunda página (${f2 && f2.pagina})`);
+    }
+    controlar(D.fechaPosesion(['RESOLUCIÓN N° 1 VISTO: el expediente de prueba, sin antigüedad.'], { X, P }) === null, 'H: sin fecha de posesión, nada');
+    controlar(D.fechaPosesion(['Que la antigüedad de la posesión declarada data del año 1990, en forma pública.'], { X, P }).mostrar === '1990', 'H: «desde el año …», solo el año');
+    const casosH = mu.casos.filter(c => c.g === 'H');
+    controlar(casosH.length === 3 && casosH.every(c => c.id === 'H|' + c.expediente && c.pregunta === D.preguntaFecha(null)), 'H: los de lectura completa, con la pregunta sin la fecha hasta leerla');
+    const fH = D.fechaPosesion(await textos(rc, corta.resolucion), { X, P });
+    const resp3 = Object.assign({}, resp2, { ['H|' + corta.expediente]: { r: 'no', f: fH.fecha } });
+    const res = D.resumenDiagnostico([oc, os_, of], { modo: 'todo', revision: resp3 });
+    const p14 = res.slice(res.indexOf('\n14. '));
+    controlar(D.controlResumen(res).ok && /- H\. La fecha de posesión que leyó el texto, en la resolución leída entera: 3 casos \(de 3\) · sí 0 · no 1 · no sé 0 · sin responder 2/.test(p14)
+      && /- D, contestadas con la regla anterior \(que tomaba también la resolución por la declaración\) sobre una página que ya no es la marcada: 2 · sí 0 · no 2 · no sé 0/.test(p14)
+      && /Corregidas sin volver a mirar \(la regla anterior tomaba una página de la resolución o de una cédula\): 2 · ahora en otra página: 1 · ahora sin declaración encontrada: 1/.test(res)
+      && !res.includes(fH.fecha) && !res.includes(fH.mostrar) && !res.includes(fH.fecha.slice(0, 4) + '-'),
+      'el resumen: el recuento de H sin la fecha, las respuestas de antes aparte, las corregidas sin volver a mirar, y pasa el control');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 (async () => {
   control();
   revisionAOjo();
+  await declaracionJurada();
   nombresEntrega();
   await mismoDiagnostico();
   listado();

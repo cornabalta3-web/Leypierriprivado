@@ -58,11 +58,16 @@ const CASOS = {
   RES_TRES_PAGINAS: 'la resolución en tres páginas, con el PROTOCOLÍCESE en la última',
   RES_DORSO: 'la resolución con un dorso en blanco en el medio',
   PARTIDO: 'un expediente partido en dos archivos',
+  // expedientes cortos: la resolución cae en el primer tercio y nombra la declaración jurada en los considerandos
+  RES_CORTA: 'expediente corto: la resolución en el primer tercio, y la declaración jurada después',
+  RES_CORTA_SIN_DJ: 'expediente corto: la resolución en el primer tercio, y la declaración jurada sin texto',
   // archivos que no se pueden leer
   DANADO: 'PDF dañado', CON_CLAVE: 'PDF con contraseña', VACIO: 'archivo vacío', NO_PDF: 'no es un PDF', TRUNCADO: 'PDF cortado a la mitad',
 };
 const OCHO = ['RES_FINAL', 'RES_MEDIO', 'CEDULA', 'SIN_RES', 'NOTA_ART1', 'RES_SIN_OCR', 'SOLO_IMAGEN', 'SOLO_RES_OCR'];
 const EXTRAS = ['SOLO_CEDULA', 'CON_TRAMITE', 'DESESTIMA', 'RES_TRES_PAGINAS', 'RES_DORSO'];
+// Solo entre los casos fijos, al final y con su propia cuenta al azar: lo demás sale igual que antes de agregarlos.
+const CORTAS = ['RES_CORTA', 'RES_CORTA_SIN_DJ'];
 // Cuánto pesa cada caso en la mezcla de --cantidad (sobre 100). Lo raro, raro.
 const PESOS = { RES_FINAL: 30, RES_MEDIO: 4, CEDULA: 5, CON_TRAMITE: 4, DESESTIMA: 2, RES_SIN_OCR: 3, SOLO_RES_OCR: 2,
   RES_TRES_PAGINAS: 4, RES_DORSO: 2, SIN_RES: 22, NOTA_ART1: 3, SOLO_CEDULA: 2, SOLO_IMAGEN: 17 };
@@ -440,11 +445,21 @@ const conTextoUtil = f => (f.ocr || f.visible) && f.texto != null && !['sello', 
 /** Las opciones del plan de cada caso. Con `fijo`, las posiciones de los casos fijos; si no, al azar. */
 function opcionesCaso(caso, r, fijo, op0) {
   op0 = op0 || {};
-  const n = fijo ? 43 : (r.si(0.02) ? r.entero(100, 160) : r.entero(25, 62));
+  const corta = CORTAS.includes(caso);
+  const n = corta ? (caso === 'RES_CORTA' ? 15 : 12) : fijo ? 43 : (r.si(0.02) ? r.entero(100, 160) : r.entero(25, 62));
   const vRes = { tipo: 'inscripcion', paginas: 2, yVistos: !fijo && r.si(0.2) };
   if (!fijo && r.si(0.2)) { vRes.paginas = 3; vRes.cola = r.si(0.5); }
   const op = { paginas: n, colocar: [], sueltos: [], digitalizacion: fijo ? ['RES_FINAL', 'CEDULA', 'DESESTIMA'].includes(caso) : r.si(0.5),
     ddjj: fijo ? true : r.si(0.9), ddjjEn: fijo ? 1 : r.entero(1, 2), sinTildes: fijo ? caso === 'CEDULA' : r.si(0.3), ocr: () => true };
+  if (corta) {
+    // La carátula, la resolución en las páginas 2 y 3 (en el primer tercio) y la declaración jurada en la 5, con texto
+    // (RES_CORTA, en el primer tercio de 15) o escaneada sin OCR (RES_CORTA_SIN_DJ): la que nombra la declaración por texto
+    // es solo la resolución.
+    Object.assign(op, { digitalizacion: false, ddjjEn: 4, sinTildes: false, sueltos: [['boleto', 6, 6]],
+      colocar: [['res', 1, Object.assign(vRes, { paginas: 2, yVistos: false })]] });
+    if (caso === 'RES_CORTA_SIN_DJ') op.ocr = f => f.tipo !== 'ddjj';
+    return op;
+  }
   const ultima = n - 1 - (op.digitalizacion ? 1 : 0);   // la última foja que no es la constancia de digitalización
   if (fijo) {
     op.sueltos = [['boleto', 4, 4], ['recibo', 6, 6], ['boleta', 8, 8], ['blanco', 11, 11], ['blanco', 27, 27], ['sello', 29, 29]];
@@ -626,7 +641,7 @@ function nombreArchivo(forma, d, r, i, parte) {
     default: throw new Error('forma de nombre desconocida: ' + forma);
   }
 }
-const FORMAS_FIJAS = { RES_FINAL: 'uest', RES_MEDIO: 'simple', CEDULA: 'uest', SIN_RES: 'guion_bajo', NOTA_ART1: 'expte_copia',
+const FORMAS_FIJAS = { RES_CORTA: 'uest', RES_CORTA_SIN_DJ: 'uest', RES_FINAL: 'uest', RES_MEDIO: 'simple', CEDULA: 'uest', SIN_RES: 'guion_bajo', NOTA_ART1: 'expte_copia',
   RES_SIN_OCR: 'carpeta_anio', SOLO_IMAGEN: 'uest', SOLO_RES_OCR: 'mayusculas', SOLO_CEDULA: 'uest', CON_TRAMITE: 'uest',
   DESESTIMA: 'sin_numero', RES_TRES_PAGINAS: 'uest', RES_DORSO: 'uest' };
 function formaAlAzar(r) {
@@ -877,6 +892,7 @@ async function generarPorPagina(salida, o, r, I) {
     archivos.push(...await escribirEnCaras(salida, base, caso, i++, r, I, fijo, fijo ? [o.sinPrefijo ? 'crudo' : 'paginas'] : forma(), ex));
   }
   if (fijo || archivos.length + 1 <= o.cantidad) archivos.push(await escribirCaraDanada(salida, base, i++, r, I));
+  if (fijo) { const rc = azar((Number(o.semilla) || 1) + 13); for (const caso of CORTAS) archivos.push(...await escribirEnCaras(salida, base, caso, i++, rc, I, true, [o.sinPrefijo ? 'crudo' : 'paginas'])); }
   const total = Object.values(PESOS).reduce((a, b) => a + b, 0);
   while (!fijo && archivos.length < o.cantidad) {
     let x = r() * total, caso = null;
@@ -887,7 +903,7 @@ async function generarPorPagina(salida, o, r, I) {
 }
 
 /**
- * Genera la carpeta. Sin `cantidad`: los casos fijos (los ocho, los extras, el partido y los rotos). Con `cantidad`:
+ * Genera la carpeta. Sin `cantidad`: los casos fijos (los ocho, los extras, el partido, los rotos y los dos cortos). Con `cantidad`:
  * esa cantidad de archivos, primero uno de cada caso y después al azar según PESOS.
  * @param {{ salida: string, cantidad?: number, semilla?: number, ppp?: number, primero?: number, porPagina?: boolean, sinPrefijo?: boolean }} o
  *   primero: cuánto se le suma al número de los expedientes (0535-190000 + primero + i); sin él, 0 · porPagina: la entrega
@@ -910,6 +926,7 @@ async function generar(o) {
   for (const caso of lista) { if (!fijo && archivos.length >= o.cantidad) break; archivos.push(await escribirExpediente(salida, caso, i++, r, I, fijo, o.rd ? { documentos: o.rd } : undefined)); }
   if (fijo || archivos.length + 2 <= o.cantidad) archivos.push(...await escribirPartido(salida, i++, r, I));
   if (fijo || archivos.length + 6 <= o.cantidad) { archivos.push(...await escribirRotos(salida, i, r, I)); i += 4; }
+  if (fijo) { const rc = azar(semilla + 13); for (const caso of CORTAS) archivos.push(await escribirExpediente(salida, caso, i++, rc, I, true)); }
   const total = Object.values(PESOS).reduce((a, b) => a + b, 0);
   while (!fijo && archivos.length < o.cantidad) {
     let x = r() * total, caso = null;
@@ -946,4 +963,4 @@ if (require.main === module) {
   }).catch(e => { console.error('No se pudo generar: ' + e.message); process.exit(1); });
 }
 
-module.exports = { generar, escribirEnCaras, armarImagenes, CASOS, OCHO, EXTRAS, KIT, azar, pngGris, jpegGris, pdfConClave, textosResolucion, datosExpediente };
+module.exports = { generar, escribirEnCaras, armarImagenes, CASOS, OCHO, EXTRAS, CORTAS, KIT, azar, pngGris, jpegGris, pdfConClave, textosResolucion, datosExpediente };
