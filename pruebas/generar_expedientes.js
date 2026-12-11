@@ -19,6 +19,10 @@
  *           --por-pagina (como la entrega de SIPO: EXPEDIENTES\<expediente>\0001_FrenteColor-1-1.pdf…, un PDF por cara, los
  *           dorsos casi todos en blanco, uno de cada cinco expedientes en un solo PDF y el kit de descarga en la raíz; con
  *           --cantidad, son expedientes y no archivos) · --sin-prefijo (con --por-pagina: los nombres sin el 0001_)
+ *           --documentos (más documentos con fecha: facturas de un servicio, cesiones con la fecha en letras, actas de
+ *           constatación, tasas municipales, certificados de domicilio, uno de cada tres con el OCR sucio en las fechas;
+ *           el manifiesto trae la verdad de cada uno: tipo, página, fechas y rol. Sale de otra cuenta al azar: lo demás
+ *           sale igual que sin la opción)
  *
  * Deja en la carpeta manifiesto.json, con la verdad de cada archivo: el caso, el expediente, las páginas de la
  * resolución, de la declaración jurada, de los documentos con fecha… Las páginas se cuentan desde 1. La carpeta no
@@ -197,6 +201,23 @@ const NUMEROS = ['cero', 'uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete
   'catorce', 'quince', 'dieciséis', 'diecisiete', 'dieciocho', 'diecinueve', 'veinte', 'veintiuno', 'veintidós', 'veintitrés',
   'veinticuatro', 'veinticinco', 'veintiséis', 'veintisiete', 'veintiocho', 'veintinueve', 'treinta'];
 const dos = n => String(n).padStart(2, '0');
+/** 1 a 31 y los años de 1900 a 2099, en letras, como en una escritura: «mil novecientos noventa y ocho». */
+const DECENAS = { 30: 'treinta', 40: 'cuarenta', 50: 'cincuenta', 60: 'sesenta', 70: 'setenta', 80: 'ochenta', 90: 'noventa' };
+function menorDeCien(x) {
+  if (x <= 30) return x === 21 ? 'veintiuno' : NUMEROS[x] || (x === 31 ? 'treinta y uno' : '');
+  const dec = Math.floor(x / 10) * 10, u = x % 10;
+  return DECENAS[dec] + (u ? ' y ' + (u === 1 ? 'uno' : NUMEROS[u]) : '');
+}
+function enLetras(x) {
+  if (x < 100) return x === 31 ? 'treinta y uno' : menorDeCien(x);
+  const base = x >= 2000 ? 'dos mil' : 'mil novecientos', resto = x >= 2000 ? x - 2000 : x - 1900;
+  return resto ? base + ' ' + menorDeCien(resto) : base;
+}
+/** El OCR sucio, solo en las fechas: un 0 leído O, un 1 leído l, y la m de un mes leída rn. La verdad no cambia. */
+function ensuciar(texto, r) {
+  return texto.replace(/\d{1,2}\/\d{1,2}\/\d{4}/g, f => (r.si(0.5) ? f.replace(/0/g, 'O').replace(/1/, 'l') : f))
+    .replace(/\b(marzo|mayo|noviembre|diciembre|septiembre)\b/g, m => (r.si(0.5) ? m.replace('m', 'rn') : m));
+}
 const fechaTexto = f => `${dos(f.d)}/${dos(f.m)}/${f.a}`;
 const fechaIso = f => `${f.a}-${dos(f.m)}-${dos(f.d)}`;
 function persona(r) {
@@ -259,19 +280,66 @@ const TEXTOS = {
     + `y que lo habita con su grupo familiar. Testigos: ${d.testigos[0].nombre}, D.N.I. ${conPuntos(d.testigos[0].dni)}, y ${d.testigos[1].nombre}, `
     + `D.N.I. ${conPuntos(d.testigos[1].dni)}, quienes manifiestan conocer la posesión. Lugar y fecha: ${d.localidad}, ${fechaTexto(d.ingreso)}.`,
   cuerpo: (d, r, n, p) => `Expte. N° ${d.exp} — ${r.uno(TIPOS_FOJA)} — Foja ${p}. ` + relleno(r, r.entero(5, 10)),
-  boleto: (d, r) => {
+  boleto: (d, r, n, p, v) => {
     const f = { d: r.entero(1, 28), m: r.entero(1, 12), a: d.anio - r.entero(d.anios, d.anios + 3) };
+    if (v) Object.assign(v, { tipo: 'BOLETO_COMPRAVENTA', fechas: [{ fecha: fechaIso(f), precision: 'DIA', rol: 'ACTO' }], persona: true });
     return `BOLETO DE COMPRAVENTA. En la localidad de ${d.localidad}, a los ${f.d} días del mes de ${MESES[f.m - 1]} de ${f.a}, entre `
       + `${d.vendedor.nombre}, D.N.I. ${conPuntos(d.vendedor.dni)}, en adelante el vendedor, y ${d.nombre}, D.N.I. ${conPuntos(d.dni)}, en adelante `
       + `el comprador, se celebra el presente boleto de compraventa de los derechos posesorios sobre el inmueble ubicado en ${d.calle} N° ${d.puerta}. `
       + `El precio se fija en la suma de pesos ${r.entero(1000, 90000)}, que el vendedor declara haber percibido en este acto.`;
   },
-  recibo: (d, r) => `RECIBO N° ${r.entero(1, 999)} — Fecha: ${fechaTexto({ d: r.entero(1, 28), m: r.entero(1, 12), a: d.anio - r.entero(1, d.anios) })}. `
+  recibo: (d, r, n, p, v) => {
+    const num = r.entero(1, 999), f = { d: r.entero(1, 28), m: r.entero(1, 12), a: d.anio - r.entero(1, d.anios) };
+    if (v) Object.assign(v, { tipo: 'RECIBO', fechas: [{ fecha: fechaIso(f), precision: 'DIA', rol: 'EMISION' }], persona: true });
+    return `RECIBO N° ${num} — Fecha: ${fechaTexto(f)}. `
     + `Recibí de ${d.nombre} la suma de pesos ${r.entero(100, 9000)} en concepto de pago de la cuota ${r.entero(1, 36)} del terreno ubicado en `
-    + `${d.calle} N° ${d.puerta}, ${d.localidad}. Firma y aclaración del vendedor. Se extiende el presente para constancia del comprador y a sus efectos.`,
-  boleta: (d, r) => `BOLETA DE PAGO — Vencimiento: ${fechaTexto({ d: r.entero(1, 28), m: r.entero(1, 12), a: d.anio - r.entero(0, 4) })} — IMPUESTO `
-    + `INMOBILIARIO PROVINCIAL — Cuenta N° ${d.cuenta} — Contribuyente: ${d.nombre} — Período fiscal ${d.anio - r.entero(1, 5)} — Cuota ${r.entero(1, 12)} — `
-    + `Importe: $ ${r.entero(10, 999)},${dos(r.entero(0, 99))} — Pagado. Conserve este comprobante para acreditar el pago ante la repartición.`,
+    + `${d.calle} N° ${d.puerta}, ${d.localidad}. Firma y aclaración del vendedor. Se extiende el presente para constancia del comprador y a sus efectos.`;
+  },
+  boleta: (d, r, n, p, v) => {
+    const vto = { d: r.entero(1, 28), m: r.entero(1, 12), a: d.anio - r.entero(0, 4) };
+    const head = `BOLETA DE PAGO — Vencimiento: ${fechaTexto(vto)} — IMPUESTO `;
+    const periodo = d.anio - r.entero(1, 5);
+    if (v) Object.assign(v, { tipo: 'BOLETA_TRIBUTO', fechas: [{ fecha: fechaIso(vto), precision: 'DIA', rol: 'VENCIMIENTO' }, { fecha: `${periodo}-01-01`, precision: 'ANIO', rol: 'PERIODO' }], persona: true, cuenta: true });
+    return head
+    + `INMOBILIARIO PROVINCIAL — Cuenta N° ${d.cuenta} — Contribuyente: ${d.nombre} — Período fiscal ${periodo} — Cuota ${r.entero(1, 12)} — `
+    + `Importe: $ ${r.entero(10, 999)},${dos(r.entero(0, 99))} — Pagado. Conserve este comprobante para acreditar el pago ante la repartición.`;
+  },
+  // ── Los que suma --documentos (docs/DISENO_lector_expedientes.md §14): facturas, cesiones, actas, tasas, constancias ──
+  factura: (d, r, n, p, v) => {
+    const a = d.anio - r.entero(1, d.anios), m = r.entero(1, 10), desde = { d: 1, m, a }, hasta = { d: 28, m: m + 1, a }, emi = { d: r.entero(1, 20), m: m + 2, a };
+    if (v) Object.assign(v, { tipo: 'SERVICIO', fechas: [{ fecha: fechaIso(desde), precision: 'DIA', rol: 'PERIODO' }, { fecha: fechaIso(hasta), precision: 'DIA', rol: 'PERIODO' }, { fecha: fechaIso(emi), precision: 'DIA', rol: 'EMISION' }], persona: true, direccion: true });
+    return `FACTURA B — COOPERATIVA DE SERVICIOS PÚBLICOS DE PRUEBA LIMITADA — Energía eléctrica — Titular del suministro: ${d.nombre} — `
+      + `Domicilio del suministro: ${d.calle} ${d.puerta}, ${d.localidad} — Período facturado: desde ${fechaTexto(desde)} hasta ${fechaTexto(hasta)} — `
+      + `Fecha de emisión: ${fechaTexto(emi)} — Consumo: ${r.entero(40, 400)} kWh — Total a pagar: $ ${r.entero(10, 900)},${dos(r.entero(0, 99))}.`;
+  },
+  cesion: (d, r, n, p, v) => {
+    const a = d.anio - r.entero(1, d.anios), m = r.entero(1, 12), dia = r.entero(1, 28), desde = a - r.entero(2, 15), cert = { d: Math.min(28, dia + 2), m, a };
+    if (v) Object.assign(v, { tipo: 'CESION_POSESORIA', fechas: [{ fecha: fechaIso({ d: dia, m, a }), precision: 'DIA', rol: 'ACTO' },
+      { fecha: `${desde}-01-01`, precision: 'ANIO', rol: 'DECLARADA_EN_DOC' }, { fecha: fechaIso(cert), precision: 'DIA', rol: 'CERTIFICACION' }], persona: true });
+    return `CESIÓN DE DERECHOS POSESORIOS. En la ciudad de ${d.localidad}, a los ${enLetras(dia)} días del mes de ${MESES[m - 1]} del año ${enLetras(a)}, `
+      + `${d.vendedor.nombre}, D.N.I. ${conPuntos(d.vendedor.dni)}, en adelante el cedente, cede y transfiere a ${d.nombre}, D.N.I. ${conPuntos(d.dni)}, `
+      + `en adelante el cesionario, todos los derechos posesorios sobre el inmueble ubicado en ${d.calle} N° ${d.puerta}, que el cedente declara poseer desde el año ${desde}. `
+      + `Certifico que las firmas que anteceden fueron puestas en mi presencia el ${fechaTexto(cert)}. Escribano de prueba, registro inventado.`;
+  },
+  acta: (d, r, n, p, v) => {
+    const f = { d: r.entero(1, 28), m: r.entero(1, 12), a: d.anio - r.entero(0, d.anios) };
+    if (v) Object.assign(v, { tipo: 'ACTA_CONSTATACION', fechas: [{ fecha: fechaIso(f), precision: 'DIA', rol: 'ACTO' }], persona: true, direccion: true });
+    return `ACTA DE CONSTATACIÓN. En la localidad de ${d.localidad}, a los ${f.d} días del mes de ${MESES[f.m - 1]} de ${f.a}, me constituí en el inmueble `
+      + `ubicado en ${d.calle} ${d.puerta}, donde constaté que se encuentra ocupado por ${d.nombre} y su grupo familiar, con mejoras y cerco. `
+      + 'Leída que fue, se ratifican y firman los presentes ante el oficial actuante, de prueba.';
+  },
+  tasa: (d, r, n, p, v) => {
+    const a = d.anio - r.entero(1, d.anios), m = r.entero(1, 12), vto = { d: r.entero(1, 28), m: Math.min(12, m + 1), a };
+    if (v) Object.assign(v, { tipo: 'BOLETA_TRIBUTO', fechas: [{ fecha: `${a}-${dos(m)}-01`, precision: 'MES', rol: 'PERIODO' }, { fecha: fechaIso(vto), precision: 'DIA', rol: 'VENCIMIENTO' }], persona: true, direccion: true });
+    return `MUNICIPALIDAD DE ${d.localidad.toUpperCase()} (de prueba) — TASA POR SERVICIOS A LA PROPIEDAD — Contribuyente: ${d.nombre} — `
+      + `Inmueble: ${d.calle} ${d.puerta} — Cuota ${dos(m)}/${a} — Vto. ${fechaTexto(vto)} — Importe $ ${r.entero(5, 300)},00.`;
+  },
+  domicilio: (d, r, n, p, v) => {
+    const f = { d: r.entero(1, 28), m: r.entero(1, 12), a: d.anio - r.entero(0, 3) };
+    if (v) Object.assign(v, { tipo: 'DNI_DOMICILIO', fechas: [{ fecha: fechaIso(f), precision: 'DIA', rol: 'EMISION' }], persona: true, direccion: true });
+    return `CERTIFICADO DE DOMICILIO — Policía de la Provincia, comisaría de prueba — Se certifica que ${d.nombre}, D.N.I. ${conPuntos(d.dni)}, `
+      + `vive en ${d.calle} ${d.puerta}, ${d.localidad}, según lo constatado por personal de esta dependencia. Expedido el ${fechaTexto(f)}, a pedido del interesado.`;
+  },
   nota: (d, r) => `Expte. N° ${d.exp} — NOTA — ${d.localidad}, ${fechaTexto(d.ingreso)}. Al Señor Director de la Unidad Ejecutora. `
     + `De mi mayor consideración: ${d.nombre}, D.N.I. ${conPuntos(d.dni)}, en el trámite de referencia, me dirijo a Ud. a fin de solicitar que se me `
     + 'incluya en los beneficios previstos en el artículo 1° de la Ley 24.374, conforme la adhesión dispuesta por el art. 1 de la Ley Provincial 8932. '
@@ -352,8 +420,11 @@ function planExpediente(caso, d, r, op) {
   // Lo que va en cualquier foja libre: documentos con fecha, en blanco, sellos y OCR basura.
   for (const [tipo, desde, hasta] of op.sueltos) { const p = libreAlAzar(desde, hasta); if (p >= 0) poner(p, tipo); }
   for (const f of fojas) {
+    const v = {};
     if (f.texto == null) f.texto = ['blanco', 'vacia'].includes(f.tipo) ? null
-      : f.tipo === 'basura' ? TEXTOS.basura(r) : TEXTOS[f.tipo](d, r, n, f.p + 1);
+      : f.tipo === 'basura' ? TEXTOS.basura(r) : TEXTOS[f.tipo](d, r, n, f.p + 1, v);
+    if (v.tipo) f.doc = v;
+    if (op.documentos && v.tipo && op.sucio && op.sucio(f)) f.texto = ensuciar(f.texto, op.sucio.r);
     f.visible = f.tipo === 'digitalizacion';
     f.imagen = f.tipo === 'blanco' ? 'blanco' : (f.visible || f.tipo === 'vacia') ? null : 'foja';
     f.ocr = !f.visible && f.texto != null && op.ocr(f);
@@ -367,7 +438,8 @@ function planExpediente(caso, d, r, op) {
 const conTextoUtil = f => (f.ocr || f.visible) && f.texto != null && !['sello', 'basura'].includes(f.tipo);
 
 /** Las opciones del plan de cada caso. Con `fijo`, las posiciones de los casos fijos; si no, al azar. */
-function opcionesCaso(caso, r, fijo) {
+function opcionesCaso(caso, r, fijo, op0) {
+  op0 = op0 || {};
   const n = fijo ? 43 : (r.si(0.02) ? r.entero(100, 160) : r.entero(25, 62));
   const vRes = { tipo: 'inscripcion', paginas: 2, yVistos: !fijo && r.si(0.2) };
   if (!fijo && r.si(0.2)) { vRes.paginas = 3; vRes.cola = r.si(0.5); }
@@ -390,6 +462,17 @@ function opcionesCaso(caso, r, fijo) {
     if (r.si(0.1)) op.sueltos.push(['vacia', 2, n - 2]);
     if (r.si(0.2)) op.oficio = [r.entero(1, n - 1)];
     if (r.si(0.1)) op.rotar = [r.entero(2, n - 1)];
+  }
+  if (op0.documentos) {
+    // Con --documentos: más documentos con fecha, de los que aporta el rogante, con su propia cuenta al azar (el resto del
+    // plan sale igual). Uno de cada tres, con el OCR sucio en las fechas.
+    const rd = op0.documentos;
+    op.documentos = true;
+    const tercio = Math.max(3, Math.floor(n / 3));
+    for (const [tipo, desde, hasta, p] of [['factura', 2, n - 2, 0.6], ['cesion', 2, tercio, 0.4], ['acta', 2, n - 2, 0.3], ['tasa', 2, n - 2, 0.6],
+      ['domicilio', 2, tercio, 0.4], ['factura', 2, n - 2, 0.3], ['tasa', 2, n - 2, 0.3]]) if (rd.si(p)) op.sueltos.push([tipo, desde, hasta]);
+    if (!fijo) { if (!op.sueltos.some(x => x[0] === 'boleto') && rd.si(0.4)) op.sueltos.push(['boleto', 2, tercio]); if (!op.sueltos.some(x => x[0] === 'recibo') && rd.si(0.4)) op.sueltos.push(['recibo', 2, tercio]); }
+    op.sucio = Object.assign(f => ['factura', 'cesion', 'acta', 'tasa', 'domicilio', 'recibo'].includes(f.tipo) && rd.si(0.33), { r: rd });
   }
   const alFinal = (largo, margen) => ultima - largo + 1 - margen;
   const largoRes = vRes.paginas;
@@ -593,13 +676,17 @@ function verdadDe(caso, fojas, d, op) {
     sin_tildes: !!op.sinTildes,
     posesion: resolucion && resolucion.tipo === 'inscripcion' ? { anios: d.anios, al: fechaTexto(d.ingreso) } : null,
     cuenta: d.cuenta,
+    // Los documentos con su verdad (tipo, fechas y rol), con texto útil, y lo que se sabe del expediente (todo inventado).
+    documentos: fojas.map((f, p) => (f.doc && util[p] ? Object.assign({ pagina: p + 1 }, f.doc) : null)).filter(Boolean),
+    conocido: { nombre: d.nombre, dni: d.dni, cuenta: d.cuenta, matricula: d.matricula, calle: d.calle, numero: d.puerta },
+    ddjj_declara: d.ddjjDesde.d ? fechaIso(d.ddjjDesde) : `${d.ddjjDesde.a}-01-01`,
     esperado,
   };
 }
 /** Escribe un archivo y devuelve su fila del manifiesto. */
 async function escribirExpediente(salida, caso, i, r, I, fijo, extra) {
   const d = datosExpediente(r, i);
-  const op = opcionesCaso(caso, r, fijo);
+  const op = opcionesCaso(caso, r, fijo, extra && extra.documentos ? { documentos: extra.documentos } : null);
   let fojas = planExpediente(caso, d, r, op);
   if (op.dorso != null) {   // el dorso en blanco entra entre las dos fojas de la resolución, en lugar de una foja del cuerpo
     fojas.splice(op.dorso, 0, { tipo: 'blanco', texto: null, imagen: 'blanco', ocr: false, visible: false });
@@ -722,7 +809,7 @@ function nombreCara(f, orden, sinPrefijo, color) {
  */
 async function escribirEnCaras(salida, base, caso, i, r, I, fijo, formas, extra) {
   const d = datosExpediente(r, i);
-  const op = opcionesCaso(caso, r, fijo);
+  const op = opcionesCaso(caso, r, fijo, extra && extra.documentos ? { documentos: extra.documentos } : null);
   const fojas = planExpediente(caso, d, r, op);
   // RES_DORSO: el dorso de la primera foja de la resolución es, acá, una cara de verdad (enCaras).
   const conDorsos = !formas.includes('frentes');
@@ -771,6 +858,7 @@ async function escribirCaraDanada(salida, base, i, r, I) {
   const corrida = x => (x ? Object.assign({}, x, { desde: x.desde > k + 1 ? x.desde - 1 : x.desde, hasta: x.hasta > k + 1 ? x.hasta - 1 : x.hasta }) : x);
   return Object.assign(fila, { caso: 'CARA_DANADA', descripcion: 'una cara dañada en la carpeta', paginas: fila.paginas - 1, archivos_mal: { danado: 1 },
     en_blanco: corre(fila.en_blanco), vacias: corre(fila.vacias), sin_texto: corre(fila.sin_texto), doc_fecha: corre(fila.doc_fecha), oficio: corre(fila.oficio), rotadas: corre(fila.rotadas),
+    documentos: (fila.documentos || []).filter(x => x.pagina !== k + 1).map(x => Object.assign({}, x, { pagina: x.pagina > k + 1 ? x.pagina - 1 : x.pagina })),
     resolucion: corrida(fila.resolucion), ddjj: fila.ddjj && Object.assign({}, fila.ddjj, { pagina: fila.ddjj.pagina > k + 1 ? fila.ddjj.pagina - 1 : fila.ddjj.pagina }),
     esperado: { unidades: fila.esperado.unidades.map(([a, b]) => [a > k + 1 ? a - 1 : a, b > k + 1 ? b - 1 : b]), cedulas: fila.esperado.cedulas.map(([a, b]) => [a > k + 1 ? a - 1 : a, b > k + 1 ? b - 1 : b]), tramite: fila.esperado.tramite } });
 }
@@ -782,17 +870,18 @@ async function generarPorPagina(salida, o, r, I) {
   for (const [n, t] of Object.entries(KIT)) fs.writeFileSync(path.join(salida, n), t);
   const archivos = [], fijo = !o.cantidad, base = 'EXPEDIENTES';
   const forma = () => [r.si(0.2) ? 'frentes' : o.sinPrefijo ? 'crudo' : 'paginas'];
+  const ex = o.rd ? { documentos: o.rd } : undefined;
   let i = Number(o.primero) || 0;
   for (const caso of OCHO.concat(EXTRAS)) {
     if (!fijo && archivos.length >= o.cantidad) break;
-    archivos.push(...await escribirEnCaras(salida, base, caso, i++, r, I, fijo, fijo ? [o.sinPrefijo ? 'crudo' : 'paginas'] : forma()));
+    archivos.push(...await escribirEnCaras(salida, base, caso, i++, r, I, fijo, fijo ? [o.sinPrefijo ? 'crudo' : 'paginas'] : forma(), ex));
   }
   if (fijo || archivos.length + 1 <= o.cantidad) archivos.push(await escribirCaraDanada(salida, base, i++, r, I));
   const total = Object.values(PESOS).reduce((a, b) => a + b, 0);
   while (!fijo && archivos.length < o.cantidad) {
     let x = r() * total, caso = null;
     for (const [k, p] of Object.entries(PESOS)) { if ((x -= p) < 0) { caso = k; break; } }
-    archivos.push(...await escribirEnCaras(salida, base, caso || 'RES_FINAL', i++, r, I, false, forma()));
+    archivos.push(...await escribirEnCaras(salida, base, caso || 'RES_FINAL', i++, r, I, false, forma(), ex));
   }
   return archivos;
 }
@@ -811,19 +900,21 @@ async function generar(o) {
   fs.mkdirSync(salida, { recursive: true });
   const semilla = o.semilla == null ? 1 : Number(o.semilla), ppp = Number(o.ppp || 40);
   const r = azar(semilla), I = armarImagenes(azar(semilla + 1), ppp);
+  // --documentos: los documentos de más salen de otra cuenta al azar, así lo demás sale igual que sin ellos.
+  if (o.documentos) o.rd = azar(semilla + 7);
   const archivos = [];
   const fijo = !o.cantidad;
   const lista = OCHO.concat(EXTRAS);
   let i = Number(o.primero) || 0;
   if (o.porPagina) return escribirManifiesto(salida, o, semilla, ppp, await generarPorPagina(salida, o, r, I));
-  for (const caso of lista) { if (!fijo && archivos.length >= o.cantidad) break; archivos.push(await escribirExpediente(salida, caso, i++, r, I, fijo)); }
+  for (const caso of lista) { if (!fijo && archivos.length >= o.cantidad) break; archivos.push(await escribirExpediente(salida, caso, i++, r, I, fijo, o.rd ? { documentos: o.rd } : undefined)); }
   if (fijo || archivos.length + 2 <= o.cantidad) archivos.push(...await escribirPartido(salida, i++, r, I));
   if (fijo || archivos.length + 6 <= o.cantidad) { archivos.push(...await escribirRotos(salida, i, r, I)); i += 4; }
   const total = Object.values(PESOS).reduce((a, b) => a + b, 0);
   while (!fijo && archivos.length < o.cantidad) {
     let x = r() * total, caso = null;
     for (const [k, p] of Object.entries(PESOS)) { if ((x -= p) < 0) { caso = k; break; } }
-    archivos.push(await escribirExpediente(salida, caso || 'RES_FINAL', i++, r, I, false));
+    archivos.push(await escribirExpediente(salida, caso || 'RES_FINAL', i++, r, I, false, o.rd ? { documentos: o.rd } : undefined));
   }
   return escribirManifiesto(salida, o, semilla, ppp, archivos);
 }
@@ -831,7 +922,7 @@ function escribirManifiesto(salida, o, semilla, ppp, archivos) {
   const manifiesto = {
     nota: 'Expedientes INVENTADOS para pruebas: ningún nombre, DNI, cuenta ni expediente es real. Páginas contadas desde 1.',
     generado_con: 'pruebas/generar_expedientes.js', semilla, ppp, primero: Number(o.primero) || 0, cantidad: archivos.length,
-    por_pagina: !!o.porPagina, sin_prefijo: !!o.sinPrefijo, casos: CASOS, archivos,
+    por_pagina: !!o.porPagina, sin_prefijo: !!o.sinPrefijo, documentos: !!o.documentos, casos: CASOS, archivos,
   };
   fs.writeFileSync(path.join(salida, 'manifiesto.json'), JSON.stringify(manifiesto, null, 1));
   return manifiesto;
@@ -844,6 +935,7 @@ if (require.main === module) {
     if (['salida', 'cantidad', 'semilla', 'ppp', 'primero'].includes(c)) o[c] = a[++k];
     else if (c === 'por-pagina') o.porPagina = true;
     else if (c === 'sin-prefijo') o.sinPrefijo = true;
+    else if (c === 'documentos') o.documentos = true;
   }
   if (!o.salida) { console.error('Falta la carpeta: node pruebas/generar_expedientes.js --salida <carpeta> [--cantidad 200] [--semilla 1] [--ppp 40] [--primero 500]'); process.exit(2); }
   if (o.cantidad) o.cantidad = Number(o.cantidad);

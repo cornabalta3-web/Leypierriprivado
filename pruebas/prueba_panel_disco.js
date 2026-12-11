@@ -810,9 +810,10 @@ async function main() {
       // «subir»: lo que falta guardar en el sistema, con la misma clave HMAC que el registro y sin nada adentro (un 1).
       control('IndexedDB: lo que falta subir al sistema, solo con la clave HMAC', idb.subir.claves.every(k => /^[0-9a-f]{64}$/.test(k) && idb.archivos.claves.includes(k)) && JSON.stringify(idb.subir.formas).replace('[]', '["number"]') === '["number"]',
         `${idb.subir.cuantos} marcas · ${JSON.stringify(idb.subir.formas)}`);
+      // pierri_disco_docs: los documentos leídos por texto, cifrados (lo controla pruebas/prueba_documentos_panel.js).
       control('IndexedDB: sin cifrar solo la referencia a la carpeta y el sello (un número al azar)', JSON.stringify(idb.almacenes) === '["ajustes","archivos","carpeta","subir"]' && JSON.stringify(idb.carpeta.claves) === '["carpeta","sello"]'
         && idb.carpeta.textos.length === 1 && /^(en_curso:)?[0-9a-f]{16}$/.test(idb.carpeta.textos[0])
-        && JSON.stringify(idb.carpeta.handles) === '["directory:disco"]' && JSON.stringify(idb.bases) === '["pierri_disco"]' && idb.storage === 0,
+        && JSON.stringify(idb.carpeta.handles) === '["directory:disco"]' && JSON.stringify(idb.bases) === '["pierri_disco","pierri_disco_docs"]' && idb.storage === 0,
         `almacenes ${JSON.stringify(idb.almacenes)} · carpeta ${JSON.stringify(idb.carpeta.handles)} · bases ${JSON.stringify(idb.bases)}`);
 
       // 16. La pantalla: claro y oscuro, ancha y a 390 px, con los problemas, el texto del resumen y «Más opciones» abiertos.
@@ -1535,3 +1536,5 @@ if (require.main === module) {
   tope.unref();
   main().then(c => process.exit(c)).catch(e => { console.error('No se pudo probar: ' + (e && e.stack || e)); process.exit(1); });
 }
+// Para otras pruebas en Chromium (pruebas/prueba_documentos_panel.js): el GitHub falso, los ganchos y el vistazo a IndexedDB.
+module.exports = { githubFalso, ganchos, mirarIndexedDB, cargarPlaywright, listarLocal };

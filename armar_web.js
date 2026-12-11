@@ -19,8 +19,9 @@
  *     los PDF cifrados) y Catastro.
  *   - Las reglas de lectura van tal cual las usa el kit (pierri_texto.js, pierri_tomos.js, pierri_base.js; el motor
  *     pierri_core.js ya viene adentro del Tablero): la web y el kit leen igual. pierri_sia.js (la planilla de trámites
- *     de la UEST) es solo de la web, y pierri_disco.js (el diagnóstico del disco de SIPO) también: corre en
- *     pierri_disco_worker.js, un proceso aparte que es un archivo del sitio y se barre como los demás.
+ *     de la UEST) es solo de la web, y pierri_disco.js (el diagnóstico del disco de SIPO) y pierri_documentos.js (los
+ *     documentos de cada expediente, leídos por texto) también: corren en pierri_disco_worker.js, un proceso aparte que
+ *     es un archivo del sitio y se barre como los demás.
  *
  * Uso:
  *   node armar_web.js --salida ../relevamiento-pierri [--owner cornabalta3-web] [--repo relevamiento-pierri] [--rama main]
@@ -33,7 +34,7 @@ const crypto = require('crypto');
 const vm = require('vm');
 
 // Las reglas de lectura que la web usa tal cual las usa el kit. Se cargan antes de pierri_web.js.
-const MODULOS = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_base.js', 'pierri_sia.js', 'pierri_disco.js'];
+const MODULOS = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_base.js', 'pierri_sia.js', 'pierri_disco.js', 'pierri_documentos.js'];
 // Lo único que se publica de web/vendor. Cualquier otro archivo ahí (una planilla o un PDF de prueba olvidado) corta el armado.
 const VENDOR = ['leaflet/leaflet.js', 'leaflet/leaflet.css', 'leaflet/LICENSE', 'leaflet/images/layers.png', 'leaflet/images/layers-2x.png',
   'leaflet/images/marker-icon.png', 'leaflet/images/marker-icon-2x.png', 'leaflet/images/marker-shadow.png',
@@ -188,11 +189,11 @@ function main() {
   web = web.replace("const LECTOR_PLANILLAS = 'leer_planilla.js';", `const LECTOR_PLANILLAS = 'leer_planilla.js?v=${huellaDe(planilla)}';`);
   // El proceso del disco (pierri_disco_worker.js) carga las reglas con importScripts: van con la misma huella que en la
   // página, y él lleva la suya en la dirección que usa pierri_web.js. Es un archivo del sitio (la CSP no deja blob:).
-  const lineaDisco = "const MODULOS_DISCO = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_sia.js', 'pierri_disco.js'];";
+  const lineaDisco = "const MODULOS_DISCO = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_sia.js', 'pierri_disco.js', 'pierri_documentos.js'];";
   let trabajador = fs.readFileSync(path.join(__dirname, 'web', 'pierri_disco_worker.js'), 'utf8');
   if (trabajador.split(lineaDisco).length !== 2) throw new Error('no encuentro dónde pierri_disco_worker.js nombra las reglas');
   const conHuella = f => `${f}?v=${huellaDe(fs.readFileSync(path.join(__dirname, f), 'utf8'))}`;
-  trabajador = trabajador.replace(lineaDisco, `const MODULOS_DISCO = ${JSON.stringify(['pierri_texto.js', 'pierri_tomos.js', 'pierri_sia.js', 'pierri_disco.js'].map(conHuella))};`);
+  trabajador = trabajador.replace(lineaDisco, `const MODULOS_DISCO = ${JSON.stringify(['pierri_texto.js', 'pierri_tomos.js', 'pierri_sia.js', 'pierri_disco.js', 'pierri_documentos.js'].map(conHuella))};`);
   if (web.split("const TRABAJADOR_DISCO = 'pierri_disco_worker.js';").length !== 2) throw new Error('no encuentro dónde pierri_web.js nombra el proceso del disco');
   web = web.replace("const TRABAJADOR_DISCO = 'pierri_disco_worker.js';", `const TRABAJADOR_DISCO = 'pierri_disco_worker.js?v=${huellaDe(trabajador)}';`);
   const scripts = MODULOS.map(f => `<script src="${f}?v=${huellaDe(fs.readFileSync(path.join(__dirname, f), 'utf8'))}"></script>`)
