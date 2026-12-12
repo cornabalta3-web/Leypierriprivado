@@ -36,8 +36,9 @@
  * de pierri_disco.js y no cambia al recargar; «Ver la página» muestra la página que marcó el texto, en un PDF suelto y en
  * una carpeta de páginas (también con un archivo dañado, y con la carpeta guardada después de recargar); las respuestas
  * quedan cifradas y siguen al recargar; el resumen suma el recuento y pasa el control; y a la red va solo el guardado en
- * el sistema. Y «En el sistema» (punto 25): dos computadoras (dos contextos de Chromium, cada uno con su IndexedDB) contra el
- * mismo GitHub falso. A mira y contesta; B abre sin haber mirado nada y ve las mismas cifras, la misma muestra, las mismas
+ * el sistema; un disco que no contesta a tiempo (ocupado o dormido) dice que tardó, no que no está, y mientras la pestaña
+ * lista la carpeta «Ver la página» no vuelve a sondearla. Y «En el sistema» (punto 25): dos computadoras (dos contextos
+ * de Chromium, cada uno con su IndexedDB) contra el mismo GitHub falso. A mira y contesta; B abre sin haber mirado nada y ve las mismas cifras, la misma muestra, las mismas
  * respuestas y el mismo resumen (también armado de nuevo en B, sin el disco); lo subido está cifrado; con GitHub caído
  * queda pendiente, el panel lo dice y al volver sube; con GitHub lento, mirar no se frena; las dos mirando y contestando a
  * la vez no pierden nada; las partes se vuelven a armar; y borrar solo acá o también en el sistema.
@@ -216,7 +217,10 @@ const escribe = p => !['GET', 'HEAD', 'OPTIONS'].includes(p.metodo);
  *   - __colgar: el nombre de un archivo cuyo getFile no vuelve nunca, una sola vez (un disco que no contesta);
  *   - __caer: el próximo archivo no le llega al proceso, que «se cae» (el evento error del Worker), una sola vez;
  *   - __ilegibles: rutas que el proceso «no puede leer del disco» (contesta { tipo: 'lectura', error: 'NotReadableError' });
- *   - __abiertos y __alMandar: cuántos archivos tienen los procesos ahora, y cuántos otros había abiertos al mandar cada uno.
+ *   - __abiertos y __alMandar: cuántos archivos tienen los procesos ahora, y cuántos otros había abiertos al mandar cada uno;
+ *   - __raizDisco: la raíz de la carpeta («disco»), al recorrerla de nuevo, 'colgada' (no contesta nunca: un disco ocupado o
+ *     dormido) o 'no_esta' (NotFoundError: el disco desconectado). Con __plazoDiscoPrueba, que sí lee el sitio, el plazo
+ *     de 20 s se achica.
  */
 function ganchos() {
   Object.assign(window, { __mandados: 0, __rutas: [], __registros: {}, __planillaDisco: null, __procesosCreados: 0, __tragados: 0, __tragadas: [],
@@ -292,6 +296,10 @@ function ganchos() {
   if (window.FileSystemDirectoryHandle) {
     const valores = FileSystemDirectoryHandle.prototype.values;
     FileSystemDirectoryHandle.prototype.values = function () {
+      if (window.__raizDisco && this.name === 'disco') {
+        const next = window.__raizDisco === 'colgada' ? () => new Promise(() => {}) : () => Promise.reject(new DOMException('El disco no está (prueba).', 'NotFoundError'));
+        return { next, return: async () => ({ done: true }), [Symbol.asyncIterator]() { return this; } };
+      }
       if (window.__colgarCarpetas && this.name !== 'disco' && window.PIERRI_WEB.disco.foto().estado === 'listando') {
         return { next: () => new Promise(() => {}), return: async () => ({ done: true }), [Symbol.asyncIterator]() { return this; } };
       }
@@ -979,6 +987,17 @@ async function main() {
       control('revisar a ojo: al recargar, la misma muestra y las respuestas siguen ahí',
         JSON.stringify(ojo2.casos.map(c => c.id)) === JSON.stringify(idsOjo) && respDe(ojo2, cA).r === 'no' && respDe(ojo2, cE).p === 3
           && (await pg.$eval(selOjo(cA.id) + ' .ojo-est', e => e.textContent)) === 'No');
+      // El disco conectado pero que no contesta a tiempo (ocupado con otra tarea, o dormido) no es «No encuentro la
+      // carpeta»: lo dice y pide esperar; el que de verdad no está, sí. (El plazo, achicado a 1,5 s.)
+      const verCon = raiz => pg.evaluate(async ([id, n, raiz]) => {
+        window.__plazoDiscoPrueba = 1500; window.__raizDisco = raiz;
+        try { await window.PIERRI_WEB.disco.pagina(id, n); return 'la leyó'; } catch (e) { return e.message; }
+        finally { window.__plazoDiscoPrueba = 0; window.__raizDisco = null; }
+      }, [cD.id, cD.desde, raiz]);
+      const tardo = await verCon('colgada'), noEsta = await verCon('no_esta');
+      control('«Ver la página» con el disco que no contesta a tiempo dice que tardó (ocupado o dormido), no que no está; desconectado, que no lo encuentra',
+        /^El disco tardó en contestar: puede estar ocupado con otra tarea \(por ejemplo, «Mirar lo que cambió»/.test(tardo) && !/No encuentro/.test(tardo)
+          && /^No encuentro la carpeta «disco»: conectá el disco/.test(noEsta), `${tardo} · ${noEsta}`);
       await pg.click(selOjo(cD.id) + ' [data-ojo-ver]');
       await esperarHoja(pg, cD.desde + 1);
       control('revisar a ojo: después de recargar, «Ver la página» lee de la carpeta guardada', (await hojaOjo(pg)).archivo === cD.rutas[0].split('/').pop());
@@ -1005,6 +1024,28 @@ async function main() {
         redDelOjo.every(q => q.host === 'api.github.com') && commitsOjo.length >= 1 && commitsOjo.every(id => enDisco.has(id) && G.commits.get(id).message === 'Diagnóstico del disco' && G.cambios(id).every(r => /^datos\/disco\/(\d{6}|indice|archivos|carpetas|listado)\.enc$/.test(r)))
           && patchOjo.every(r => r === '/git/refs/heads/disco') && G.refs.get('main') === mainOjo,
         `${commitsOjo.length} commits · ${[...new Set(commitsOjo.flatMap(id => G.cambios(id)))].join(', ')} · ${[...new Set(redDelOjo.map(q => q.metodo + ' ' + q.host))].join(', ')}`);
+      await pg.evaluate(() => { document.getElementById('discoOjo').open = false; });
+      // «Ver la página» mientras esta pestaña lista la carpeta en otra visita (como «Mirar lo que cambió»): el disco está
+      // ocupado con el listado y la carpeta ya se comprobó al empezar, así que no se la vuelve a sondear (el sondeo haría fila
+      // y vencería el plazo). Aunque la raíz no conteste, la página se lee.
+      await pg.reload();
+      await ingresar(pg, USUARIO, CLAVE2, false);
+      await aCargar(pg);
+      await abrirOjo(pg);
+      await pg.evaluate(() => { window.__demoraGetFile = 300; document.getElementById('aviso').innerHTML = ''; });
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listando' && f.avance && f.avance.que === 'midiendo'; }, null, 30000).catch(() => {});
+      const verListando = await pg.evaluate(async ([id, n]) => {
+        const antes = window.PIERRI_WEB.disco.foto().estado;
+        window.__plazoDiscoPrueba = 3000; window.__raizDisco = 'colgada';
+        try { const r = await window.PIERRI_WEB.disco.pagina(id, n); return antes + ' · ' + (r.bytes && r.bytes.length ? 'la leyó' : 'sin bytes') + ' · ' + window.PIERRI_WEB.disco.foto().estado; }
+        catch (e) { return antes + ' · ' + e.message; }
+        finally { window.__plazoDiscoPrueba = 0; window.__raizDisco = null; }
+      }, [cD.id, cD.desde]);
+      await pg.evaluate(() => { window.__demoraGetFile = 0; });
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 60000);
+      control('«Ver la página» mientras la pestaña lista la carpeta: no vuelve a sondear el disco ocupado, usa la carpeta ya comprobada y lee la página',
+        verListando === 'listando · la leyó · listando' && !(await foto(pg)).error, verListando);
       await pg.evaluate(() => { document.getElementById('discoOjo').open = false; });
 
       // 17. Borrar el diagnóstico de esta computadora y del sistema. La LLD queda: al volver a elegir la carpeta no se crea otra.
