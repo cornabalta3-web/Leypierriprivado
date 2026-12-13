@@ -3872,8 +3872,13 @@ async function verCasoOjo(id){
   if(c.g === 'H'){
     const yo = ++OJO.tarea, li = liOjo(id), b = li && li.querySelector('[data-ojo-ver]');
     if(b){ b.disabled = true; b.textContent = 'Leyendo la fecha…'; }
+    const viejo = li && li.querySelector('.ojo-err'); if(viejo) viejo.remove();
     try{ OJO.fechas.set(id, await discoWeb().fecha(id)); }
-    catch(err){ avisar(err.message, true); }
+    catch(err){
+      avisar(err.message, true);
+      // El aviso de arriba puede quedar fuera de la vista: también al lado del caso.
+      if(li){ const m = document.createElement('p'); m.className = 'msg err ojo-err'; m.setAttribute('role', 'alert'); m.style.margin = '6px 0 0'; m.textContent = err.message; li.appendChild(m); }
+    }
     finally{ if(b){ b.disabled = false; b.textContent = 'Ver la página'; } }
     if(yo !== OJO.tarea || !OJO.fechas.has(id)) return;
     const fila = li && li.querySelector('.ojo-fila'); if(fila) fila.outerHTML = filaOjo(c);   // la pregunta, con la fecha

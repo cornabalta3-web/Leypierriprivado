@@ -305,6 +305,15 @@ function ganchos() {
       }
       return valores.call(this);
     };
+    // La raíz también al pedirle algo por su nombre (los testigos van derecho a sus archivos, sin recorrerla):
+    // __raizDiscoNombres, como __raizDisco.
+    const hijoDir = FileSystemDirectoryHandle.prototype.getDirectoryHandle, hijoArch = FileSystemDirectoryHandle.prototype.getFileHandle;
+    const raiz = (orig) => function (...a) {
+      if (window.__raizDiscoNombres && this.name === 'disco') return window.__raizDiscoNombres === 'colgada' ? new Promise(() => {}) : Promise.reject(new DOMException('El disco no está (prueba).', 'NotFoundError'));
+      return orig.apply(this, a);
+    };
+    FileSystemDirectoryHandle.prototype.getDirectoryHandle = raiz(hijoDir);
+    FileSystemDirectoryHandle.prototype.getFileHandle = raiz(hijoArch);
   }
   window.__discoCarpetaDePrueba = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('disco');
   // El guardado en el sistema, con los tiempos achicados: cada 40 expedientes (o cada minuto), las respuestas a los 4 s, y
@@ -989,12 +998,16 @@ async function main() {
           && (await pg.$eval(selOjo(cA.id) + ' .ojo-est', e => e.textContent)) === 'No');
       // El disco conectado pero que no contesta a tiempo (ocupado con otra tarea, o dormido) no es «No encuentro la
       // carpeta»: lo dice y pide esperar; el que de verdad no está, sí. (El plazo, achicado a 1,5 s.)
-      const verCon = raiz => pg.evaluate(async ([id, n, raiz]) => {
-        window.__plazoDiscoPrueba = 1500; window.__raizDisco = raiz;
+      const verCon = (raiz, nombres = raiz) => pg.evaluate(async ([id, n, raiz, nombres]) => {
+        window.__plazoDiscoPrueba = 1500; window.__raizDisco = raiz; window.__raizDiscoNombres = nombres;
         try { await window.PIERRI_WEB.disco.pagina(id, n); return 'la leyó'; } catch (e) { return e.message; }
-        finally { window.__plazoDiscoPrueba = 0; window.__raizDisco = null; }
-      }, [cD.id, cD.desde, raiz]);
+        finally { window.__plazoDiscoPrueba = 0; window.__raizDisco = null; window.__raizDiscoNombres = null; }
+      }, [cD.id, cD.desde, raiz, nombres]);
       const tardo = await verCon('colgada'), noEsta = await verCon('no_esta');
+      // Lo que pasó de verdad: con 35.007 carpetas en un disco externo, recorrer la raíz pasa del plazo aunque el disco
+      // esté bien; los archivos pedidos por su nombre (los testigos, la página) vuelven enseguida.
+      const raizLenta = await verCon('colgada', null);
+      control('«Ver la página» con una raíz enorme que tarda en recorrerse: va derecho a los testigos y a la página, y la lee', raizLenta === 'la leyó', raizLenta);
       control('«Ver la página» con el disco que no contesta a tiempo dice que tardó (ocupado o dormido), no que no está; desconectado, que no lo encuentra',
         /^El disco tardó en contestar: puede estar ocupado con otra tarea \(por ejemplo, «Mirar lo que cambió»/.test(tardo) && !/No encuentro/.test(tardo)
           && /^No encuentro la carpeta «disco»: conectá el disco/.test(noEsta), `${tardo} · ${noEsta}`);
@@ -1040,7 +1053,7 @@ async function main() {
         window.__plazoDiscoPrueba = 3000; window.__raizDisco = 'colgada';
         try { const r = await window.PIERRI_WEB.disco.pagina(id, n); return antes + ' · ' + (r.bytes && r.bytes.length ? 'la leyó' : 'sin bytes') + ' · ' + window.PIERRI_WEB.disco.foto().estado; }
         catch (e) { return antes + ' · ' + e.message; }
-        finally { window.__plazoDiscoPrueba = 0; window.__raizDisco = null; }
+        finally { window.__plazoDiscoPrueba = 0; window.__raizDisco = null; window.__raizDiscoNombres = null; }
       }, [cD.id, cD.desde]);
       await pg.evaluate(() => { window.__demoraGetFile = 0; });
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 60000);
