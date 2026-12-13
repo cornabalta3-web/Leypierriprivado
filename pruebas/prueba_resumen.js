@@ -253,6 +253,15 @@ async function abrir(nav, { rol, D, ancho, alto, oscuro, quieto, dedo, densidad,
   return pg;
 }
 const TESELA = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ECEBE6"/><path d="M0 .5H256M.5 0V256" stroke="#C9C7C0"/><path d="M0 128H256M128 0V256M40 0L90 256M0 190L256 150" stroke="#DAD8D2" fill="none"/></svg>';
+/**
+ * La ficha se abre sola (la lista y los filtros se esconden): para buscar, primero «‹ Volver» a la lista, como la persona.
+ * Si lo de arriba no era la ficha (se abrió desde otra pantalla), queda la lista de Expedientes igual.
+ */
+async function aLaLista(pg) {
+  for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
+  if (await pg.evaluate(() => location.hash.split('?')[0] !== '#expedientes' && location.hash.split('?')[0] !== '#mapa')) { await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(350); }
+}
+const llenarBuscar = async (pg, t) => { await aLaLista(pg); await pg.fill('#buscar', t); };
 async function irA(pg, h) { await pg.evaluate(h => { location.hash = h; }, h); await pg.waitForTimeout(350); }
 /** El recuento independiente, hecho en la página con las funciones del sistema sobre los mismos registros que mandó la prueba. */
 function recuento(pg, D) {
@@ -1388,8 +1397,8 @@ async function main() {
         const D = datos({ conPlanilla: true }), archivo = path.join(tmp, 'copia_inventada.json');
         // Una leída elegible con los dos criterios, cuya estimación (2010) es no elegible con el corte y elegible con el plazo móvil.
         const choca = leida('ELEGIBLE', { r: { hash: 'choca-1', planilla_estimaba: { posee_desde: '2010-06-15', clasificacion: 'NO_ELEGIBLE', coincide: false } } }); D.registros.push(choca);
-        const filaChoca = async () => { await irA(pg, 'expedientes'); await pg.fill('#buscar', choca.derivado.expediente); await pg.waitForTimeout(700);
-          const t = await pg.evaluate(() => (document.querySelector('#filas tr.fila') || {}).textContent || ''); await pg.fill('#buscar', ''); await pg.waitForTimeout(500); return t.replace(/\s+/g, ' '); };
+        const filaChoca = async () => { await irA(pg, 'expedientes'); await llenarBuscar(pg, choca.derivado.expediente); await pg.waitForTimeout(700);
+          const t = await pg.evaluate(() => (document.querySelector('#filas tr.fila') || {}).textContent || ''); await llenarBuscar(pg, ''); await pg.waitForTimeout(500); return t.replace(/\s+/g, ' '); };
         fs.writeFileSync(archivo, JSON.stringify({ sistema: 'Relevamiento Ley Pierri', fecha: '2026-11-01T10:00:00Z', resumen: D.resumen, config: D.config, resultados: D.registros }));
         const ctx = await nav.newContext({ viewport: { width: 1360, height: 1000 } }), pg = await ctx.newPage(), errores = [];
         pg.on('pageerror', e => errores.push(e.message));
@@ -1418,7 +1427,7 @@ async function main() {
       // La ficha de una leída sin controlar: la marca llena y sin tilde (la tilde es de controlado), y la resolución como
       // fuente de la fecha. Sin los pasos numerados.
       const unaLeida = D.registros.find(r => r.fuente === 'texto' && r.derivado.tipo_documento === 'RESOLUCION_INSCRIPCION' && !r.derivado.revision && !r.control_ia && !r.planilla_estimaba);
-      await irA(pg, 'expedientes'); await pg.fill('#buscar', unaLeida.derivado.expediente); await pg.waitForTimeout(450);
+      await irA(pg, 'expedientes'); await llenarBuscar(pg, unaLeida.derivado.expediente); await pg.waitForTimeout(450);
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
       const caja = () => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'), m = d.querySelector('.res-caja .rc-marca');
         return { cls: d.querySelector('.res-caja').className, marca: m.textContent, fondo: getComputedStyle(m).backgroundColor, cert: d.querySelector('.rc-cert').textContent,
@@ -1427,11 +1436,11 @@ async function main() {
       control('la ficha de una leída: la marca llena y sin tilde, «leído», y la resolución como fuente de la fecha; sin pasos numerados', /\brc-leido\b/.test(lei.cls) && !lei.marca && lei.fondo !== 'rgba(0, 0, 0, 0)'
         && lei.cert === 'leído' && /^resolución/.test(lei.fuente) && !lei.pasos, JSON.stringify(lei));
       const unEst = D.registros.find(r => r.fuente === 'planilla' && !r.derivado.tramite_cerrado && !r.leida_aparte);
-      await pg.fill('#buscar', unEst.derivado.expediente); await pg.waitForTimeout(450);
+      await llenarBuscar(pg, unEst.derivado.expediente); await pg.waitForTimeout(450);
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
       const est = await caja();
       control('la ficha de un estimado: punteada, «estimado», sin tilde, y la planilla como fuente de la fecha', /\brc-estimado\b/.test(est.cls) && !est.marca && est.cert === 'estimado' && est.fuente === 'planilla SIA', JSON.stringify(est));
-      await pg.fill('#buscar', ''); await pg.waitForTimeout(450);
+      await llenarBuscar(pg, ''); await pg.waitForTimeout(450);
       const enlaces = await pg.evaluate(() => [...document.querySelectorAll('#filas .ver-mapa')].map(a => a.textContent));
       control('la lista: lo que no está en el mapa lo dice así, nunca «sin ubicar»', enlaces.includes('no está en el mapa') && !enlaces.some(t => /sin ubicar/.test(t)), [...new Set(enlaces)].join(' | '));
       // La Planilla (en el kit no está en el menú, pero se dibuja igual): la aclaración del criterio y la ubicación.
@@ -1593,7 +1602,7 @@ async function main() {
       control('Cargar y cruzar: la tira dice las cédulas aparte y cierra con las resoluciones leídas del Resumen', nCed > 0 && new RegExp(`${D.resumen.resoluciones} resoluciones y cédulas \\(${D.resumen.incompletas} sin leer, ${nCed} cédulas\\)`).test(tira)
         && D.resumen.resoluciones - D.resumen.incompletas - nCed === leidasRes, `${tira} · leídas en el Resumen: ${leidasRes}`);
       // La lista: la etiqueta hueca con su cartel, la bajada con el PDF sin leer aparte y la leyenda.
-      await irA(pg, 'expedientes'); await pg.fill('#buscar', sl.derivado.expediente); await pg.waitForTimeout(700);
+      await irA(pg, 'expedientes'); await llenarBuscar(pg, sl.derivado.expediente); await pg.waitForTimeout(700);
       const fila = await pg.evaluate(() => { const t = document.querySelector('#filas tr.fila .tag'), l = document.querySelector('#v-lista .ley-sinleer'); return { cls: t.className, title: t.title, fondo: getComputedStyle(t).backgroundColor, borde: getComputedStyle(t).borderTopStyle,
         sub: document.getElementById('subTabla').textContent, ley: !!(l && l.offsetParent) }; });
       control('la lista: el PDF sin leer lleva la etiqueta hueca y el cartel «PDF cargado, sin leer del todo»', /tag-sinleer/.test(fila.cls) && fila.title === 'PDF cargado, sin leer del todo' && /rgba\(0, 0, 0, 0\)|transparent/.test(fila.fondo) && fila.borde === 'solid' && fila.ley, JSON.stringify(fila));

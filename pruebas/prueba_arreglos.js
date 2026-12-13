@@ -154,8 +154,16 @@ const corrido = pg => pg.evaluate(() => document.documentElement.scrollWidth - d
 const num = t => Number(String(t).replace(/\D/g, '')) || 0;
 const totalLista = pg => pg.evaluate(() => Number((document.querySelector('#subTabla .lt-n') || { textContent: '0' }).textContent.replace(/\D/g, '')));
 const hash = pg => pg.evaluate(() => location.hash);
-async function buscar(pg, t) { await pg.fill('#buscar', t); await pg.waitForTimeout(450); }
-async function limpiar(pg) { await pg.evaluate(() => { const b = document.getElementById('fLimpiar'); if (b && b.offsetParent) b.click(); }); await pg.fill('#buscar', ''); await pg.waitForTimeout(400); }
+/**
+ * La ficha se abre sola (la lista y los filtros se esconden): para buscar, primero «‹ Volver» a la lista, como la persona.
+ * Si lo de arriba no era la ficha (se abrió desde otra pantalla), queda la lista de Expedientes igual.
+ */
+async function aLaLista(pg) {
+  for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
+  if (await pg.evaluate(() => location.hash.split('?')[0] !== '#expedientes' && location.hash.split('?')[0] !== '#mapa')) { await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(350); }
+}
+async function buscar(pg, t) { await aLaLista(pg); await pg.fill('#buscar', t); await pg.waitForTimeout(450); }
+async function limpiar(pg) { await aLaLista(pg); await pg.evaluate(() => { const b = document.getElementById('fLimpiar'); if (b && b.offsetParent) b.click(); }); await pg.fill('#buscar', ''); await pg.waitForTimeout(400); }
 /** Lo que se espera, contado acá con clasificar (de PierriCore, el mismo motor del kit). */
 const contar = (pg, D, pred) => pg.evaluate(([D, pred]) => { const P = window.PierriCore, f = new Function('c', 'd', 'return ' + pred);
   return D.registros.filter(r => f(P.clasificar(r.derivado), r.derivado)).length; }, [D, pred]);
@@ -261,8 +269,14 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
     const fi = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); return d ? d.querySelector('.fq-exp').textContent : null; });
     control(`${et}: Enter sobre el número abre la ficha de ese expediente`, fi === 'Expediente ' + exp(1), String(fi));
+    // La ficha abre sola, con el foco en su nombre; Mayúsculas+Tab llega a «‹ Volver», y Enter vuelve a la lista con el
+    // foco en el número que se miraba.
+    const foco1 = await pg.evaluate(() => document.activeElement.className);
+    await pg.keyboard.press('Shift+Tab'); const foco2 = await pg.evaluate(() => document.activeElement.id);
     await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
-    control(`${et}: Enter otra vez la cierra`, !(await pg.$('#filas tr.det')));
+    const foco3 = await pg.evaluate(() => { const e = document.activeElement; return e.classList.contains('nro') ? e.textContent : e.tagName; });
+    control(`${et}: con la ficha abierta, el foco en su nombre; Mayúsculas+Tab llega a «‹ Volver» y Enter vuelve a la lista, con el foco en el número`,
+      /fi-nm/.test(foco1) && foco2 === 'btnVolver' && !(await pg.$('#filas tr.det')) && foco3 === exp(1), `${foco1} › ${foco2} › ${foco3}`);
     // Una cabecera con Enter ordena (y lo dice: aria-sort).
     await pg.focus('#v-lista th[data-k="clasif"] .th-orden'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
     control(`${et}: Enter sobre la cabecera «Resultado» ordena por ella`, await pg.evaluate(() => document.querySelector('#v-lista th[data-k="clasif"]').getAttribute('aria-sort') === 'ascending' && location.hash === '#expedientes?orden=clasif'), await hash(pg));

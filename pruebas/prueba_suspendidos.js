@@ -180,9 +180,14 @@ async function recorrido(nav, { rol, ancho, oscuro, conPlanilla }) {
   const e = SUSP_LEIDAS(conPlanilla)[0];
   await pg.fill('#buscar', e); await pg.waitForTimeout(450);
   await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
-  const fi = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); return d ? { txt: d.textContent.replace(/\s+/g, ' '), titulo: (d.querySelector('.res-caja') || {}).title || '' } : null; });
-  control(`${et}: la ficha dice «Trámite suspendido», que no se cuenta y que lo dice la resolución`, fi && /Trámite suspendido/.test(fi.txt) && /no se cuenta/i.test(fi.txt) && /el trámite está suspendido/.test(fi.txt)
-    && !/No ordena la inscripción|Elegible|según la planilla/.test(fi.txt) && fi.titulo === 'la resolución suspende el trámite', fi ? fi.titulo + ' · ' + fi.txt.slice(0, 160) : 'sin ficha');
+  // En la ficha «M»: el ⓘ del resultado dice «no se cuenta» y despliega por qué («La resolución suspende el trámite»); el
+  // Registro dice «no se cuenta» con la resolución como fuente; «Lo que sigue», que el trámite está suspendido.
+  const fi = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); if(!d) return null;
+    const q = s => (d.querySelector(s) || {}).textContent || '';
+    return { txt: d.textContent.replace(/\s+/g, ' '), res: q('.res-caja .rc-res'), i: q('.res-caja .fi-i-t'), aclara: q('.res-caja .rc-aclara'), reg: q('.reg-chip').replace(/\s+/g, ' '), regDet: q('.rg-det'), sigue: q('.lo-que-sigue') }; });
+  control(`${et}: la ficha dice «Trámite suspendido», que no se cuenta y que lo dice la resolución`, fi && /Trámite suspendido/.test(fi.res) && fi.i === 'no se cuenta'
+    && /^La resolución suspende el trámite: no se cuenta como elegible ni como no elegible\.$/.test(fi.aclara) && /no se cuenta/.test(fi.reg) && /Trámite suspendido\. Fuente: resolución/.test(fi.regDet)
+    && /el trámite está suspendido/.test(fi.sigue) && !/No ordena la inscripción|Elegible|según la planilla/.test(fi.txt), fi ? JSON.stringify(fi).slice(0, 400) : 'sin ficha');
   // La dirección trae el filtro de vuelta (un enlace pasado, o recargar).
   await pg.context().close();
   pg = await abrir(nav, { rol, D, ancho, oscuro, hash: '#expedientes?tram=SUSPENDIDO' });

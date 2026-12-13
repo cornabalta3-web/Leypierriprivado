@@ -3301,9 +3301,11 @@
     p.w.postMessage({ de: 'pagina', tipo: 'documentos', id: p.id, ruta: reg.ruta, registro: reg, conocido, plan, archivos });
   }
   /**
-   * Para la ficha del Tablero: los documentos leídos por texto de un expediente (de uno o más registros del disco, en el
-   * orden de las rutas, con la página en que empieza cada uno). Sin el disco abierto en esta computadora, lo guardado en el
-   * sistema. null si todavía no hay llave del disco.
+   * Para la ficha del Tablero (el índice del expediente): de cada registro del disco del expediente, en el orden de las
+   * rutas y con la página en que empieza, los documentos leídos por texto y lo que ya dijo el diagnóstico, sin volver a
+   * mirar nada: la resolución elegida (páginas y tipo), las cédulas, la declaración jurada (ddjjDe) y, de cada página, si
+   * está en blanco (b), tiene texto útil (t) o contenido sin texto útil (s). Nada del texto de los PDF. Sin el disco
+   * abierto en esta computadora, lo guardado en el sistema. null si todavía no hay llave del disco.
    */
   async function documentosDe(expediente) {
     const s = exigir('administrar');
@@ -3315,8 +3317,12 @@
     let desde = 0;
     for (const r of regs) {
       const d = DISCO.docs.get(r.ruta), al = !!(d && window.PierriDocumentos.yaLeido(d, r));
+      const PD = window.PierriDisco, pp = PD.paginasDe(r), dj = PD.ddjjDe(r), res = r.resolucion;
       partes.push({ ruta: r.ruta, paginas: r.paginas || 0, desde, estado: d ? (al ? d.estado : 'viejo') : null, docs: al && d.estado === 'ok' ? d.docs : null,
-        sin_texto: al ? d.sin_texto || 0 : null });
+        sin_texto: al ? d.sin_texto || 0 : null,
+        res: res ? { desde: res.desde, hasta: res.hasta, tipo: res.tipo || null, ordena: !!res.ordena } : null,
+        cedulas: (r.cedulas || []).map(c => [c[0], c[1]]), ddjj: dj ? dj.pagina : null,
+        pags: pp.map(x => (x.clase === 'VACIA' && !x.sinPerfil) || x.enBlanco ? 'b' : x.calidad === 2 ? 't' : 's').join('') });
       desde += r.paginas || 0;
     }
     const a = DISCO.ajustes.carpeta;

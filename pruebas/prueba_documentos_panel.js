@@ -21,8 +21,11 @@
  *     legible; el resumen suma el punto 15 y pasa su control;
  *   - «Revisar a ojo» suma el grupo G: «Ver la página» muestra la página del documento, la respuesta queda al recargar y
  *     se cuenta en el punto 14;
- *   - en la ficha de Expedientes, el administrador ve «Documentos del expediente (leídos por texto)» con la aclaración, el
- *     resumen de indicios y «Ver la página»; Consulta no la ve;
+ *   - en la ficha de Expedientes (sola, en su pantalla), el administrador tiene dos pestañas, «Datos» e «Índice del
+ *     expediente (N págs.)»; en el índice, a la vista: los saltos a la resolución, la declaración jurada, las cédulas y los
+ *     documentos con fecha; la aclaración y los indicios; los tramos en el orden de las páginas, los en blanco juntos en
+ *     una línea gris, cada uno con «Ver la página» en la página que corresponde; se cambia con las flechas del teclado; el
+ *     próximo expediente abre en la última pestaña elegida; sin mirar, una línea lo dice; Consulta no tiene la pestaña;
  *   - otra computadora de administración, sin el disco, trae lo leído del sistema y lo ve en la ficha, sin «Ver la página»;
  *   - claro y oscuro, 1360 y 390 px (con --capturas), y sin errores de JavaScript.
  *
@@ -158,13 +161,31 @@ async function main() {
       if (sel) { const e = await pg.$(sel); if (e) { await e.scrollIntoViewIfNeeded(); await e.screenshot({ path: ruta }); return; } }
       await pg.screenshot({ path: ruta, fullPage: false });
     }
+    // La ficha se abre sola: si hay una abierta, primero «‹ Volver» a la lista (como la persona).
     async function abrirFicha(pg, exp) {
-      await pg.evaluate(() => { location.hash = '#expedientes'; });
+      for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
+      await pg.evaluate(() => { if (location.hash.split('?')[0] !== '#expedientes') location.hash = '#expedientes'; });
       await pg.waitForSelector('#buscar', { state: 'visible' });
       await pg.fill('#buscar', exp); await pg.waitForTimeout(500);
       await pg.click('#filas tr.fila >> nth=0');
-      await pg.waitForSelector('#filas tr.det details.ficha-docs, #filas tr.det', { timeout: 30000 });
+      await pg.waitForSelector('#filas tr.det', { timeout: 30000 });
     }
+    // La pestaña elegida y lo que se ve de cada panel.
+    const pestanas = pg => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); if (!d) return null;
+      const ts = [...d.querySelectorAll('[role="tablist"] [role="tab"]')], vis = e => !!(e && e.getClientRects().length);
+      return { tabs: ts.map(t => t.textContent), sel: ts.filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.dataset.pest), tabindex: ts.map(t => t.tabIndex),
+        foco: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pest || '' : '', datos: vis(d.querySelector('.fi-datos')), docs: vis(d.querySelector('.ficha-docs')),
+        lista: [...document.querySelectorAll('#filas tr.fila')].filter(vis).length, y: Math.round(scrollY) }; });
+    // El índice como está en la ficha: los saltos (cada uno con sus botones), los tramos y lo que dice arriba.
+    const indiceEnPagina = pg => pg.$eval('#filas tr.det .ficha-docs', e => {
+      const t = x => (x ? x.textContent : '').replace(/\s+/g, ' ').trim(), tabla = e.querySelector('.ix-tabla'), aviso = e.querySelector('.fd-aviso');
+      return { texto: e.textContent, plegado: e.querySelectorAll('details, .plg, .plg-flecha, [aria-expanded]').length,
+        avisoAntes: !!(aviso && tabla && (aviso.compareDocumentPosition(tabla) & Node.DOCUMENT_POSITION_FOLLOWING)),
+        cabecera: !!(tabla && tabla.querySelector('thead') && getComputedStyle(tabla.querySelector('thead')).display !== 'none'),
+        saltos: [...e.querySelectorAll('.ix-saltos .ix-salto')].map(s => ({ nombre: t(s.querySelector('b')), botones: [...s.querySelectorAll('button')].map(t), disabled: [...s.querySelectorAll('button')].every(b => b.disabled) })),
+        filas: [...e.querySelectorAll('.ix-tabla tbody tr')].map(tr => ({ d: Number(tr.dataset.d), h: Number(tr.dataset.h), blanco: tr.classList.contains('ix-blanco'), texto: t(tr),
+          gris: tr.classList.contains('ix-blanco') && getComputedStyle(tr.querySelector('td')).color !== getComputedStyle(e).color,
+          que: tr.cells[1] ? t(tr.cells[1]) : '', fechas: tr.cells[2] ? t(tr.cells[2]) : '', ver: !!tr.querySelector('[data-doc-ver], button[disabled]') })) }; });
 
     const ctx = await contexto(false);
     const pg = await ctx.newPage(); vigilar(pg, 'computadora A');
@@ -191,6 +212,13 @@ async function main() {
       }, locales);
       await aCargar(pg);
       control('sin nada mirado, el recuadro de los documentos no se ve', await pg.$eval('#discoDocs', e => e.classList.contains('oculto')));
+      // Sin mirar, la ficha: la pestaña dice «Índice del expediente», sin páginas, y adentro una línea dice por qué.
+      await abrirFicha(pg, man.archivos[0].expediente);
+      await esperar(pg, () => { const e = document.querySelector('#filas tr.det .ficha-docs .fd-cuerpo'); return e && !/Buscando/.test(e.textContent); }, null, 60000);
+      const sm = await pg.evaluate(() => ({ tab: document.querySelector('#filas tr.det [data-pest="indice"]').textContent, txt: document.querySelector('#filas tr.det .ficha-docs').textContent.trim() }));
+      control('sin mirar el expediente, la pestaña dice «Índice del expediente» y adentro, en una línea, que no se miró', sm.tab === 'Índice del expediente' && /^(No está entre lo mirado del disco|Todavía no se miró el disco de SIPO)\.$/.test(sm.txt), JSON.stringify(sm));
+      await pg.click('#btnVolver'); await pg.waitForTimeout(300);
+      await aCargar(pg);
 
       // 2. El diagnóstico de siempre, de todo el disco, despacio.
       await pg.evaluate(() => { document.getElementById('discoMas').open = true; });
@@ -208,6 +236,18 @@ async function main() {
       control('con todo mirado aparece el recuadro, con «Leer los documentos»', await pg.$eval('#discoDocs', e => !e.classList.contains('oculto') && e.offsetHeight > 0)
         && (await pg.$eval('#btnDocsCorrer', b => b.textContent)) === 'Leer los documentos' && f.documentos && f.documentos.hechos === 0, f.documentos && JSON.stringify({ base: f.documentos.base, hechos: f.documentos.hechos }));
       await captura(pg, 'caja_disco_antes_1360_claro', '#cajaDisco');
+      // Antes de leer los documentos, la ficha: el índice ya tiene lo del diagnóstico (la resolución, las páginas en blanco),
+      // y una línea dice que los documentos todavía no se leyeron por texto.
+      await abrirFicha(pg, man.archivos[0].expediente);
+      await esperar(pg, () => !!document.querySelector('#filas tr.det .ficha-docs table tbody tr'), null, 60000);
+      await pg.click('#filas tr.det [data-pest="indice"]'); await pg.waitForTimeout(150);
+      const X0 = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), man.archivos[0].expediente), sd = await indiceEnPagina(pg);
+      const tab0 = await pg.$eval('#filas tr.det [data-pest="indice"]', b => b.textContent);
+      control('con el diagnóstico y sin los documentos leídos, el índice tiene lo del diagnóstico y lo dice en una línea', tab0 === `Índice del expediente (${X0.total} págs.)` && /todavía no se leyeron por texto: el índice tiene lo del diagnóstico/.test(sd.texto)
+        && sd.filas.length > 0 && sd.filas[sd.filas.length - 1].h >= X0.total - 2 && !/El documento con la fecha más antigua/.test(sd.texto), `${tab0} · ${sd.filas.length} tramos · ${sd.filas.slice(0, 4).map(f => f.texto).join(' | ')}`);
+      await pg.click('#filas tr.det [data-pest="datos"]');
+      await pg.click('#btnVolver'); await pg.waitForTimeout(300);
+      await aCargar(pg);
 
       // 3. La pasada de los documentos: pausar a mitad de camino y seguir, sin repetir ninguno.
       await pg.click('[data-docs-modo="todo"]');
@@ -313,29 +353,84 @@ async function main() {
         control('el punto 14 cuenta la respuesta del grupo G, sin expedientes ni páginas', /- G\. Documento leído por texto: ¿el tipo y la fecha están bien\?: [\d.]+ casos? \(de [\d.]+\) · sí 1 /.test(t14) && D.controlResumen(t14).ok, (t14.match(/- G\..*/) || [''])[0]);
       }
 
-      // 8. La ficha de Expedientes: la sección, la aclaración, los indicios y «Ver la página».
+      // 8. La ficha de Expedientes, sola: las pestañas «Datos» e «Índice del expediente (N págs.)»; en el índice, a la
+      // vista, los saltos, la aclaración, los indicios y cada tramo de páginas en orden, con «Ver la página».
       const conDocs = man.archivos.find(a => (a.documentos || []).some(d => d.tipo === 'BOLETO_COMPRAVENTA') && (a.documentos || []).length >= 3) || man.archivos.find(a => (a.documentos || []).length);
       await abrirFicha(pg, conDocs.expediente);
-      await esperar(pg, () => !!document.querySelector('#filas tr.det details.ficha-docs table tbody tr'), null, 60000);
-      const fd = await pg.$eval('#filas tr.det details.ficha-docs', e => ({ texto: e.textContent, filas: e.querySelectorAll(':scope tbody tr').length, ver: e.querySelectorAll('[data-doc-ver]').length,
-        sinBoton: [...e.querySelectorAll(':scope tbody tr')].filter(tr => !tr.querySelector('[data-doc-ver]')).map(tr => tr.outerHTML.slice(0, 300)) }));
-      if (fd.sinBoton.length) console.log('      filas sin «Ver la página»: ' + fd.sinBoton.join(' | '));
-      control('en la ficha, el administrador ve los documentos del expediente, con la aclaración y los indicios propuestos',
-        /Documentos del expediente \(leídos por texto\)/.test(fd.texto) && /Propuesta para revisar/.test(fd.texto) && /El resultado sigue siendo el de la estimación de la planilla/.test(fd.texto)
-        && /El documento con la fecha más antigua/.test(fd.texto) && fd.filas >= (conDocs.documentos || []).length && fd.ver === fd.filas, `${fd.filas} filas · ${fd.ver} con «Ver la página»`);
+      await esperar(pg, () => !!document.querySelector('#filas tr.det .ficha-docs table tbody tr'), null, 60000);
+      // Lo que el sistema sabe de ese expediente (lo mismo que dibuja la ficha), para contar aparte.
+      const X = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), conDocs.expediente);
+      let P = await pestanas(pg);
+      const fd = await indiceEnPagina(pg);
+      control('la ficha abre sola, arriba, con dos pestañas: «Datos» (elegida) e «Índice del expediente (N págs.)», N las páginas del expediente',
+        P && P.tabs.length === 2 && P.tabs[0] === 'Datos' && P.tabs[1] === `Índice del expediente (${X.total} págs.)` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1' && P.datos && !P.docs && P.lista === 0 && P.y <= 2, JSON.stringify(P));
+      await captura(pg, 'ficha_pestana_datos_1360_claro');
+      // Con el teclado: la flecha a la derecha pasa al índice (con el foco), Inicio vuelve a «Datos», Fin al índice.
+      await pg.focus('#filas tr.det [data-pest="datos"]'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(120);
+      P = await pestanas(pg);
+      const k1 = P.sel.join() === 'indice' && P.foco === 'indice' && P.docs && !P.datos && P.tabindex.join() === '-1,0';
+      await pg.keyboard.press('Home'); await pg.waitForTimeout(120); const P2 = await pestanas(pg);
+      await pg.keyboard.press('End'); await pg.waitForTimeout(120); const P3 = await pestanas(pg);
+      control('las pestañas andan con el teclado (flechas, Inicio y Fin), con el foco en la elegida', k1 && P2.sel.join() === 'datos' && P2.datos && P3.sel.join() === 'indice' && P3.docs && P3.foco === 'indice', JSON.stringify([P, P2, P3]));
+      control('en el índice, a la vista y sin nada plegado: la aclaración y los indicios propuestos, arriba de los tramos',
+        fd.plegado === 0 && /Propuesta para revisar/.test(fd.texto) && /El resultado sigue siendo el de la estimación de la planilla/.test(fd.texto) && /El documento con la fecha más antigua/.test(fd.texto) && fd.avisoAntes, `${fd.plegado} plegados`);
+      // El orden: los tramos cubren todas las páginas, en orden y sin huecos ni encimarse; en blanco, juntos en una línea gris.
+      const blancasX = X.partes.reduce((a, p) => a + [...(p.pags || '')].filter(c => c === 'b').length, 0);
+      // Las páginas en blanco sueltas (un dorso entre dos páginas con algo) no llevan renglón: se cuentan en una línea al pie.
+      const cs = X.partes.map(p => p.pags || '').join(''), suelta = i => cs[i] === 'b' && cs[i - 1] !== 'b' && cs[i + 1] !== 'b';
+      const vistas = new Array(X.total).fill(0); fd.filas.forEach(f => { for (let i = f.d; i <= f.h; i++) vistas[i]++; });
+      const huecos = vistas.map((v, i) => v ? null : i).filter(i => i != null), nSueltas = Number((fd.texto.match(/Además, (\d+) páginas? en blanco sueltas?/) || [])[1] || 0);
+      const okOrden = fd.filas.length > 0 && fd.filas.every((f, i) => f.h >= f.d && (!i || f.d > fd.filas[i - 1].h)) && vistas.every(v => v <= 1) && huecos.every(suelta) && huecos.length === nSueltas;
+      control('el índice va en el orden de las páginas, un renglón por tramo; sin renglón, solo las páginas en blanco sueltas, contadas al pie', okOrden, `${fd.filas.length} tramos · ${X.total} páginas · ${huecos.length} sueltas (al pie: ${nSueltas})`);
+      const blancos = fd.filas.filter(f => f.blanco), juntos = fd.filas.every((f, i) => !i || !(f.blanco && fd.filas[i - 1].blanco));
+      // Una página en blanco suelta (el dorso de una foja) va con la de antes; dos o más seguidas, en una línea gris aparte.
+      const corridas = X.partes.reduce((a, p) => a + ((p.pags || '').match(/bb+/g) || []).length, 0);
+      control('los tramos en blanco van juntos, en una sola línea gris («págs. a–b en blanco»), sin dos seguidas', (blancos.length > 0 || !corridas) && juntos
+        && blancos.every(f => /^págs\. [\d.]+–[\d.]+ en blanco$/.test(f.texto) && f.gris && f.h > f.d)
+        && blancos.reduce((a, f) => a + f.h - f.d + 1, 0) <= blancasX, `${blancos.length} líneas (${corridas} corridas de dos o más) · ${blancos.reduce((a, f) => a + f.h - f.d + 1, 0)} de ${blancasX} páginas en blanco · ${fd.filas.length} tramos de ${X.total} páginas · ${blancos.slice(0, 3).map(f => f.texto).join(' | ')}`);
+      const W = await pg.evaluate(() => innerWidth);
+      const filaDoc = fd.filas.find(f => !f.blanco && /\d{2}\/\d{4}|\d{4} \(/.test(f.fechas));
+      control('cada tramo dice qué es, con sus fechas y su rol, lo que menciona y «Ver la página» (menos los en blanco)', !!filaDoc && (fd.cabecera || W < 600) && fd.filas.filter(f => !f.blanco).every(f => f.que && f.ver), filaDoc && JSON.stringify(filaDoc));
+      // Los saltos: la resolución, la declaración jurada, las cédulas y los aportados con fecha; solo los que hay.
+      const res0 = X.partes.find(p => p.res), dj0 = X.partes.find(p => p.ddjj != null), ced = X.partes.some(p => (p.cedulas || []).length);
+      const S = fd.saltos, de = n => S.find(s => s.nombre === n);
+      const pags = (a, b) => a === b ? `pág. ${a + 1}` : `págs. ${a + 1}–${b + 1}`;
+      control('arriba, los saltos a lo más buscado, cada uno con su página: «Resolución · págs. a–b», «Declaración jurada · pág. n» y los documentos con fecha; solo los que hay',
+        !!res0 === !!de('Resolución') && (!res0 || de('Resolución').botones[0] === pags(res0.desde + res0.res.desde, res0.desde + res0.res.hasta)) && !!dj0 === !!de('Declaración jurada') && !!ced === !!de('Cédulas')
+        && S.length >= 2 && S.every(s => s.botones.length && s.botones.every(b => /^págs?\. /.test(b))) && S.some(s => s.nombre === 'Boleto de compraventa'), JSON.stringify(S));
+      // «Ver la página» va a la página correcta: desde el salto de la resolución y desde un renglón del índice.
+      if (res0) {
+        await pg.click('#filas tr.det .ix-saltos .ix-salto:first-child button');
+        const pr = res0.desde + res0.res.desde + 1;
+        await esperar(pg, n => { const c = document.querySelector('#filas tr.det .fd-visor canvas'); return c && Number(c.dataset.pagina) === n; }, pr, 60000);
+        control('el salto «Resolución» abre «Ver la página» en su primera página', /es de este documento/.test(await pg.$eval('#filas tr.det .fd-visor .ojo-arch', e => e.textContent)), `página ${pr}`);
+      }
       const v = (conDocs.documentos || [])[0];
-      const boton = await pg.evaluateHandle(p => [...document.querySelectorAll('#filas tr.det details.ficha-docs [data-doc-ver]')].find(b => Number(b.dataset.n) === p - 1), v.pagina);
-      await boton.asElement().click();
-      await esperar(pg, n => { const c = document.querySelector('#filas tr.det .fd-visor canvas'); return c && Number(c.dataset.pagina) === n; }, v.pagina, 60000);
-      control('«Ver la página» de la ficha dibuja la página del documento, leída del disco', /es de este documento/.test(await pg.$eval('#filas tr.det .fd-visor .ojo-arch', e => e.textContent)));
+      const fv = fd.filas.find(f => !f.blanco && f.d <= v.pagina - 1 && v.pagina - 1 <= f.h);
+      await pg.click(`#filas tr.det .ix-tabla tr[data-d="${fv.d}"] [data-doc-ver]`);
+      await esperar(pg, n => { const c = document.querySelector('#filas tr.det .fd-visor canvas'); return c && Number(c.dataset.pagina) === n; }, fv.d + 1, 60000);
+      control('«Ver la página» de un renglón dibuja la primera página de ese tramo, leída del disco', /es de este documento/.test(await pg.$eval('#filas tr.det .fd-visor .ojo-arch', e => e.textContent)), `${fv.texto}`);
+      await pg.click('#filas tr.det .fd-visor [data-docv="0"]'); await pg.waitForTimeout(150);
       for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
         await pg.setViewportSize({ width: ancho, height: 950 });
         await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' });
         await pg.waitForTimeout(250);
         const ancha = await pg.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
         if (ancho === 390) control(`a 390 px${oscuro ? ', en oscuro' : ''}, la ficha no se sale de la pantalla`, ancha);
-        await captura(pg, `ficha_documentos_${ancho}_${oscuro ? 'oscuro' : 'claro'}`, '#filas tr.det details.ficha-docs');
+        for (const k of ['datos', 'indice']) {
+          await pg.click(`#filas tr.det [data-pest="${k}"]`); await pg.evaluate(() => window.scrollTo(0, 0)); await pg.waitForTimeout(300);
+          await captura(pg, `ficha_pestana_${k}_${ancho}_${oscuro ? 'oscuro' : 'claro'}`);
+        }
       }
+      await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' });
+      // «Desde cada búsqueda»: el próximo expediente abre en la última pestaña elegida (el índice); después, «Datos» de nuevo.
+      const otro = man.archivos.find(a => a.expediente !== conDocs.expediente).expediente;
+      await abrirFicha(pg, otro); await pg.waitForTimeout(200);
+      P = await pestanas(pg);
+      await pg.click('#filas tr.det [data-pest="datos"]'); await pg.waitForTimeout(100);
+      await abrirFicha(pg, conDocs.expediente); await pg.waitForTimeout(200);
+      const P4 = await pestanas(pg);
+      control('al abrir otro expediente desde la búsqueda, la ficha abre en la última pestaña elegida (y vuelve a «Datos» si se eligió «Datos»)', P.sel.join() === 'indice' && P.docs && P4.sel.join() === 'datos' && P4.datos, JSON.stringify([P.sel, P4.sel]));
       await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' });
       await pg.evaluate(() => { location.hash = '#cargar'; }); await pg.waitForTimeout(300);
       for (const [ancho, oscuro] of [[1360, true], [390, false], [390, true]]) {
@@ -350,7 +445,7 @@ async function main() {
       await ingresar(pgC, 'consulta', 'clave-de-consulta-1');
       await abrirFicha(pgC, conDocs.expediente);
       await pgC.waitForTimeout(600);
-      control('Consulta no ve la sección de los documentos en la ficha', await pgC.$('#filas tr.det') && !(await pgC.$('#filas tr.det details.ficha-docs')));
+      control('Consulta no tiene la pestaña «Índice del expediente» (ni pestañas: ve los datos)', await pgC.$('#filas tr.det .fi-datos') && !(await pgC.$('#filas tr.det [role="tab"]')) && !(await pgC.$('#filas tr.det .ficha-docs')));
       await pgC.close();
 
       // 10. Otra computadora de administración, sin el disco: trae lo leído del sistema y lo ve en la ficha.
@@ -366,9 +461,12 @@ async function main() {
       control('otra computadora trae lo leído del sistema: las mismas cifras, y sin el disco no puede leer', fB.documentos.docs === f.documentos.docs && fB.sinDiscoAca && await pgB.$eval('#btnDocsCorrer', b => b.disabled),
         `${fB.documentos.leidos} expedientes, ${fB.documentos.docs} documentos (en A: ${f.documentos.docs})`);
       await abrirFicha(pgB, conDocs.expediente);
-      await esperar(pgB, () => !!document.querySelector('#filas tr.det details.ficha-docs table tbody tr'), null, 60000);
-      const fdB = await pgB.$eval('#filas tr.det details.ficha-docs', e => ({ filas: e.querySelectorAll(':scope tbody tr').length, ver: e.querySelectorAll('[data-doc-ver]').length, texto: e.textContent }));
-      control('en la otra computadora la ficha muestra los mismos documentos, sin «Ver la página» y diciendo por qué', fdB.filas === fd.filas && fdB.ver === 0 && /Sin el disco en esta computadora no se ven las páginas/.test(fdB.texto), `${fdB.filas} filas`);
+      await esperar(pgB, () => !!document.querySelector('#filas tr.det .ficha-docs table tbody tr'), null, 60000);
+      await pgB.click('#filas tr.det [data-pest="indice"]'); await pgB.waitForTimeout(150);
+      const fdB = await indiceEnPagina(pgB), verB = await pgB.$$eval('#filas tr.det .ficha-docs [data-doc-ver]', x => x.length);
+      control('en la otra computadora, sin el disco, el mismo índice y los mismos saltos, con las páginas a la vista y el botón diciendo que hace falta el disco',
+        JSON.stringify(fdB.filas.map(f => f.texto.replace(/Ver la página/, ''))) === JSON.stringify(fd.filas.map(f => f.texto.replace(/Ver la página/, ''))) && verB === 0 && fdB.saltos.length === fd.saltos.length && fdB.saltos.every(s => s.disabled)
+        && /Para ver las páginas hace falta el disco en esta computadora/.test(fdB.texto), `${fdB.filas.length} tramos · ${fdB.saltos.length} saltos`);
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));
       if (o.capturas) { try { fs.mkdirSync(o.capturas, { recursive: true }); await pg.screenshot({ path: path.join(o.capturas, 'falla.png'), fullPage: true }); } catch (x) { /* sin captura */ } }

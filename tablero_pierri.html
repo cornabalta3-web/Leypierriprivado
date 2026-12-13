@@ -384,7 +384,6 @@ button.boton-ver{cursor:pointer}
 .revision .controles{gap:8px 10px}
 .detalle .sabe dd button,.detalle .ficha-datos dd button{padding:3px 9px;font-size:12px;margin-left:6px}
 .clicable{cursor:pointer;transition:box-shadow .12s,border-color .12s}
-tr.rc-resalte td{background:var(--ambar2)!important;transition:background .4s}
 .clicable:hover{border-color:var(--acento);box-shadow:0 2px 8px rgba(0,69,127,.12)}
 
 .ranking .item{display:grid;grid-template-columns:130px 1fr minmax(52px,auto);gap:10px;align-items:center;font-size:13px;padding:6px 4px;cursor:pointer;border-radius:var(--r2)}
@@ -735,7 +734,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #v-lista>.bajada{margin:2px 0 10px}
 /* Solo las celdas de la lista (no las de la tabla de las dos lecturas, adentro de la ficha), y solo en lo ancho: en lo
    angosto valen las de la cáscara. */
-@media (min-width:901px){#v-lista thead th{font-size:12.5px;padding:11px 14px} #filas>tr.fila>td{padding:12px 14px}}
+@media (min-width:901px){#v-lista thead th{font-size:12.5px;padding:11px 14px} #filas>tr.fila>td{padding:15px 14px}}
 #filas td.exp>.nro{font-weight:700}
 #filas .pildora{display:inline-block;font-size:12px;font-weight:600;line-height:1.3;border-radius:99px;padding:3px 10px;border:1px solid transparent;white-space:nowrap}
 #filas .pp-falta{color:var(--ambar);background:var(--ambar2)} #filas .pp-ctrl{color:var(--info);background:var(--info2)}
@@ -752,12 +751,13 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #v-lista table{table-layout:fixed}
 #v-lista th.c-exp{width:46%} #v-lista th.c-res{width:30%} #v-lista th.c-paso{width:24%}
 #filas>tr.fila>td{white-space:normal}
-/* El nombre, resaltado (el mismo azul oscuro de la ficha); el número de expediente, chico, debajo: es el botón que abre. */
-#filas td.exp>.nro{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--texto2);margin-top:1px}
-#filas .fila-nombre{font-size:15.5px;line-height:1.3;color:var(--nom);font-weight:800;letter-spacing:-.005em;overflow-wrap:anywhere}
-#filas .fila-nombre.sin-nom{color:var(--texto2);font-weight:600}
-#filas .fila-nombre .nm-extra{font-size:12px;font-weight:500;color:var(--texto2)}
-#filas .fila-nombre .mini{font-weight:600}
+/* El nombre, resaltado: grande, en el azul oscuro de la franja de la ficha; el número de expediente, chico, debajo: es el
+   botón que abre. */
+#filas td.exp>.nro{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--texto2);margin-top:3px}
+#filas .fila-nombre{font-size:18.5px;line-height:1.25;color:var(--nom);font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+#filas .fila-nombre.sin-nom{color:var(--texto2);font-weight:600;font-size:15.5px}
+#filas .fila-nombre .nm-extra{font-size:12.5px;font-weight:500;color:var(--texto2);letter-spacing:0}
+#filas .fila-nombre .mini{font-weight:600;letter-spacing:0}
 #filas td.exp>.mini{font-weight:400}
 #filas .fila-lugar{display:flex;flex-wrap:wrap;gap:0 6px;margin-top:3px;font-size:12px;color:var(--texto2);font-weight:400}
 #filas .fila-lugar>span+span::before{content:"·";margin-right:6px;color:var(--texto3)}
@@ -773,15 +773,16 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #filas button.nro:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
 #v-lista th>button.th-orden{all:unset;cursor:pointer;border-radius:4px}
 #v-lista th>button.th-orden:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
-@media (min-width:901px){#filas>tr.fila>td{padding:10px 14px}}
+@media (min-width:901px){#filas>tr.fila>td{padding:15px 14px}}
 /* En el teléfono cada fila es una tarjeta: arriba quién y dónde; abajo, el resultado y el próximo paso, uno al lado del otro. */
 @media (max-width:600px){
   #v-lista thead{display:none}
   #v-lista table,#filas{display:block}
   #filas>tr.fila{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;border-top:1px solid var(--linea)}
-  #filas>tr.fila>td{display:block;border:0;padding:10px 12px 0}
+  #filas>tr.fila>td{display:block;border:0;padding:14px 12px 0}
   #filas>tr.fila>td.exp{grid-column:1/-1}
-  #filas>tr.fila>td.res,#filas>tr.fila>td.paso{padding:8px 12px 12px}
+  #filas>tr.fila>td.res,#filas>tr.fila>td.paso{padding:8px 12px 14px}
+  #filas .fila-nombre{font-size:18px}
   #filas>tr.fila>td.paso{text-align:right}
   #filas>tr.det{display:block} #filas>tr.det>td{display:block}
   #v-lista>.bajada .ordenar{width:100%} #v-lista>.bajada .ordenar select{flex:1}
@@ -793,10 +794,27 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #pagNums .pag-n{min-width:34px;height:34px;padding:0 9px;font-size:13px;display:inline-flex;align-items:center;justify-content:center}
 #pagNums .pag-n.on{background:var(--info2);border-color:var(--info);color:var(--info);font-weight:800}
 #pagNums .pag-salto{padding:0 2px}
-/* La ficha (debajo de su fila): un filete de la marca a la izquierda. Arriba el nombre, que es el título, en su franja;
-   debajo el expediente chico y «Ver en el mapa»; el resultado, con «solo la antigüedad de la posesión» (ⓘ) y el Registro;
-   la línea de tiempo; los datos, cada uno con su fuente al tocarlo; al pie, «Lo que sigue» y el control. */
+/* La ficha (sola en la pantalla; en el HTML, debajo de su fila): un filete de la marca a la izquierda. Arriba el nombre,
+   que es el título, en su franja; debajo el expediente chico y «Ver en el mapa»; las pestañas, si las hay; el resultado,
+   con «solo la antigüedad de la posesión» (ⓘ) y el Registro; la línea de tiempo; los datos, cada uno con su fuente al
+   tocarlo; al pie, «Lo que sigue» y el control. */
 #filas td.detalle{padding:0;box-shadow:inset 3px 0 0 var(--marca)}
+/* La ficha sola: con un expediente abierto en la lista, se esconden las otras filas, los filtros, el orden, la paginación
+   y las acciones de la lista; queda el título con «‹ Volver». Es el CSS el que mira si hay ficha (con :has): ninguna otra
+   cosa tiene que acordarse de esconder o mostrar. Con el PDF abierto, body.con-visor (más abajo) la pone al lado. */
+#v-expedientes:has(#v-lista:not(.oculto) #filas>tr.det) :is(.barra-f,.cab .interruptor,.cab .acciones,#expAclara),
+#v-lista:has(#filas>tr.det)>:is(.bajada,.leyenda),#v-lista:has(#filas>tr.det)>.panel>:is(.pag,#vacio),#v-lista table:has(>#filas>tr.det)>thead,#filas:has(>tr.det)>tr.fila{display:none}
+/* Las pestañas de la ficha (solo el administrador en la web): «Datos» y «Documentos (N)», debajo del nombre. */
+#filas .fi-tabs{display:flex;flex-wrap:wrap;gap:2px;margin:14px 0 0;border-bottom:1px solid var(--linea2)}
+#filas .fi-tabs [role="tab"]{background:none;border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;margin:0 0 -1px;padding:9px 14px 8px;min-height:0;font:700 14.5px/1.2 var(--letra);color:var(--texto2);cursor:pointer}
+#filas .fi-tabs [role="tab"]:hover{background:var(--suave);color:var(--texto)}
+#filas .fi-tabs [role="tab"][aria-selected="true"]{color:var(--nom);border-bottom-color:var(--nom)}
+#filas .fi-tabs [role="tab"]:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
+#filas .fi-panel[hidden]{display:none}
+#filas .fi-panel{padding-top:14px}
+#filas .fi-panel:focus-visible{outline:2px solid var(--foco);outline-offset:4px;border-radius:4px}
+#filas .fi-datos>.res-caja{margin-top:14px}
+#filas .fi-panel.fi-datos>.res-caja{margin-top:0}
 #filas .ficha{padding:0 22px 22px 25px;min-width:0}
 #filas .ficha-cab{display:flex;flex-direction:column;gap:10px;margin:0}
 /* El nombre: grande, en el azul oscuro del Gobierno y en su franja (no es el celeste de Elegible). */
@@ -931,6 +949,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
   #filas .ficha{overflow:clip;overflow-clip-margin:4px;transition:height .26s ease;animation:fichaEntra .2s ease-out}
   @starting-style{#filas .ficha{height:0}}
   @keyframes fichaEntra{from{opacity:0;transform:translateY(6px)}}
+  #filas .fi-panel{animation:fichaEntra .2s ease-out}
   #filas .plg{height:auto;transition:height .26s ease,visibility 0s}
   #filas .plg:not(.abierto){display:block;height:0;visibility:hidden;transition:height .26s ease,visibility 0s .26s}
   #filas .plg-flecha{transition:transform .22s ease}
@@ -1297,28 +1316,35 @@ details.disco-mas>summary:focus-visible{outline:2px solid var(--foco);outline-of
 #discoDocsEstado .da-sep{display:none}
 #discoDocsAyuda{margin:0;max-width:900px;line-height:1.5}
 /* En la ficha: los documentos leídos por texto, con el resumen de indicios propuesto arriba y la aclaración. */
-#filas details.ficha-docs .fd-aviso{margin:0 0 8px;padding:8px 12px;border-radius:var(--r2);background:var(--info2);color:var(--texto);font-size:12.5px;line-height:1.5}
-#filas details.ficha-docs ul.fd-ind{margin:0 0 10px;padding-left:18px;display:flex;flex-direction:column;gap:4px;line-height:1.45}
-#filas details.ficha-docs .fd-estado{margin:0}
-#filas details.ficha-docs .fd-sub{margin:4px 0 6px;font-size:13px}
-#filas details.ficha-docs details.fd-otros{margin-top:10px}
-#filas details.ficha-docs details.fd-otros>summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--texto-medio);min-height:32px;display:list-item;padding:4px 0}
-#filas details.ficha-docs table{font-size:12.5px}
-#filas details.ficha-docs td{vertical-align:top}
-#filas details.ficha-docs td.fd-pag{white-space:nowrap;font-variant-numeric:tabular-nums}
-#filas details.ficha-docs .fd-c{color:var(--texto2)}
-#filas details.ficha-docs tr.fd-sin td{color:var(--texto2)}
-#filas details.ficha-docs .fd-visor{margin-top:10px;display:flex;flex-direction:column;gap:8px}
-#filas details.ficha-docs .fd-visor .ojo-hoja{max-height:70vh}
+#filas .ficha-docs .fd-aviso{margin:0 0 8px;padding:8px 12px;border-radius:var(--r2);background:var(--info2);color:var(--texto);font-size:12.5px;line-height:1.5}
+#filas .ficha-docs ul.fd-ind{margin:0 0 10px;padding-left:18px;display:flex;flex-direction:column;gap:4px;line-height:1.45}
+#filas .ficha-docs .fd-estado{margin:0}
+#filas .ficha-docs .fd-sub{margin:4px 0 6px;font-size:13px}
+/* El índice del expediente: los saltos arriba (cada uno con sus páginas), los tramos en blanco en una línea gris. */
+#filas .ficha-docs .ix-saltos{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--linea2);border-radius:var(--r2);background:var(--suave)}
+#filas .ficha-docs .ix-salto{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px}
+#filas .ficha-docs .ix-salto button{padding:4px 10px;font-size:12.5px;min-height:0;font-variant-numeric:tabular-nums}
+#filas .ficha-docs .ix-nota{margin:0 0 10px}
+#filas .ficha-docs .fd-visor{margin:0 0 12px}
+#filas .ficha-docs .ix-tabla{margin-top:10px}
+#filas .ficha-docs .ix-sueltas{margin:8px 0 0}
+#filas .ficha-docs tr.ix-blanco td{color:var(--texto3);font-size:12px;padding-top:6px;padding-bottom:6px}
+#filas .ficha-docs table{font-size:12.5px}
+#filas .ficha-docs td{vertical-align:top}
+#filas .ficha-docs td.fd-pag{white-space:nowrap;font-variant-numeric:tabular-nums}
+#filas .ficha-docs .fd-c{color:var(--texto2)}
+#filas .ficha-docs tr.fd-sin td{color:var(--texto2)}
+#filas .ficha-docs .fd-visor{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+#filas .ficha-docs .fd-visor .ojo-hoja{max-height:70vh}
 /* En el teléfono, cada documento en un renglón propio: páginas y tipo arriba, fechas, «menciona» y el botón abajo. */
 @media (max-width:600px){
-  #filas details.ficha-docs .tabla-scroll{overflow:visible;border:0}
-  #filas details.ficha-docs table,#filas details.ficha-docs tbody,#filas details.ficha-docs tr,#filas details.ficha-docs td{display:block;width:auto}
-  #filas details.ficha-docs thead{display:none}
-  #filas details.ficha-docs tr{padding:10px 0;border-top:1px solid var(--linea)}
-  #filas details.ficha-docs td{padding:2px 0;border:0}
-  #filas details.ficha-docs td.fd-pag{font-weight:700;color:var(--texto)}
-  #filas details.ficha-docs td button{margin-top:6px;width:100%}
+  #filas .ficha-docs .tabla-scroll{overflow:visible;border:0}
+  #filas .ficha-docs table,#filas .ficha-docs tbody,#filas .ficha-docs tr,#filas .ficha-docs td{display:block;width:auto}
+  #filas .ficha-docs thead{display:none}
+  #filas .ficha-docs tr{padding:10px 0;border-top:1px solid var(--linea)}
+  #filas .ficha-docs td{padding:2px 0;border:0}
+  #filas .ficha-docs td.fd-pag{font-weight:700;color:var(--texto)}
+  #filas .ficha-docs td button{margin-top:6px;width:100%}
 }
 #btnDiscoBorrar,button.sec.peligro{color:var(--rojo);border-color:color-mix(in srgb,var(--rojo) 45%,var(--linea2))}
 #btnDiscoBorrar:not(:disabled):hover,button.sec.peligro:not(:disabled):hover{background:var(--rojo2);border-color:var(--rojo)}
@@ -2899,6 +2925,9 @@ document.querySelectorAll('[data-ir-vista]').forEach(a => a.addEventListener('cl
  * Abierto con doble clic el historial puede no andar: todo sigue igual con la pila propia, que usa el botón.
  */
 const NAV = { ses: '', pila: [], prof: 0, aplicando: false, enPaso: false, ignorar: null, sinHistoria: false, revisando: 0 };
+// Dónde estaba la página lo pone cada paso al deshacerse (la lista, al cerrar la ficha): que el navegador no la mueva
+// después por su cuenta (guardó el lugar de cuando la ficha ya estaba arriba).
+try{ history.scrollRestoration = 'manual'; }catch(e){}
 const nuevaSesionNav = () => { NAV.ses = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); NAV.pila = []; NAV.prof = 0; NAV.ignorar = null; };
 nuevaSesionNav();
 /** Con la pantalla de ingreso a la vista no hay pasos: el «atrás» no toca nada. */
@@ -2989,6 +3018,7 @@ function ponerFoto(f){
   guardados = f.guardados;
   ir(f.vista);
   if(f.ficha != null && f.vista === 'expedientes' && fichaIdx() !== f.ficha){ const tr = document.querySelector(`#filas tr.fila[data-i="${f.ficha}"]`); if(tr) abrirFicha(tr); }
+  else if(f.ficha == null && fichaAbierta()) cerrarFicha(f.y);
   const y = f.y; if(y) setTimeout(() => { if(vistaActual() === f.vista) window.scrollTo(0, y); }, 90);
 }
 const NOMBRE_VISTA = { resumen: 'al Resumen', expedientes: 'a la lista de Expedientes', mapa: 'al mapa', planilla: 'a la Planilla de trámites', cargar: 'a Cargar y cruzar', config: 'a Configuración' };
@@ -3034,7 +3064,9 @@ function navLimpiar(){ if(NAV.aplicando || NAV.ignorar != null) return; const j 
 function navRevisar(){ clearTimeout(NAV.revisando); NAV.revisando = setTimeout(navLimpiar, 0); }
 /** «‹ Volver»: lo mismo que «atrás». Sin historial, con la pila propia. */
 function navAtras(){
-  const j = navUltimoVivo(); if(!j) return;
+  const j = navUltimoVivo();
+  // Una ficha abierta sin su paso (la abrió algo que no es un toque, dentro de otro paso): el botón igual vuelve a la lista.
+  if(!j){ if(fichaSinPaso()){ cerrarFicha(); pintarVolver(); } return; }
   if(NAV.sinHistoria){ moverA(j - 1); navLimpiar(); pintarVolver(); return; }
   const tk = NAV.esperando = {};
   history.go(-(NAV.prof - (j - 1)));
@@ -3077,9 +3109,12 @@ document.querySelectorAll('.vista > .cab h1').forEach(h => { if(h.parentElement.
 function pintarVolver(){
   const j = navActivo() ? navUltimoVivo() : 0, v = vistaActual(), sec = v && $('v-' + (v === 'mapa' ? 'expedientes' : v)), fila = sec && sec.querySelector('.cab .titulo-inter');
   if(fila && btnVolver.parentElement !== fila) fila.prepend(btnVolver);
-  btnVolver.classList.toggle('oculto', !j);
-  if(j){ const p = NAV.pila[j - 1], t = typeof p.etiqueta === 'function' ? p.etiqueta() : p.etiqueta; btnVolver.title = t; btnVolver.setAttribute('aria-label', t); }
+  const sinPaso = !j && fichaSinPaso();
+  btnVolver.classList.toggle('oculto', !j && !sinPaso);
+  if(j || sinPaso){ const p = NAV.pila[j - 1], t = sinPaso ? 'Volver a la lista' : typeof p.etiqueta === 'function' ? p.etiqueta() : p.etiqueta; btnVolver.title = t; btnVolver.setAttribute('aria-label', t); }
 }
+/** ¿La ficha está abierta, a la vista, sin un paso que la cierre? (Nunca debería quedar sin salida: la lista está escondida.) */
+function fichaSinPaso(){ return navActivo() && vistaActual() === 'expedientes' && !!fichaAbierta(); }
 
 async function api(ruta, opciones){ if(WEB) return window.PIERRI_WEB.api(ruta, opciones); const r = await fetch(ruta, opciones); const j = await r.json().catch(() => ({})); if(!r.ok || j.error) throw new Error(j.error || ('respuesta ' + r.status)); return j; }
 /**
@@ -3134,11 +3169,12 @@ async function cargarDesdeServidor(volverATraer, fresca){
 function estadoFicha(){
   const det = fichaAbierta(); if(!det) return null;
   const caja = det.querySelector('.revision'), ae = document.activeElement, campos = caja ? [...caja.querySelectorAll('input,select')] : [];
-  return { hash: det.dataset.hash, modo: caja ? caja.dataset.modo : '', valores: campos.map(e => e.value), foco: ae && caja && caja.contains(ae) ? campos.indexOf(ae) : -1,
+  const pt = det.querySelector('[data-pest][aria-selected="true"]');
+  return { hash: det.dataset.hash, y: det.dataset.y, pest: pt ? pt.dataset.pest : '', modo: caja ? caja.dataset.modo : '', valores: campos.map(e => e.value), foco: ae && caja && caja.contains(ae) ? campos.indexOf(ae) : -1,
     pos: ae && typeof ae.selectionStart === 'number' ? ae.selectionStart : null };
 }
 function reponerFicha(s){
-  const det = abrirFichaDe(s.hash);
+  const det = abrirFichaDe(s.hash, { quieto: true, y: s.y, pest: s.pest });
   if(!det){ if(visorReg && visorReg === s.hash) cerrarVisor(); return; }
   const caja = det.querySelector('.revision'); if(!caja) return;
   const campos = [...caja.querySelectorAll('input,select')];
@@ -6280,16 +6316,20 @@ $('filas').addEventListener('click', e => {
   if(vp){ abrirVisor(vp.dataset); return; }
   const caja = e.target.closest('.revision');
   if(caja){ const m = e.target.closest('.rv-modo'); if(m) elegirModo(caja, m.dataset.modo); else if(e.target.classList.contains('rv-guardar')) guardarRevision(caja); return; }
+  const pe = e.target.closest('[data-pest]'); if(pe){ elegirPestana(pe); return; }
   const tr = e.target.closest('tr.fila'); if(!tr) return;
-  const sig = tr.nextElementSibling; if(sig && sig.classList.contains('det')){ sig.remove(); pintarBarraControl(); navRevisar(); return; }
-  const habia = !!fichaAbierta();
-  if(abrirFicha(tr) && e.isTrusted) navFicha(tr.dataset.i, habia);
+  const sig = tr.nextElementSibling; if(sig && sig.classList.contains('det')){ cerrarFicha(); navRevisar(); return; }
+  const vieja = fichaAbierta(), y = vieja ? Number(vieja.dataset.y) || 0 : window.scrollY;
+  if(abrirFicha(tr, { y }) && e.isTrusted) navFicha(tr.dataset.i, !!vieja, y);
 });
-/** Abrir una ficha con un toque es un paso: «atrás» la cierra. Abrir otra con una ya abierta la reemplaza (no suma otro «atrás»). */
-function navFicha(i, habia){
-  navPaso({ tipo: 'ficha', i, vivo: () => !!fichaAbierta(), reemplaza: () => habia, etiqueta: 'Cerrar la ficha',
-    deshacer(){ const d = fichaAbierta(); if(d){ d.remove(); pintarBarraControl(); } },
-    rehacer(){ const tr = document.querySelector(`#filas tr.fila[data-i="${this.i}"]`); if(tr) abrirFicha(tr); } });
+/**
+ * Abrir una ficha con un toque es un paso: «atrás» (o «‹ Volver») vuelve a la lista, con los mismos filtros, la misma
+ * página y donde estaba (y). Abrir otra con una ya abierta la reemplaza (no suma otro «atrás»).
+ */
+function navFicha(i, habia, y){
+  navPaso({ tipo: 'ficha', i, y, vivo: () => !!fichaAbierta(), reemplaza: () => habia, etiqueta: 'Volver a la lista',
+    deshacer(){ cerrarFicha(this.y); },
+    rehacer(){ const tr = document.querySelector(`#filas tr.fila[data-i="${this.i}"]`); if(tr) abrirFicha(tr, { y: this.y }); } });
 }
 // Al escribir la fecha o cambiar el tipo, el aviso dice antes de guardar si cambia el resultado (solo ese renglón: no se
 // redibuja nada más, así el foco y el cursor quedan donde estaban).
@@ -6309,21 +6349,47 @@ function lugarEnControl(r){
   const lista = ordenar(vista), i = lista.indexOf(r);
   return { n: i + 1, de: lista.length, sig: i >= 0 ? lista[i + 1] || null : null };
 }
-/** Abre la ficha debajo de su fila (cierra la que hubiera). Si el PDF abierto es de otro expediente, lo cierra. */
-function abrirFicha(tr){
+/**
+ * Abre la ficha sola (cierra la que hubiera): va debajo de su fila, y mientras está abierta la lista, los filtros y lo
+ * demás de Expedientes se esconden (el CSS, con :has). La página queda arriba de todo y el foco en el nombre. Si el PDF
+ * abierto es de otro expediente, lo cierra. op.y: dónde estaba la lista, para volver ahí (si no, donde está ahora, o lo
+ * de la ficha que reemplaza); op.quieto: no mueve la página ni el foco (volver a dibujar con datos nuevos); op.pest: la
+ * pestaña ('indice'; sin ella, la última elegida).
+ */
+function abrirFicha(tr, op){
+  op = op || {};
   const r = registros[Number(tr.dataset.i)]; if(!r) return null;
   if(visorReg && r.hash !== visorReg) cerrarVisor();
+  const vieja = fichaAbierta(), y = op.y != null ? op.y : vieja ? Number(vieja.dataset.y) || 0 : window.scrollY;
   document.querySelectorAll('#filas tr.det').forEach(x => x.remove());
-  tr.insertAdjacentHTML('afterend', `<tr class="det" data-hash="${esc(r.hash)}"><td colspan="3" class="detalle">${fichaHTML(r)}</td></tr>`);
+  tr.insertAdjacentHTML('afterend', `<tr class="det" data-hash="${esc(r.hash)}" data-y="${Math.round(y) || 0}"><td colspan="3" class="detalle">${fichaHTML(r, op.pest)}</td></tr>`);
   const det = tr.nextElementSibling, caja = det.querySelector('.revision'); if(caja) avisoControl(caja);
   pintarDocsFicha(det);
   pintarBarraControl();
+  if(!op.quieto && vistaActual() === 'expedientes'){
+    window.scrollTo(0, 0);
+    const t = det.querySelector('.fi-nm'); if(t) try{ t.focus({ preventScroll: true }); }catch(e){}
+  }
   return det;
 }
 /** Abre la ficha de un expediente que está en la página de la lista que se ve; si no está, no hace nada. */
-function abrirFichaDe(hash){
+function abrirFichaDe(hash, op){
   const i = registros.findIndex(x => x.hash === hash), tr = i >= 0 && document.querySelector(`#filas tr.fila[data-i="${i}"]`);
-  return tr ? abrirFicha(tr) : null;
+  return tr ? abrirFicha(tr, op) : null;
+}
+/**
+ * Cierra la ficha y vuelve la lista, con los mismos filtros, la misma página y el mismo orden, donde estaba (y, o lo que
+ * anotó la ficha al abrirse); el foco, en el número del expediente que se miraba. Con el PDF abierto, lo cierra también.
+ */
+function cerrarFicha(y){
+  const d = fichaAbierta(); if(!d) return;
+  const yy = y != null ? Number(y) || 0 : Number(d.dataset.y) || 0, i = d.previousElementSibling && d.previousElementSibling.dataset.i;
+  if(!$('visor').classList.contains('oculto')) cerrarVisor();
+  d.remove(); pintarBarraControl();
+  if(vistaActual() !== 'expedientes') return;
+  // «‹ Volver» primero (en el teléfono ocupa su renglón): si se escondiera después, la lista quedaría corrida.
+  pintarVolver(); window.scrollTo(0, yy);
+  const b = i != null && document.querySelector(`#filas tr.fila[data-i="${i}"] button.nro`); if(b) try{ b.focus({ preventScroll: true }); }catch(e){}
 }
 /**
  * «Juan Domingo PANICHELLI»: el nombre como lo lee una persona, con el apellido en mayúscula. Solo cuando viene escrito
@@ -6340,24 +6406,49 @@ function nombreLindo(n){
 }
 const nombreHTML = n => { const x = nombreLindo(n); return esc(x.nom) + (x.extra ? ` <span class="nm-extra">${esc(x.extra)}</span>` : ''); };
 /**
- * La ficha de un expediente, leído o estimado con la planilla: arriba el nombre, resaltado; el resultado con su marca de
- * certeza, «solo la antigüedad de la posesión» (ⓘ despliega el detalle y la aclaración entera) y el Registro; la línea de
- * tiempo; los datos, cada uno con su fuente al tocarlo; «Lo que sigue», chico, y el control contra el documento (solo
- * quien puede controlar, y solo lo leído: con el PDF abierto queda fijo abajo); al final, los documentos (administración).
+ * La ficha de un expediente, leído o estimado con la planilla: arriba el nombre, resaltado; debajo, «Datos»: el resultado
+ * con su marca de certeza, «solo la antigüedad de la posesión» (ⓘ despliega el detalle y la aclaración entera) y el
+ * Registro; la línea de tiempo; los datos, cada uno con su fuente al tocarlo; «Lo que sigue», chico, y el control contra
+ * el documento (solo quien puede controlar, y solo lo leído: con el PDF abierto queda fijo abajo). El administrador, en la
+ * web, tiene además la pestaña «Índice del expediente (N págs.)»: qué hay en cada página, para encontrarlo rápido. pest:
+ * 'indice' la abre en esa (sin pest, en la última que se eligió).
  */
-function fichaHTML(r){
+function fichaHTML(r, pest){
   const controla = !deLaPlanilla(r) && puedeRevisar();
-  return `<div class="ficha">${cabFicha(r)}${lineaTiempo(r)}${datosFicha(r)}${loQueSigue(r, controla)}${controla ? controlHTML(r) : ''}${docsFichaHTML(r)}</div>`;
+  const datos = `${cajaResultado(r)}${lineaTiempo(r)}${datosFicha(r)}${loQueSigue(r, controla)}${controla ? controlHTML(r) : ''}`;
+  if(!puedeDocsFicha() || !r.derivado.expediente) return `<div class="ficha">${cabFicha(r)}<div class="fi-datos">${datos}</div></div>`;
+  const id = plgId(), docs = (pest || (typeof PESTANA === 'object' && PESTANA ? PESTANA.ultima : 'datos')) === 'indice';
+  const tab = (k, n, t, si) => `<button type="button" role="tab" id="${id}-t${n}" aria-controls="${id}-p${n}" aria-selected="${si}" tabindex="${si ? 0 : -1}" data-pest="${k}">${t}</button>`;
+  return `<div class="ficha">${cabFicha(r)}
+    <div class="fi-tabs" role="tablist" aria-label="La ficha">${tab('datos', 1, 'Datos', !docs)}${tab('indice', 2, 'Índice del expediente', docs)}</div>
+    <div class="fi-panel fi-datos" role="tabpanel" id="${id}-p1" aria-labelledby="${id}-t1"${docs ? ' hidden' : ''}>${datos}</div>
+    <div class="fi-panel ficha-docs" role="tabpanel" id="${id}-p2" aria-labelledby="${id}-t2" tabindex="0" data-docs-exp="${esc(r.derivado.expediente)}"${docs ? '' : ' hidden'}><div class="fd-cuerpo"><p class="mini fd-estado">Buscando…</p></div></div>
+  </div>`;
 }
+/**
+ * Las pestañas de la ficha: tocar una, o moverse con las flechas (Inicio y Fin también), la muestra y deja el foco en ella.
+ * La última elegida queda en la memoria de la página (no en el navegador): el próximo expediente que se abra, desde la
+ * lista, una búsqueda o el mapa, abre en esa.
+ */
+var PESTANA = { ultima: 'datos' };   // var: fichaHTML puede correr antes de llegar acá (abierto suelto)
+function elegirPestana(t, foco){
+  PESTANA.ultima = t.dataset.pest || 'datos';
+  const lista = t.closest('[role="tablist"]'), ficha = t.closest('.ficha'); if(!lista || !ficha) return;
+  for(const b of lista.querySelectorAll('[role="tab"]')){ const si = b === t, p = document.getElementById(b.getAttribute('aria-controls'));
+    b.setAttribute('aria-selected', String(si)); b.tabIndex = si ? 0 : -1; if(p) p.hidden = !si; }
+  if(foco) try{ t.focus(); }catch(e){}
+}
+document.addEventListener('keydown', e => {
+  const t = e.target.closest && e.target.closest('#filas [role="tab"]'); if(!t) return;
+  const ts = [...t.closest('[role="tablist"]').querySelectorAll('[role="tab"]')], i = ts.indexOf(t);
+  const k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ts.length - 1 }[e.key]; if(k == null) return;
+  e.preventDefault(); elegirPestana(ts[(k + ts.length) % ts.length], true);
+});
 // ───────────── Los documentos del expediente, leídos por texto (solo el administrador, en la web) ─────────────
 // Lo leído del disco de SIPO por la pasada gratis (pierri_documentos.js): tipo, fechas, página y si menciona a la persona o
 // al inmueble. Con el resumen de indicios propuesto y la aclaración: es para revisar y no cambia el resultado. Consulta no
 // lo ve. «Ver la página» lee la página del disco, si está en esta computadora.
 function puedeDocsFicha(){ return !!(WEB && YO && (YO.permisos || {}).administrar && discoWeb() && window.PierriDocumentos); }
-function docsFichaHTML(r){
-  if(!puedeDocsFicha() || !r.derivado.expediente) return '';
-  return `<details class="sabe ficha-docs" open data-docs-exp="${esc(r.derivado.expediente)}"><summary>Documentos del expediente (leídos por texto)</summary><div class="fd-cuerpo"><p class="mini fd-estado">Buscando…</p></div></details>`;
-}
 /** «05/03/1998», «03/1998» o «1998», según la precisión de la fecha leída. */
 function fechaDoc(f, p){ const [a, m, d] = String(f).split('-'); return p === 'A' ? a : p === 'M' ? `${m}/${a}` : `${d}/${m}/${a}`; }
 const SN_DOC = { s: 'sí', n: 'no (nombra otro)', '?': 'no se sabe' };
@@ -6370,58 +6461,125 @@ function mencionaDoc(x){
 }
 /** El corte (o la fecha límite) del criterio configurado, como AAAA-MM-DD. */
 function limiteCriterio(){ return P.evaluarElegibilidad(null, config()).fechaLimite; }
+/**
+ * El índice del expediente, página por página, para encontrar rápido cada cosa (solo el administrador, en la web). Junta lo
+ * que ya se sabe, sin volver a mirar el disco ni pagar nada: del diagnóstico, la resolución (con su tipo), las cédulas, la
+ * declaración jurada y las páginas en blanco o sin texto; de la pasada de los documentos, el tipo, las fechas con su rol,
+ * si menciona a quien inició el trámite o el inmueble, y las páginas. Arriba, los saltos a lo más buscado; después la
+ * aclaración y los indicios propuestos; debajo, el índice entero en el orden de las páginas, un renglón por tramo, con
+ * «Ver la página». Nada del texto de los PDF.
+ */
+function indiceDe(x){
+  const D = window.PierriDocumentos, total = x.total, partes = x.partes, quien = new Array(total).fill(null);
+  const poner = (a, b, it) => { for(let i = Math.max(0, a); i <= Math.min(total - 1, b); i++) if(!quien[i]) quien[i] = it; };
+  // Los documentos de todo el expediente, con la página contada en el expediente entero.
+  const docs = [];
+  for(const p of partes) for(const y of p.docs || []) docs.push(Object.assign({}, y, { d: p.desde + y.d, h: p.desde + y.h }));
+  // Lo que no aporta nada al índice (una página sin texto útil, «no se sabe» sin fechas) va como el relleno de su clase.
+  const relleno = y => y.t === 'SIN_TEXTO' ? 'sintexto' : y.t === 'NO_IDENTIFICADO' && !(y.f || []).length ? 'nose' : null;
+  const itDoc = new Map(docs.map((y, i) => [y, relleno(y) ? { k: relleno(y) } : { k: 'doc' + i, que: 'doc', y }]));
+  // Primero la resolución y las cédulas del diagnóstico; la declaración jurada, con su documento si la pasada lo leyó.
+  partes.forEach((p, j) => {
+    if(p.res){ const t = TIPO_NOMBRE['RESOLUCION_' + p.res.tipo] || (p.res.ordena ? TIPO_NOMBRE.RESOLUCION_INSCRIPCION : '');
+      poner(p.desde + p.res.desde, p.desde + p.res.hasta, { k: 'res' + j, que: 'res', nombre: 'Resolución' + (t ? ' · ' + t : '') }); }
+    (p.cedulas || []).forEach((c, i) => poner(p.desde + c[0], p.desde + c[1], { k: `ced${j}.${i}`, que: 'ced', nombre: 'Cédula de notificación' }));
+  });
+  partes.forEach((p, j) => {
+    if(p.ddjj == null) return;
+    const g = p.desde + p.ddjj, dj = docs.find(y => y.t === 'DDJJ_POSESION' && y.d <= g && g <= y.h);
+    if(dj) poner(dj.d, dj.h, Object.assign(itDoc.get(dj), { ddjj: true })); else poner(g, g, { k: 'ddjj' + j, que: 'ddjj', nombre: 'Declaración jurada' });
+  });
+  for(const y of docs) poner(y.d, y.h, itDoc.get(y));
+  // Lo demás, por lo que dijo el diagnóstico de cada página: en blanco, sin texto útil o con texto que no se sabe qué es.
+  for(const p of partes) for(let i = 0; i < p.paginas; i++){ const c = (p.pags || '')[i]; poner(p.desde + i, p.desde + i, { k: c === 'b' ? 'blanco' : c === 's' ? 'sintexto' : 'nose' }); }
+  // Los tramos: páginas seguidas con lo mismo (el mismo documento, o el mismo relleno). Dos o más páginas en blanco
+  // seguidas van en una línea gris; una suelta (el dorso de una foja, casi siempre) no lleva renglón: entre dos tramos de
+  // lo mismo sin saber qué es, los une; si no, se cuenta aparte (sueltas).
+  const base = [];
+  for(let i = 0; i < total; i++){
+    const it = quien[i] || { k: 'nose' }, u = base[base.length - 1];
+    if(u && u.it.k === it.k && u.h === i - 1) u.h = i; else base.push({ d: i, h: i, it });
+  }
+  const tramos = []; let sueltas = 0;
+  base.forEach((t, j) => {
+    const u = tramos[tramos.length - 1], sig = base[j + 1];
+    if(t.it.k === 'blanco' && t.d === t.h){
+      if(u && sig && !u.it.que && u.it.k === sig.it.k && u.h === t.d - 1) u.h = t.h; else sueltas++;
+      return;
+    }
+    if(u && !u.it.que && u.it.k !== 'blanco' && u.it.k === t.it.k && u.h === t.d - 1) u.h = t.h; else tramos.push(t);
+  });
+  return { docs, tramos, sueltas };
+}
 function htmlDocsFicha(r, x){
   const D = window.PierriDocumentos, est = deLaPlanilla(r), d = r.derivado;
   if(!x) return '<p class="mini fd-estado">Todavía no se miró el disco de SIPO.</p>';
   if(!x.mirado) return '<p class="mini fd-estado">No está entre lo mirado del disco.</p>';
-  const conDocs = x.partes.filter(p => p.docs);
-  if(!conDocs.length) return `<p class="mini fd-estado">Sus documentos ${x.partes.some(p => p.estado && p.estado !== 'viejo') ? 'no se pudieron leer' : 'todavía no se leyeron'}.</p>`;
-  // Los documentos de todo el expediente, con la página contada en el expediente entero.
-  const docs = [];
-  for(const p of conDocs) for(const y of p.docs) docs.push(Object.assign({}, y, { d: p.desde + y.d, h: p.desde + y.h, ruta: p.ruta, n0: y.d, total: p.paginas }));
-  const limite = limiteCriterio(), fijo = config().regla === 'CORTE_FIJO';
-  const ind = D.indiciosDe(docs, { limite, posee: d.posee_desde || null, poseeDe: est ? 'la estimación de la planilla' : 'la resolución' });
-  const corte = `${fijo ? 'el corte' : 'la fecha límite'} (${isoATexto(limite)})`;
+  const { docs, tramos, sueltas } = indiceDe(x), leidos = x.partes.some(p => p.docs);
   const pag = (a, b) => a === b ? `página ${miles(a + 1)}` : `páginas ${miles(a + 1)} a ${miles(b + 1)}`;
-  const li = [];
-  if(ind.masAntiguo){
-    const m = ind.masAntiguo;
-    li.push(`El documento con la fecha más antigua: <b>${esc(D.nombreTipo(m.tipo))}, de ${esc(fechaDoc(m.fecha, m.precision))}</b> (${esc(D.ROLES[m.rol] || '')}), ${pag(m.desde, m.hasta)}: ${m.antesDelCorte ? 'anterior' : 'posterior'} a ${corte}`
-      + (m.vinculo ? '; menciona a quien inició el trámite o el inmueble.' : '; no se sabe si es de quien inició el trámite ni si es el mismo inmueble.'));
-    li.push(`Con fecha antes de ${corte}: ${miles(ind.antesDelCorte)} ${ind.antesDelCorte === 1 ? 'documento' : 'documentos'}${ind.antesDelCorte ? ` (${miles(ind.antesConVinculo)} mencionan a la persona o el inmueble)` : ''}, de ${miles(ind.conFecha)} con fecha.`);
-  } else li.push('Ningún documento aportado trae una fecha legible.');
-  if(ind.hueco) li.push(`El mayor hueco entre documentos con fecha: de ${ind.hueco.desde} a ${ind.hueco.hasta} (${plural(ind.hueco.anios, 'año', 'años')}).`);
-  if(ind.ddjj) li.push(`La declaración jurada (${pag(ind.ddjj.pagina, ind.ddjj.pagina)}) dice que posee desde ${esc(fechaDoc(ind.ddjj.fecha, ind.ddjj.precision))}.`);
-  for(const c of ind.contrastes){
-    const que = c.con === 'ddjj' ? 'lo que dice la declaración jurada' : c.con;
-    li.push(c.anios ? `El documento más antiguo es ${plural(Math.abs(c.anios), 'año', 'años')} ${c.anios > 0 ? 'anterior' : 'posterior'} a ${esc(que)} (${esc(String(c.fecha).slice(0, 4))}).` : `El documento más antiguo es del mismo año que ${esc(que)}.`);
-  }
-  if(ind.sinTexto) li.push(`${plural(ind.sinTexto, 'página', 'páginas')} sin texto útil.`);
-  const fila = y => {
-    const fs = (y.f || []).map(f => `${fechaDoc(f[0], f[1])} <span class="fd-c">(${esc(D.ROLES[f[2]] || '')})</span>`).join('; ');
-    const ver = x.conDisco ? `<button class="sec" data-doc-ver data-ruta="${esc(y.ruta)}" data-n="${y.n0}" data-desde="${y.n0}" data-hasta="${y.n0 + (y.h - y.d)}" data-total="${y.total}" data-dif="${y.d - y.n0}">Ver la página</button>` : '';
-    return `<tr${y.t === 'SIN_TEXTO' ? ' class="fd-sin"' : ''}><td class="fd-pag">${pag(y.d, y.h).replace(/^p/, 'P')}</td><td>${esc(D.nombreTipo(y.t))}${y.c === 'b' && y.t !== 'NO_IDENTIFICADO' ? ' <span class="fd-c">(dudoso)</span>' : ''}</td><td>${fs || '<span class="fd-c">—</span>'}</td><td>${esc(mencionaDoc(y))}</td><td>${ver}</td></tr>`;
+  const corta = (a, b) => a === b ? `pág. ${miles(a + 1)}` : `págs. ${miles(a + 1)}–${miles(b + 1)}`;
+  // «Ver la página» de un tramo: abre su primera página (la del registro del disco donde cae). Sin el disco, el botón dice
+  // que hace falta.
+  const ver = (a, b, t) => {
+    const p = x.partes.find(q => a >= q.desde && a < q.desde + q.paginas); if(!p) return '';
+    if(!x.conDisco) return `<button class="sec" disabled title="Hace falta el disco en esta computadora">${t}</button>`;
+    const n0 = a - p.desde, h0 = Math.min(b, p.desde + p.paginas - 1) - p.desde;
+    return `<button class="sec" data-doc-ver data-ruta="${esc(p.ruta)}" data-n="${n0}" data-desde="${n0}" data-hasta="${h0}" data-total="${p.paginas}" data-dif="${p.desde}" data-pag="${a + 1}">${t}</button>`;
   };
-  // Arriba, lo que aportó quien inició el trámite (boletos, cesiones, recibos, boletas, facturas…); plegado, las demás
-  // piezas del trámite, lo que no se sabe qué es y las páginas sin texto útil.
-  const aportes = docs.filter(y => D.esAporte(y.t)), otros = docs.filter(y => !D.esAporte(y.t));
-  const tabla = l => `<div class="tabla-scroll"><table><thead><tr><th>Páginas</th><th>Tipo</th><th>Fechas (qué fecha es)</th><th>Menciona</th><th></th></tr></thead><tbody>${l.map(fila).join('')}</tbody></table></div>`;
-  const nota = x.conDisco ? '' : `<p class="mini" style="margin:8px 0 0">Sin el disco en esta computadora no se ven las páginas.</p>`;
-  return `<p class="fd-aviso"><b>Propuesta para revisar</b>, sin IA. El resultado sigue siendo el de ${est ? 'la estimación de la planilla' : 'la resolución'}.</p>`
-    + `<ul class="fd-ind">${li.map(t => `<li>${t}</li>`).join('')}</ul>`
-    + `<p class="fd-sub"><b>Lo que aportó quien inició el trámite: ${plural(aportes.length, 'documento', 'documentos')}</b></p>`
-    + (aportes.length ? tabla(aportes) : '<p class="mini fd-estado">Ninguno.</p>')
-    + (otros.length ? `<details class="fd-otros"><summary>Lo demás del expediente (${miles(otros.length)})</summary>${tabla(otros)}</details>` : '')
-    + `${nota}<div class="fd-visor oculto"></div>`;
+  // Los saltos: la resolución, la declaración jurada, las cédulas y los documentos aportados que traen fecha; solo los que hay.
+  const grupos = new Map(), sumar = (nombre, t) => { if(!grupos.has(nombre)) grupos.set(nombre, []); grupos.get(nombre).push(t); };
+  for(const t of tramos.filter(t => t.it.que === 'res')) sumar('Resolución', t);
+  for(const t of tramos.filter(t => t.it.que === 'ddjj' || t.it.ddjj)) sumar('Declaración jurada', t);
+  for(const t of tramos.filter(t => t.it.que === 'ced')) sumar('Cédulas', t);
+  for(const t of tramos.filter(t => t.it.que === 'doc' && !t.it.ddjj && D.esAporte(t.it.y.t) && (t.it.y.f || []).length)) sumar(D.nombreTipo(t.it.y.t), t);
+  const saltos = [...grupos].map(([n, ts]) => `<span class="ix-salto"><b>${esc(n)}</b>${ts.map(t => ver(t.d, t.h, ts.length > 1 ? corta(t.d, t.d) : corta(t.d, t.h))).join('')}</span>`).join('');
+  // Los indicios propuestos, con lo leído por texto.
+  const li = [];
+  if(leidos){
+    const limite = limiteCriterio(), fijo = config().regla === 'CORTE_FIJO', corte = `${fijo ? 'el corte' : 'la fecha límite'} (${isoATexto(limite)})`;
+    const ind = D.indiciosDe(docs, { limite, posee: d.posee_desde || null, poseeDe: est ? 'la estimación de la planilla' : 'la resolución' });
+    if(ind.masAntiguo){
+      const m = ind.masAntiguo;
+      li.push(`El documento con la fecha más antigua: <b>${esc(D.nombreTipo(m.tipo))}, de ${esc(fechaDoc(m.fecha, m.precision))}</b> (${esc(D.ROLES[m.rol] || '')}), ${pag(m.desde, m.hasta)}: ${m.antesDelCorte ? 'anterior' : 'posterior'} a ${corte}`
+        + (m.vinculo ? '; menciona a quien inició el trámite o el inmueble.' : '; no se sabe si es de quien inició el trámite ni si es el mismo inmueble.'));
+      li.push(`Con fecha antes de ${corte}: ${miles(ind.antesDelCorte)} ${ind.antesDelCorte === 1 ? 'documento' : 'documentos'}${ind.antesDelCorte ? ` (${miles(ind.antesConVinculo)} mencionan a la persona o el inmueble)` : ''}, de ${miles(ind.conFecha)} con fecha.`);
+    } else li.push('Ningún documento aportado trae una fecha legible.');
+    if(ind.hueco) li.push(`El mayor hueco entre documentos con fecha: de ${ind.hueco.desde} a ${ind.hueco.hasta} (${plural(ind.hueco.anios, 'año', 'años')}).`);
+    if(ind.ddjj) li.push(`La declaración jurada (${pag(ind.ddjj.pagina, ind.ddjj.pagina)}) dice que posee desde ${esc(fechaDoc(ind.ddjj.fecha, ind.ddjj.precision))}.`);
+    for(const c of ind.contrastes){
+      const que = c.con === 'ddjj' ? 'lo que dice la declaración jurada' : c.con;
+      li.push(c.anios ? `El documento más antiguo es ${plural(Math.abs(c.anios), 'año', 'años')} ${c.anios > 0 ? 'anterior' : 'posterior'} a ${esc(que)} (${esc(String(c.fecha).slice(0, 4))}).` : `El documento más antiguo es del mismo año que ${esc(que)}.`);
+    }
+  }
+  // El índice: un renglón por tramo; lo que está en blanco, en una línea gris.
+  const NOMBRE = { sintexto: 'Sin texto útil', nose: 'No se sabe' };
+  const fila = t => {
+    const it = t.it, pg = corta(t.d, t.h);
+    if(it.k === 'blanco') return `<tr class="ix-blanco" data-d="${t.d}" data-h="${t.h}"><td colspan="5">${pg} en blanco</td></tr>`;
+    const y = it.y, fs = y ? (y.f || []).map(f => `${fechaDoc(f[0], f[1])} <span class="fd-c">(${esc(D.ROLES[f[2]] || '')})</span>`).join('; ') : '';
+    const nombre = y ? esc(D.nombreTipo(y.t)) + (y.c === 'b' && y.t !== 'NO_IDENTIFICADO' ? ' <span class="fd-c">(dudoso)</span>' : '') : esc(it.nombre || NOMBRE[it.k] || '');
+    return `<tr${it.que ? '' : ' class="fd-sin"'} data-d="${t.d}" data-h="${t.h}"><td class="fd-pag">${pg}</td><td>${nombre}</td><td>${fs || '<span class="fd-c">—</span>'}</td><td>${y ? esc(mencionaDoc(y)) : '<span class="fd-c">—</span>'}</td><td>${ver(t.d, t.h, 'Ver la página')}</td></tr>`;
+  };
+  const nota = x.conDisco ? '' : '<p class="mini ix-nota">Para ver las páginas hace falta el disco en esta computadora.</p>';
+  return (saltos ? `<div class="ix-saltos" aria-label="Ir a">${saltos}</div>` : '') + nota + '<div class="fd-visor oculto"></div>'
+    + `<p class="fd-aviso"><b>Propuesta para revisar</b>, sin IA. El resultado sigue siendo el de ${est ? 'la estimación de la planilla' : 'la resolución'}.</p>`
+    + (li.length ? `<ul class="fd-ind">${li.map(t => `<li>${t}</li>`).join('')}</ul>` : '')
+    + (leidos ? '' : `<p class="mini fd-estado">Sus documentos ${x.partes.some(p => p.estado && p.estado !== 'viejo') ? 'no se pudieron leer' : 'todavía no se leyeron'} por texto: el índice tiene lo del diagnóstico.</p>`)
+    + `<div class="tabla-scroll ix-tabla"><table><thead><tr><th>Páginas</th><th>Qué es</th><th>Fechas (qué fecha es)</th><th>Menciona</th><th></th></tr></thead><tbody>${tramos.map(fila).join('')}</tbody></table></div>`
+    + (sueltas ? `<p class="mini ix-nota ix-sueltas">Además, ${plural(sueltas, 'página en blanco suelta', 'páginas en blanco sueltas')} (dorsos), sin renglón.</p>` : '');
 }
 /** Después de abrir la ficha: pide lo leído del disco (puede abrir la base de esta computadora) y lo dibuja. */
 async function pintarDocsFicha(det){
-  const sec = det && det.querySelector('details.ficha-docs'); if(!sec) return;
+  const sec = det && det.querySelector('.ficha-docs'); if(!sec) return;
   const r = regDeHash(det.dataset.hash); if(!r) return;
   let x;
   try{ x = await discoWeb().documentos(r.derivado.expediente); }
   catch(err){ if(sec.isConnected) sec.querySelector('.fd-cuerpo').innerHTML = `<p class="mini fd-estado">No se pudo abrir lo leído del disco: ${esc(err.message)}</p>`; return; }
-  if(sec.isConnected) sec.querySelector('.fd-cuerpo').innerHTML = htmlDocsFicha(r, x);
+  if(!sec.isConnected) return;
+  sec.querySelector('.fd-cuerpo').innerHTML = htmlDocsFicha(r, x);
+  // La pestaña dice cuántas páginas tiene el expediente; sin mirar, solo «Índice del expediente» (adentro, una línea dice por qué).
+  const n = x && x.mirado ? x.total : 0, t = det.querySelector('[data-pest="indice"]');
+  if(t){ t.textContent = n ? `Índice del expediente (${miles(n)} ${n === 1 ? 'pág.' : 'págs.'})` : 'Índice del expediente'; t.dataset.n = n; }
 }
 // «Ver la página» de un documento: la página del disco, dibujada con pdf.js debajo de la tabla; «Anterior» y «Siguiente».
 const VISOR_DOC = { tarea: 0, doc: null, clave: null };
@@ -6451,19 +6609,22 @@ async function verPaginaDoc(visor, b, n){
   }
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('details.ficha-docs [data-doc-ver]');
-  const nav = e.target.closest && e.target.closest('details.ficha-docs [data-docv]');
+  const b = e.target.closest && e.target.closest('.ficha-docs [data-doc-ver]');
+  const nav = e.target.closest && e.target.closest('.ficha-docs [data-docv]');
   if(!b && !nav) return;
   e.preventDefault();
-  const sec = (b || nav).closest('details.ficha-docs'), visor = sec.querySelector('.fd-visor');
-  if(b){ visor.classList.remove('oculto'); VISOR_DOC.boton = b; verPaginaDoc(visor, b, Number(b.dataset.n)); return; }
+  const sec = (b || nav).closest('.ficha-docs'), visor = sec.querySelector('.fd-visor');
+  // El visor va arriba, debajo de los saltos: desde un renglón del índice, la página sube hasta él.
+  if(b){ visor.classList.remove('oculto'); VISOR_DOC.boton = b; verPaginaDoc(visor, b, Number(b.dataset.n));
+    if(!b.closest('.ix-saltos')) try{ visor.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }catch(x){}
+    return; }
   const k = Number(nav.dataset.docv);
   if(!k){ VISOR_DOC.tarea++; visor.classList.add('oculto'); visor.innerHTML = ''; if(VISOR_DOC.doc){ try{ VISOR_DOC.doc.destroy(); }catch(x){} } VISOR_DOC.doc = null; VISOR_DOC.clave = null; return; }
   if(VISOR_DOC.boton) verPaginaDoc(visor, VISOR_DOC.boton, Number(visor.dataset.n) + k);
 });
 /**
  * Arriba de la ficha: el nombre es el título, grande y en su franja (todos los rogantes, si son varios); debajo, chico, el
- * expediente y «Ver en el mapa»; el resultado con el Registro al lado.
+ * expediente y «Ver en el mapa». (El resultado, con el Registro al lado, abre «Datos».)
  */
 function cabFicha(r){
   const d = r.derivado, est = deLaPlanilla(r), rs = ((r.extraido || {}).rogantes || []).map(x => x.apellido_nombre).filter(Boolean);
@@ -6472,9 +6633,8 @@ function cabFicha(r){
   const nom = nombres.length ? enLista(nombres.map(n => `<span class="nm-uno">${nombreHTML(n)}</span>`)) : 'Sin nombre leído';
   return `<div class="ficha-cab">
     ${ctrl && ctrl.n ? `<p class="mini pos-control"><b>${miles(ctrl.n)} de ${miles(ctrl.de)}</b> · Controlar contra el PDF${ctrl.sig ? ' · siguiente: ' + esc(ctrl.sig.derivado.expediente || 'sin número') : ' · es la última'}</p>` : ''}
-    <div class="fi-nombre"><h3 class="fi-nm${nombres.length ? '' : ' sin-nom'}">${nom}${mas ? ` <span class="nm-extra">y ${plural(mas, 'rogante más', 'rogantes más')}</span>` : ''}</h3></div>
+    <div class="fi-nombre"><h3 class="fi-nm${nombres.length ? '' : ' sin-nom'}" tabindex="-1">${nom}${mas ? ` <span class="nm-extra">y ${plural(mas, 'rogante más', 'rogantes más')}</span>` : ''}</h3></div>
     <p class="fi-sub"><span class="fq-exp">Expediente ${esc(d.expediente || 'sin número')}</span>${m.arriba}</p>
-    ${cajaResultado(r)}
   </div>`;
 }
 /**
@@ -6734,7 +6894,12 @@ function fichaMapa(r){
  * ficha y marca el renglón que dice por qué. Si no pasa los filtros puestos, lo busca por su número.
  */
 let pendienteMapa = null;
-function verEnMapa(hash){ return conPaso(() => verEnMapa1(hash)); }
+function verEnMapa(hash){
+  // Lo que no está en el mapa, desde su fila de la lista: abre su ficha, que es un paso (como tocar la fila).
+  const r = registros.find(x => x.hash === hash), fila = r && !enElMapa(r) && !mapaVisible() && document.querySelector(`#filas tr.fila[data-i="${registros.indexOf(r)}"]`);
+  if(fila && !(fila.nextElementSibling && fila.nextElementSibling.classList.contains('det'))){ const y = window.scrollY; if(abrirFicha(fila, { y })) navFicha(fila.dataset.i, false, y); }
+  return conPaso(() => verEnMapa1(hash));
+}
 function verEnMapa1(hash){
   const r = registros.find(x => x.hash === hash); if(!r) return;
   if(!enElMapa(r)){
@@ -7030,10 +7195,10 @@ async function abrirVisor(ds){
     } finally { await doc.destroy(); }
   }catch(err){ if(yo === visorTarea) $('visorSub').textContent = 'No se pudo abrir: ' + err.message; }
 }
-/** Cierra el PDF: vuelve la lista, con la ficha abierta donde estaba. */
+/** Cierra el PDF: vuelve la ficha (sola, como estaba). */
 function cerrarVisor(){
   visorTarea++; visorReg = null; $('visor').classList.add('oculto'); document.body.classList.remove('con-visor'); $('visorPaginas').innerHTML = '';
-  const det = fichaAbierta(); if(det) try{ det.previousElementSibling.scrollIntoView({ block: 'start' }); }catch(e){}
+  if(fichaAbierta()) window.scrollTo(0, 0);   // vuelve la ficha sola, desde arriba
   navRevisar();
 }
 $('visorCerrar').addEventListener('click', cerrarVisor);
@@ -7049,7 +7214,7 @@ function pintarBarraControl(){
   const ctrl = r && enModoControl() && !deLaPlanilla(r) && puedeRevisar() ? lugarEnControl(r) : null;
   $('barraControl').innerHTML = !r ? '' : `<span>${ctrl && ctrl.n ? `<b>${miles(ctrl.n)} de ${miles(ctrl.de)}</b> · Controlar contra el PDF${ctrl.sig ? ' · siguiente: ' + esc(ctrl.sig.derivado.expediente || 'sin número') : ' · es la última'}` : `<b>${esc(r.derivado.expediente || 'Sin número')}</b> · la resolución en PDF, al lado de su ficha`}</span>
     <button class="sec" id="btnSalirControl">${puedeRevisar() ? 'Volver a la lista (lo guardado no se pierde)' : 'Volver a la lista'}</button>`;
-  const b = $('btnSalirControl'); if(b) b.addEventListener('click', cerrarVisor);
+  const b = $('btnSalirControl'); if(b) b.addEventListener('click', () => { cerrarFicha(); navRevisar(); });
 }
 /**
  * "Controlar con IA" (solo en la web y para quien carga): en la lista de "Controlar" y en Configuración. Dice cuántas
@@ -7108,7 +7273,7 @@ async function controlarConIA(){
 $('btnControlarIA').addEventListener('click', controlarConIA);
 $('btnControlarIAConf').addEventListener('click', controlarConIA);
 /** "Empezar a controlar": abre la primera de la lista de "Controlar" con su PDF al lado. Al guardar, pasa a la siguiente. */
-$('btnEmpezar').addEventListener('click', () => { pagina = 0; pintarTabla(); const tr = document.querySelector('#filas tr.fila'); if(!tr) return; abrirFicha(tr); abrirPdfDeFicha(); if($('visor').classList.contains('oculto')) try{ tr.scrollIntoView({ block: 'start' }); }catch(e){} });
+$('btnEmpezar').addEventListener('click', () => { pagina = 0; pintarTabla(); const tr = document.querySelector('#filas tr.fila'); if(!tr) return; const y = window.scrollY; if(abrirFicha(tr, { y })) navFicha(tr.dataset.i, false, y); abrirPdfDeFicha(); });
 
 /**
  * Guarda el control de una resolución: Coincide, la fecha (y el tipo) corregidos, o Con dudas, con la observación.
@@ -7132,7 +7297,7 @@ async function guardarRevision(caja){
   if(modo === 'dudas' && !nota) return decir('Falta la observación: escribí cuál es la duda.', '.rv-nota');
   // Desde "Controlar": cuál sigue, antes de recargar (al quedar controlada, esta sale de la lista).
   const control = enModoControl() && btn.textContent === 'Guardar y siguiente', sig = control && r0 ? lugarEnControl(r0).sig : null;
-  const conPdf = !$('visor').classList.contains('oculto');
+  const conPdf = !$('visor').classList.contains('oculto'), yLista = Number((caja.closest('tr.det') || {dataset: {}}).dataset.y) || 0;
   btn.disabled = true; est.textContent = 'guardando…';
   try{
     // Elegir una lectura deja la observación escrita sola, con lo que cambia: queda en la auditoría y en la ficha.
@@ -7143,13 +7308,13 @@ async function guardarRevision(caja){
   await cargarDesdeServidor(false, true);
   const r1 = regDeHash(id), exp = r1 && r1.derivado.expediente || (r0 && r0.derivado.expediente) || 'la resolución';
   const texto = 'Guardada · queda como ' + (r1 ? nombreClase(cl(r1.derivado)) : '—') + (modo === 'dudas' ? ', con dudas' : ', controlada');
-  if(control && sig && abrirFichaDe(sig.hash)){
-    if(conPdf) abrirPdfDeFicha(); else { const f = fichaAbierta(); if(f) try{ f.previousElementSibling.scrollIntoView({ block: 'start' }); }catch(e){} }
+  if(control && sig && abrirFichaDe(sig.hash, { y: yLista })){
+    if(conPdf) abrirPdfDeFicha();
     avisar(`${texto.replace('Guardada', 'Guardada ' + exp)}. Sigue ${sig.derivado.expediente || 'la siguiente'}.`);
     return;
   }
   // La misma ficha queda abierta (si sigue en la lista) con lo guardado; si salió de la lista, el aviso lleva a ella.
-  const det = abrirFichaDe(id);
+  const det = abrirFichaDe(id, { quieto: true, y: yLista });
   if(det){ const e2 = det.querySelector('.rv-estado'); if(e2) e2.textContent = texto; if(conPdf) abrirPdfDeFicha(); }
   else if(conPdf) cerrarVisor();
   avisar(`${texto.replace('Guardada', 'Guardada ' + exp)}${det ? '' : ': ya no aparece en esta lista.'}${control && !sig ? ' Era la última de la lista de "Controlar".' : ''}`, false, det ? '' : ` <a href="#" data-abrir="${esc(id)}">Abrirla</a>`);
@@ -7306,7 +7471,7 @@ $('invDetalle').addEventListener('toggle', () => {
   setTimeout(() => { mapaInv.invalidateSize(); if(ptsInv && ptsInv.length) mapaInv.fitBounds(ptsInv, { padding: [24, 24], maxZoom: 11 }); }, 30);
 });
 /**
- * Abre la ficha de un expediente: lo busca en la tabla, despliega su detalle y lo trae a la vista. Los filtros que había
+ * Abre la ficha de un expediente: lo busca en la tabla y abre su ficha, sola y arriba de todo. Los filtros que había
  * quedan guardados y vuelven al salir de Expedientes (al volver al mapa, por ejemplo).
  */
 function abrirExpediente(hash, reg){ return conPaso(() => abrirExpediente1(hash, reg)); }
@@ -7323,9 +7488,8 @@ function abrirExpediente1(hash, reg){
   setTimeout(() => {
     const idx = String(registros.indexOf(r));
     const fila = document.querySelector(`#filas tr.fila[data-i="${idx}"]`);
+    // La ficha abre sola, arriba de todo (abrirFicha); «atrás» vuelve a lo que se estaba viendo.
     if(fila && !(fila.nextElementSibling && fila.nextElementSibling.classList.contains('det'))) fila.click();
-    const f = document.querySelector(`#filas tr.fila[data-i="${idx}"]`);
-    if(f){ f.classList.add('rc-resalte'); setTimeout(() => f.classList.remove('rc-resalte'), 2200); try{ f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }catch(e){} }
     navAnotarFicha();
   }, 80);
 }

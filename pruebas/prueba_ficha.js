@@ -31,6 +31,7 @@
  * Uso (en la carpeta del sistema):
  *   node pruebas/prueba_ficha.js
  *   además: --capturas <carpeta>   deja ahí las capturas
+ *           --sola                 solo la ficha sola (abrir de la fila 40, volver al mismo lugar, el teclado)
  * Necesita Playwright con su Chromium, instalado aparte y fuera de package.json (ver pruebas/prueba_panel_disco.js).
  * Termina con 0 si pasan todos los controles; con 1 si alguno falla (los nombra); con 2 si falta Playwright.
  */
@@ -177,9 +178,21 @@ async function botonGlobo(pg, i) {
 const tocar = (pg, movil, x, y) => movil ? pg.touchscreen.tap(x, y) : pg.mouse.click(x, y);
 const fichaAbiertaDe = pg => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); return { hash: location.hash.split('?')[0], exp: d ? d.querySelector('.fq-exp').textContent : '' }; });
 const corrido = pg => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+/**
+ * La ficha se abre sola (la lista y los filtros se esconden): para buscar otro, primero «‹ Volver» a la lista, como la
+ * persona. Si lo de arriba no es la ficha (se abrió desde el mapa, por ejemplo), vuelve igual hasta que no quede ficha.
+ */
+async function aLaLista(pg) {
+  for (let k = 0; k < 3 && await pg.$('#filas tr.det'); k++) {
+    if (!(await pg.$('#btnVolver:not(.oculto)'))) break;
+    await pg.click('#btnVolver'); await pg.waitForTimeout(250);
+  }
+  if (await pg.evaluate(() => location.hash.split('?')[0] !== '#expedientes')) { await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(300); }
+}
+const buscar = async (pg, t) => { await aLaLista(pg); await pg.fill('#buscar', t); };
 /** Abre la ficha de un expediente (lo busca por su número y toca la fila) y devuelve lo que dice. */
 async function ficha(pg, numero) {
-  await pg.fill('#buscar', numero); await pg.waitForTimeout(450);
+  await buscar(pg, numero); await pg.waitForTimeout(450);
   await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(250);
   return leerFicha(pg);
 }
@@ -303,12 +316,12 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     await pg.selectOption('#fRes', 'SIN_RESOLUCION'); await pg.waitForTimeout(250);
     const sinRes = await pg.$$eval('#filas tr.fila td.exp .nro', x => x.map(e => e.textContent));
     await pg.selectOption('#fRes', 'CON_RESOLUCION'); await pg.waitForTimeout(250);
-    await pg.fill('#buscar', exp(1)); await pg.waitForTimeout(450);
+    await buscar(pg, exp(1)); await pg.waitForTimeout(450);
     const conRes = await pg.$$eval('#filas tr.fila td.exp .nro', x => x.map(e => e.textContent));
     control(`${et}: el filtro Resolución: el 1 (sin según la planilla, con según el inventario) está en «Con resolución» y no en «Sin resolución»`, !sinRes.includes(exp(1)) && sinRes.includes(exp(2)) && conRes.includes(exp(1)), `sin: ${sinRes.length} (${sinRes.slice(0, 4).join(', ')}) · con: ${conRes.join(', ')}`);
     const pild = await pg.$eval('#filas tr.fila .pildora', e => e.textContent);
     control(`${et}: en la lista, su próximo paso es «${admin ? 'Conseguir el PDF' : 'Falta el PDF'}»`, pild === (admin ? 'Conseguir el PDF' : 'Falta el PDF'), pild);
-    await pg.selectOption('#fRes', ''); await pg.fill('#buscar', ''); await pg.waitForTimeout(400); await pg.click('#btnFiltros');
+    await pg.selectOption('#fRes', ''); await buscar(pg, ''); await pg.waitForTimeout(400); await pg.click('#btnFiltros');
     // Los pasos siguen sumando el total.
     const S = await pg.evaluate(() => [...document.querySelectorAll('#chipsPaso .chip')].reduce((a, b) => a + (Number(((b.querySelector('.n') || {}).textContent || '0').replace(/\D/g, '')) || 0), 0));
     control(`${et}: los botones de Próximo paso suman el total (${E.total})`, S === E.total, String(S));
@@ -318,7 +331,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   // Arriba el nombre, resaltado; el resultado con «solo la antigüedad de la posesión» (ⓘ: el detalle y la aclaración
   // entera) y el Registro; la línea de tiempo; los datos, cada uno con su fuente al tocarlo; al pie, «Lo que sigue».
   // En la lista: el nombre resaltado arriba y el número de expediente, chico, debajo.
-  await pg.fill('#buscar', exp(1)); await pg.waitForTimeout(450);
+  await buscar(pg, exp(1)); await pg.waitForTimeout(450);
   const LN = await pg.evaluate(() => { const tr = document.querySelector('#filas tr.fila'), n = tr.querySelector('.fila-nombre'), b = tr.querySelector('.nro');
     const x = document.createElement('i'); x.style.color = 'var(--nom)'; tr.append(x); const nom = getComputedStyle(x).color; x.remove();
     return { t: n.textContent, color: getComputedStyle(n).color === nom, peso: Number(getComputedStyle(n).fontWeight), tam: parseFloat(getComputedStyle(n).fontSize), tamNro: parseFloat(getComputedStyle(b).fontSize),
@@ -443,19 +456,19 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   // Ninguna ficha dice "aplicable", "posesión acreditada" ni da lo estimado por firme.
   const textos = await pg.evaluate(() => document.getElementById('filas').textContent);
   control(`${et}: la ficha no dice «aplicable» ni «posesión acreditada»`, !/(?<!no )aplicable|posesión acreditada/i.test(textos));
-  await pg.fill('#buscar', ''); await pg.waitForTimeout(400);
+  await buscar(pg, ''); await pg.waitForTimeout(400);
 
   // ── Dónde queda: en la lista, en el buscador y en el Excel; en el .kml no (va a Google: lo decide Balta) ──
   if (!oscuro) {
     const filasDonde = () => pg.evaluate(() => [...document.querySelectorAll('#filas tr.fila')].map(tr => ({ exp: tr.querySelector('td.exp .nro').textContent,
       donde: [...tr.querySelectorAll('.donde')].filter(e => e.offsetParent || e.getClientRects().length).map(e => e.textContent) })));
-    await pg.fill('#buscar', 'belgrano'); await pg.waitForTimeout(450);
+    await buscar(pg, 'belgrano'); await pg.waitForTimeout(450);
     let L = await filasDonde();
     control(`${et}: el buscador encuentra por la calle de la parcela, y la fila dice dónde queda en una línea chica`, L.length === 1 && L[0].exp === exp(4) && L[0].donde.join() === 'BELGRANO 450 · B° ALBERDI · Mz 75, Lote 3', JSON.stringify(L));
-    await pg.fill('#buscar', 'san martin 123'); await pg.waitForTimeout(450);
+    await buscar(pg, 'san martin 123'); await pg.waitForTimeout(450);
     L = await filasDonde();
     control(`${et}: … también por el domicilio que trae la planilla, con la manzana y el lote de Catastro`, L.length === 1 && L[0].exp === exp(1) && L[0].donde.join() === 'SAN MARTIN 123 · Mz 12, Lote 5', JSON.stringify(L));
-    await pg.fill('#buscar', ''); await pg.waitForTimeout(450);
+    await buscar(pg, ''); await pg.waitForTimeout(450);
     if (ancha) {
       const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#expCsv')]);
       // Una línea del CSV en sus campos (lo que lleva ; o comillas va entre comillas).
@@ -495,7 +508,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     if (!ancha) {
       // Aunque la persona corra el mapa y el globo quede donde está «‹ Toda la provincia», nada lo tapa: la barra se esconde
       // mientras tanto, y vuelve al cerrar el globo.
-      await pg.fill('#buscar', ''); await pg.waitForTimeout(450);
+      await buscar(pg, ''); await pg.waitForTimeout(450);
       await verEnMapa(pg, 'f1');
       await pg.evaluate(() => window.PierriMapaGrande.correr(0, 170)); await pg.waitForTimeout(300);
       const E2 = await pg.evaluate(() => ({ barra: document.getElementById('mgCtl').classList.contains('tapa-globo'), visible: getComputedStyle(document.getElementById('mgCtl')).visibility }));
@@ -507,7 +520,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
       control(`${et}: al cerrar el globo, la barra vuelve`, E3.escondidos === 0 && E3.barra === 'visible', JSON.stringify(E3));
     }
     // Tres en la misma parcela: la misma tarjeta, en lista.
-    await pg.fill('#buscar', ''); await pg.waitForTimeout(450);
+    await buscar(pg, ''); await pg.waitForTimeout(450);
     await verEnMapa(pg, 'f8');
     g = await pg.evaluate(() => { const c = document.querySelector('#v-mapa .leaflet-popup-content'); if (!c) return null;
       return { cab: (c.querySelector('.gl-cab') || {}).textContent, n: c.querySelectorAll('.gl-exp.gl-chica').length, botones: c.querySelectorAll('.gl-exp .gl-abrir').length,
@@ -532,7 +545,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
  */
 async function movimiento(nav) {
   const pg = await abrir(nav, { rol: 'admin', D: datos(registros()), ancho: 1360, oscuro: false, movimiento: true });
-  await pg.fill('#buscar', exp(4)); await pg.waitForTimeout(450);
+  await buscar(pg, exp(4)); await pg.waitForTimeout(450);
   const M = await pg.evaluate(async () => {
     const espera = ms => new Promise(res => setTimeout(res, ms));
     document.querySelector('#filas tr.fila').click();
@@ -555,6 +568,99 @@ async function movimiento(nav) {
   await pg.context().close();
 }
 
+/**
+ * La ficha sola (pedido de Balta: «no me es fácil ver el expediente por sí solo», «cuando aprieto en uno que está más abajo
+ * no me baja la ventana»): abrir uno de la fila 40 deja la página arriba, con la ficha sola (sin la lista ni los filtros) y
+ * el foco en el nombre; «‹ Volver» y el «atrás» del navegador vuelven a la lista en el mismo lugar (±5 px), con el mismo
+ * orden, la misma página y los mismos filtros; recargar con la ficha abierta vuelve a la lista (la dirección no lleva el
+ * expediente). El nombre en la lista: 18 a 19 px, en negrita y en el azul oscuro de la franja. Con el teclado, Enter en el
+ * número la abre. En el kit (sin disco) la ficha no tiene pestañas. Deja las capturas de la lista y de las fichas.
+ */
+async function fichaSola(nav, o, { rol, ancho, oscuro }) {
+  const et = `ficha sola · ${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ''}`, movil = ancho < 700, suf = `${rol}_${ancho}_${oscuro ? 'oscuro' : 'claro'}`;
+  // Los de siempre y uno que la resolución suspende (para la captura): no cambia los demás controles.
+  const regs = registros().concat([leido(60, { d: { tipo_documento: 'RESOLUCION_SUSPENDE', posee_desde: null, posee_desde_precision: null, posesion_criterio: null, rogante_principal: 'SUÁREZ, MARTA (INVENTADA)' } }),
+    leido(61, { d: { geo: { localidad: 'VILLA MARIA', dep_nombre: 'GENERAL SAN MARTIN' } } })]);   // sin coordenadas: «no está en el mapa»
+  const pg = await abrir(nav, { rol, D: datos(regs), ancho, oscuro });
+  const estado = () => pg.evaluate(() => {
+    const vis = e => !!(e && e.getClientRects().length && getComputedStyle(e).display !== 'none');
+    const det = document.querySelector('#filas tr.det'), filas = [...document.querySelectorAll('#filas tr.fila')];
+    return { y: Math.round(scrollY), det: !!det, exp: det ? det.querySelector('.fq-exp').textContent : '', detArriba: det ? Math.round(det.getBoundingClientRect().top) : null,
+      filasVis: filas.filter(vis).length, filtros: vis(document.querySelector('#v-expedientes .barra-f')), pag: vis(document.querySelector('#v-lista .pag')), orden: vis(document.getElementById('ordenPor')),
+      foco: document.activeElement ? (document.activeElement.className || document.activeElement.tagName) + '|' + (document.activeElement.textContent || '').slice(0, 40) : '',
+      hash: location.hash, pagInfo: document.getElementById('pagInfo').textContent, ordenV: document.getElementById('ordenPor').value, volver: (document.getElementById('btnVolver') || {}).title || '',
+      tabs: det ? det.querySelectorAll('[role="tab"]').length : 0, corrido: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  // El nombre resaltado en la lista: tamaño, peso y el azul oscuro de la franja (#0B3D6E claro, #A9D3F5 oscuro).
+  const N = await pg.evaluate(() => { const n = document.querySelector('#filas tr.fila .fila-nombre'), c = getComputedStyle(n), tr = n.closest('tr').getBoundingClientRect();
+    return { tam: parseFloat(c.fontSize), peso: Number(c.fontWeight), color: c.color, alto: Math.round(tr.height) }; });
+  const azul = oscuro ? 'rgb(169, 211, 245)' : 'rgb(11, 61, 110)';
+  control(`${et}: en la lista, el nombre resaltado: 18 a 19 px, en negrita y en ${oscuro ? '#A9D3F5' : '#0B3D6E'}, con aire entre filas`, N.tam >= 18 && N.tam <= 19 && N.peso >= 700 && N.color === azul && N.alto >= (movil ? 100 : 70), JSON.stringify(N));
+  await foto(pg, o, `lista_nombres_${suf}`);
+  // Orden distinto del de siempre: así se ve que vuelve igual.
+  await pg.selectOption('#ordenPor', 'expediente:0'); await pg.waitForTimeout(300);
+  // La fila 40: Playwright baja hasta ella (como la persona con la ruedita) y la toca.
+  await pg.$eval('#filas tr.fila:nth-child(40)', e => e.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(150);
+  const antes = await estado(), exp40 = await pg.$eval('#filas tr.fila:nth-child(40) .nro', e => e.textContent);
+  await pg.click('#filas tr.fila:nth-child(40) .nro'); await pg.waitForTimeout(350);
+  let e = await estado();
+  control(`${et}: abrir uno de la fila 40 lo deja a la vista: la página arriba de todo y la ficha sola`, antes.y > 300 && e.det && e.y <= 2 && e.exp === 'Expediente ' + exp40 && e.detArriba >= 0 && e.detArriba < 260 && e.filasVis === 0 && !e.filtros && !e.pag && !e.orden,
+    `antes ${antes.y} · ${JSON.stringify(e)}`);
+  control(`${et}: el foco queda en el nombre de la ficha, y «‹ Volver» dice «Volver a la lista»`, /fi-nm/.test(e.foco) && e.volver === 'Volver a la lista', `${e.foco} · ${e.volver}`);
+  control(`${et}: la dirección no lleva el expediente`, !e.hash.includes(exp40.split('/')[0]) && !/0535-/.test(e.hash), e.hash);
+  control(`${et}: en el kit (sin el disco) la ficha no tiene pestañas`, e.tabs === 0, String(e.tabs));
+  control(`${et}: la ficha sola no se corre de costado`, e.corrido <= 0, String(e.corrido));
+  // «‹ Volver»: la lista, en el mismo lugar, con el mismo orden y la misma página; el foco en el número que se miraba.
+  await pg.click('#btnVolver'); await pg.waitForTimeout(400);
+  e = await estado();
+  control(`${et}: «‹ Volver» vuelve a la lista en el mismo lugar (±5 px), con el mismo orden y la misma página`, !e.det && Math.abs(e.y - antes.y) <= 5 && e.ordenV === antes.ordenV && e.pagInfo === antes.pagInfo && e.filasVis === 50 && e.filtros && e.hash === antes.hash,
+    `${antes.y} → ${e.y} · ${e.ordenV} · ${e.pagInfo} · ${e.hash}`);
+  control(`${et}: … y el foco en el número del expediente que se miraba`, e.foco.startsWith('nro|' + exp40), e.foco);
+  // La página 2 y un filtro (Resultado: Elegibles), con el «atrás» del navegador.
+  await pg.click('#filas tr.fila:nth-child(40) .nro'); await pg.waitForTimeout(300);
+  await pg.goBack(); await pg.waitForTimeout(400);
+  e = await estado();
+  control(`${et}: el «atrás» del navegador también vuelve a la lista donde estaba`, !e.det && Math.abs(e.y - antes.y) <= 5 && e.pagInfo === antes.pagInfo, `${antes.y} → ${e.y}`);
+  await pg.click('#v-expedientes .chips-res [data-f="ELEGIBLE"]'); await pg.waitForTimeout(300);
+  const nPag = await pg.$$eval('#pagNums .pag-n[data-p]', b => b.length);
+  if (nPag > 3) { await pg.click('#pagNums .pag-n[data-p="1"]'); await pg.waitForTimeout(300); }
+  await pg.$eval('#filas tr.fila:last-child', x => x.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(150);
+  const antes2 = await estado();
+  await pg.click('#filas tr.fila:last-child .nro'); await pg.waitForTimeout(300);
+  e = await estado();
+  control(`${et}: con un filtro puesto, la ficha también abre sola y arriba`, e.det && e.y <= 2 && e.filasVis === 0, JSON.stringify(e));
+  await pg.click('#btnVolver'); await pg.waitForTimeout(400);
+  e = await estado();
+  control(`${et}: … y «‹ Volver» deja el filtro, la página y el lugar como estaban`, !e.det && Math.abs(e.y - antes2.y) <= 5 && e.pagInfo === antes2.pagInfo && /res=ELEGIBLE/.test(e.hash) && e.hash === antes2.hash, `${antes2.y} → ${e.y} · ${e.pagInfo} · ${e.hash}`);
+  // Recargar con la ficha abierta: vuelve la lista (con los filtros de la dirección), sin ficha.
+  await pg.click('#filas tr.fila:nth-child(1) .nro'); await pg.waitForTimeout(300);
+  await pg.reload(); await pg.waitForFunction(() => document.getElementById('cargandoDatos').classList.contains('oculto') && !document.body.classList.contains('trayendo'), null, { timeout: 60000 }); await pg.waitForTimeout(400);
+  e = await estado();
+  control(`${et}: recargar con la ficha abierta vuelve a la lista, con los filtros de la dirección`, !e.det && e.filasVis > 0 && /res=ELEGIBLE/.test(e.hash), JSON.stringify(e));
+  // Con el teclado: Tab hasta el número y Enter abre la ficha, con el foco en el nombre.
+  await pg.click('#v-expedientes .chips-res [data-f="TODOS"]'); await pg.waitForTimeout(300);
+  await pg.focus('#filas tr.fila:nth-child(3) .nro'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
+  e = await estado();
+  control(`${et}: con el teclado, Enter en el número abre la ficha sola, con el foco en el nombre`, e.det && /fi-nm/.test(e.foco) && e.filasVis === 0, e.foco);
+  await pg.click('#btnVolver'); await pg.waitForTimeout(300);
+  // «no está en el mapa», en su fila: abre la ficha (sola, como un paso) y «‹ Volver» vuelve a la lista.
+  await aLaLista(pg); await pg.fill('#buscar', exp(61)); await pg.waitForTimeout(450);
+  await pg.click('#filas tr.fila .ver-mapa.sin-ubicar'); await pg.waitForTimeout(400);
+  e = await estado();
+  const ok61 = e.det && e.exp === 'Expediente ' + exp(61) && e.filasVis === 0 && e.volver === 'Volver a la lista';
+  await pg.click('#btnVolver'); await pg.waitForTimeout(300);
+  const e61 = await estado();
+  control(`${et}: «no está en el mapa» abre la ficha sola, y «‹ Volver» vuelve a la lista`, ok61 && !e61.det && e61.filasVis === 1, `${JSON.stringify(e)} · ${e61.det} ${e61.filasVis}`);
+  // Las capturas: estimado, leído y suspendido, cada uno solo.
+  if (o.capturas) for (const [n, k] of [[1, 'estimado'], [4, 'leido'], [60, 'suspendido']]) {
+    await aLaLista(pg); await pg.fill('#buscar', exp(n)); await pg.waitForTimeout(450);
+    await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(350);
+    await foto(pg, o, `ficha_sola_${k}_${suf}`);
+  }
+  control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
+  await pg.context().close();
+}
+
 (async () => {
   const o = opciones();
   const pw = cargarPlaywright();
@@ -562,11 +668,15 @@ async function movimiento(nav) {
   if (o.capturas) fs.mkdirSync(o.capturas, { recursive: true });
   const nav = await pw.chromium.launch({ headless: !o.ver });
   try {
-    for (const rol of ['admin', 'veedor']) for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
-      if (rol === 'veedor' && (ancho === 390 && oscuro)) continue;
-      await recorrido(nav, o, { rol, ancho, oscuro });
+    if (!o.sola) {
+      for (const rol of ['admin', 'veedor']) for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
+        if (rol === 'veedor' && (ancho === 390 && oscuro)) continue;
+        await recorrido(nav, o, { rol, ancho, oscuro });
+      }
+      await movimiento(nav);
     }
-    await movimiento(nav);
+    for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) await fichaSola(nav, o, { rol: 'admin', ancho, oscuro });
+    await fichaSola(nav, o, { rol: 'veedor', ancho: 390, oscuro: false });
   } catch (e) { control('la prueba terminó sin un error inesperado', false, e.stack); }
   finally { await nav.close(); }
   const mal = resultados.filter(r => !r.ok);
