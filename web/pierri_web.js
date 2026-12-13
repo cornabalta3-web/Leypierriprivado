@@ -2571,6 +2571,33 @@
     if ((await handle.queryPermission(o)) === 'granted') return true;
     return (await handle.requestPermission(o)) === 'granted';
   }
+  /**
+   * Sin volver a listar: la carpeta de esta visita sale de lo listado y guardado (rutas, tamaños, la firma de cada carpeta
+   * de páginas), y cada expediente se le pide a Chrome por su ruta cuando toca mirarlo. Solo con la carpeta elegida con
+   * el cuadro de Windows (la otra manera no guarda la carpeta) y ya comprobada con el testigo. Si no hay lo listado, no.
+   */
+  function usarListadoGuardado(f) {
+    const a = DISCO.ajustes.archivos, c = DISCO.ajustes.carpetas;
+    if (f.tipo !== 'carpeta' || !f.comprobada || !a || !c || !c.unidades || !c.unidades.length) return false;
+    const dirDe = async ruta => { let d = f.handle; if (ruta !== '.') for (const p of ruta.split('/')) d = await conPlazoDisco(d.getDirectoryHandle(p)); return d; };
+    const perezosa = u => {
+      let real = null;
+      const cargar = async () => {
+        if (real) return real;
+        const d = await dirDe(u.ruta), ns = [], it = d.values();
+        for (;;) { const r = await conPlazoDisco(it.next()); if (r.done) break; if (r.value.kind === 'file' && window.PierriDisco.esArchivoDeCarpeta(r.value.name)) ns.push(r.value.name); }
+        real = carpetaDePaginas(u.ruta, d, ns);
+        cp.nombres = real.nombres;
+        return real;
+      };
+      const cp = { ruta: u.ruta, firma: u.firma, nombres: null, n: u.n || 0, archivos: async () => (await cargar()).archivos(), primero: async () => (await cargar()).primero() };
+      return cp;
+    };
+    DISCO.lista = a.map(x => ({ ruta: x.ruta, tamano: x.tamano, fechaMod: x.fechaMod, obtener: () => conPlazoDisco(archivoEnCarpeta(f.handle, x.ruta)) }));
+    DISCO.carpetasVisita = new Map(c.unidades.map(u => [u.ruta, perezosa(u)]));
+    DISCO.fuente = f; REV.fuente = null;
+    return true;
+  }
   /** Lista la carpeta y, si es la misma (el testigo), la deja como la de esta visita y guarda lo listado. */
   async function listarCarpeta(f) {
     DISCO.estado = 'listando'; DISCO.error = ''; DISCO.mensaje = ''; DISCO.avance = { que: 'listando', n: 0 }; avisarDisco(true);
@@ -2777,7 +2804,10 @@
         const f = DISCO.fuente || fuenteDeCarpeta(DISCO.handle);
         await comprobarCarpeta(f);
         // Sin lo listado en esta visita, o con todo mirado («Mirar lo que cambió»): se lista de nuevo.
-        if (!DISCO.fuente || completoDisco(modo)) await listarCarpeta(f);
+        // Con algo por mirar y lo listado guardado, no se vuelve a recorrer el disco entero (35.007 carpetas en un disco
+        // externo: minutos, y si una tarda se corta): cada expediente se pide por su ruta. «Mirar lo que cambió» (todo
+        // mirado) sí lista de nuevo, que es para eso.
+        if (completoDisco(modo) || (!DISCO.fuente && !usarListadoGuardado(f))) await listarCarpeta(f);
       }
       await recuperarCaidos();
       const cola = [], alFinal = [], caidos = [];
@@ -2794,7 +2824,7 @@
           const cp = DISCO.carpetasVisita && DISCO.carpetasVisita.get(x.ruta);
           if (!cp) continue;   // no está en lo listado en esta visita (no pasa: se lista antes)
           // obtener: el primer archivo, para ver si el disco contesta (discoResponde).
-          it = { ruta: x.ruta, carpeta: true, firma: cp.firma, n: cp.nombres.length, archivos: () => cp.archivos(), obtener: () => cp.primero(), intento: 0, caida };
+          it = { ruta: x.ruta, carpeta: true, firma: cp.firma, n: cp.nombres ? cp.nombres.length : cp.n, archivos: () => cp.archivos(), obtener: () => cp.primero(), intento: 0, caida };
         } else {
           const l = sueltos.get(x.ruta);
           if (!l) continue;
@@ -3606,7 +3636,7 @@
       dir = f.handle;
       try {
         if (ruta !== '.') for (const p of ruta.split('/')) dir = await conPlazoDisco(dir.getDirectoryHandle(p));
-        if (cp) nombres = cp.nombres;
+        if (cp && cp.nombres) nombres = cp.nombres;
         else {
           const ns = [], it = dir.values();
           for (;;) { const r = await conPlazoDisco(it.next()); if (r.done) break; if (r.value.kind === 'file' && window.PierriDisco.esArchivoDeCarpeta(r.value.name)) ns.push(r.value.name); }
