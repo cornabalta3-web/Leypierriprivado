@@ -153,11 +153,18 @@ async function recorrido(nav, { rol, ancho, oscuro, conPlanilla }) {
   const nSusp = conPlanilla ? 5 : 3, nCerr = conPlanilla ? 3 : 0;
   let pg = await abrir(nav, { rol, D, ancho, oscuro });
   // ── El Resumen: los suspendidos aparte, junto a los anulados o archivados ──
-  const r = await pg.evaluate(() => ({ aviso: document.getElementById('avisoCorte').textContent, notas: [...document.querySelectorAll('#v-resumen .rs-nota')].map(x => x.textContent).join(' | ') }));
+  const r = await pg.evaluate(() => ({ aviso: document.getElementById('avisoCorte').textContent, notas: [...document.querySelectorAll('#v-resumen .rs-nota, #rsNoCuentan')].map(x => x.textContent).join(' | '),
+    susp: (f => f ? { n: f.querySelector('b').textContent, t: f.querySelector('.rs-nc-t').textContent, lista: f.dataset.lista } : null)(document.querySelector('#rsNoCuentan .rs-nc-f:has(use[href="#ic-suspendido"])')) }));
   const total = regs.length;
   const esperado = `${total} expedientes (${nCerr ? `${nCerr} anulados o archivados y ` : ''}${nSusp} suspendidos no se cuentan) · ${conPlanilla ? 13 : 13} resoluciones leídas · corte: posesión anterior al 01/01/2006`;
   control(`${et}: el encabezado cuenta los suspendidos aparte`, r.aviso === esperado, r.aviso);
   control(`${et}: las que suspenden no se cuentan como «no ordena la inscripción»`, !/no ordena/.test(r.notas), r.notas);
+  control(`${et}: «No se cuentan» trae los suspendidos aparte, con su ícono, y abre el filtro «Trámite: Suspendido»`, !!r.susp && Number(r.susp.n) === nSusp && r.susp.t === 'Suspendidos' && r.susp.lista === 'TRAM:SUSPENDIDO', JSON.stringify(r.susp));
+  await pg.click('#rsNoCuentan a.rs-nc-f:has(use[href="#ic-suspendido"])'); await pg.waitForTimeout(500);
+  const ns = await pg.evaluate(() => [location.hash, document.getElementById('fTram').value]);
+  control(`${et}: tocar Suspendidos abre Expedientes con «Trámite: Suspendido»`, /^#expedientes\?.*tram=SUSPENDIDO/.test(ns[0]) && ns[1] === 'SUSPENDIDO' && await totalLista(pg) === nSusp, ns.join(' · '));
+  await pg.evaluate(() => document.getElementById('fLimpiar').click()); await pg.waitForTimeout(300);
+  await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
   // ── Expedientes: el filtro «Trámite: Suspendido» ──
   await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(500);
   const visible = await pg.evaluate(() => { const g = document.getElementById('fTram').closest('.grupo'); return !g.classList.contains('oculto'); });

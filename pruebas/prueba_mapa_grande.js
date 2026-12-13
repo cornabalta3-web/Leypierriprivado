@@ -113,6 +113,11 @@ const ROL = { admin: 'Administración', veedor: 'Consulta' };
 const TESELA = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ECEBE6"/></svg>';
 
 // ───────────────────────────── El navegador ─────────────────────────────
+/** El contraste entre dos colores rgb(…) de getComputedStyle. */
+function contrasteRGB(a, b) {
+  const lum = c => { const [r, g, bb] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bb; };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05);
+}
 async function abrir(nav, { rol, D, ancho, oscuro, quieto }) {
   const movil = ancho < 700;
   const ctx = await nav.newContext(Object.assign({ viewport: { width: ancho, height: movil ? 800 : 950 }, colorScheme: oscuro ? 'dark' : 'light', reducedMotion: quieto ? 'reduce' : 'no-preference' }, movil ? { hasTouch: true, isMobile: true } : {}));
@@ -207,6 +212,24 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   const nMapa = Object.values(dep).reduce((a, x) => a + x.parcela.length, 0) + D.registros.filter(r => r.derivado.geo && r.derivado.geo.lat != null && !r.derivado.geo.ubicacion_aproximada && !r.derivado.geo.dep_nombre).length;
   control(`${et}: la línea de arriba con las cifras y el .kml con cuántos baja, como antes`, /^[\d.]+ expedientes \([\d.]+ estimados con la planilla\)( · [\d.]+ no se cuentan?)? · [\d.]+ en el mapa · [\d.]+ sin parcela, cuentan en «Por lugar»$/.test(sub) && kml === `Bajar para Google Maps (${nMapa.toLocaleString('es-AR')})` && sub.includes(`${nMapa.toLocaleString('es-AR')} en el mapa`), `${sub} · ${kml}`);
   await foto(pg, o, `${et}_provincia`);
+  // 1b. El interruptor Lista | Mapa: dos pestañas grandes (alto ≥ 44 px, íconos de 20 px y la palabra), la elegida llena
+  // del azul de la marca con letra blanca; con las flechas se pasa a la otra; en el teléfono, a todo el ancho.
+  const inter = () => pg.evaluate(() => { const g = document.querySelector('#v-expedientes .interruptor');
+    return { rol: g.getAttribute('role'), ancho: g.getBoundingClientRect().width, cab: document.querySelector('#v-expedientes .cab').getBoundingClientRect().width, foco: document.activeElement && document.activeElement.id,
+      hash: location.hash.split('?')[0], lista: !document.getElementById('v-lista').classList.contains('oculto'), mapa: !document.getElementById('v-mapa').classList.contains('oculto'),
+      tabs: [...g.querySelectorAll('a')].map(a => { const r = a.getBoundingClientRect(), cs = getComputedStyle(a), i = a.querySelector('svg').getBoundingClientRect();
+        return { t: a.textContent.trim(), rol: a.getAttribute('role'), sel: a.getAttribute('aria-selected'), tab: a.tabIndex, h: r.height, w: r.width, top: r.top, ico: Math.round(i.width), fondo: cs.backgroundColor, letra: cs.color, borde: cs.borderTopWidth }; }) }; });
+  let I = await inter();
+  const [tL, tM] = I.tabs;
+  control(`${et}: el interruptor son dos pestañas (tablist), Lista y Mapa, de 44 px o más de alto, con íconos de 20 px`, I.rol === 'tablist' && I.tabs.length === 2 && tL.t === 'Lista' && tM.t === 'Mapa' && I.tabs.every(t => t.rol === 'tab' && t.h >= 44 && t.ico === 20), JSON.stringify(I.tabs.map(t => [t.t, t.h, t.ico])));
+  control(`${et}: en el mapa, «Mapa» elegida (llena, letra blanca, en el orden del Tab) y «Lista» clara con borde`, tM.sel === 'true' && tM.tab === 0 && tL.sel === 'false' && tL.tab === -1 && tM.letra === 'rgb(255, 255, 255)' && contrasteRGB(tM.fondo, tM.letra) >= 4.5 && tL.fondo !== tM.fondo && parseFloat(tL.borde) >= 1, JSON.stringify([tL, tM]));
+  if (ancho < 700) control(`${et}: en el teléfono, el interruptor va a todo el ancho`, I.ancho >= I.cab - 2 && Math.abs(tL.top - tM.top) < 1, `${I.ancho} de ${I.cab}`);
+  await pg.focus('#tabMapa'); await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(350);
+  I = await inter();
+  control(`${et}: con la flecha a la izquierda se pasa a la Lista y el foco queda en «Lista»`, I.hash === '#expedientes' && I.lista && !I.mapa && I.foco === 'tabLista' && I.tabs[0].sel === 'true' && I.tabs[1].sel === 'false', JSON.stringify(I).slice(0, 200));
+  await pg.keyboard.press('ArrowRight'); await listo(pg);
+  I = await inter();
+  control(`${et}: con la flecha a la derecha se vuelve al Mapa y el foco queda en «Mapa»`, I.hash === '#mapa' && I.mapa && !I.lista && I.foco === 'tabMapa' && I.tabs[1].sel === 'true', JSON.stringify(I).slice(0, 200));
   // 2. Con «Elegibles», los departamentos cuentan los elegibles; sigue sin puntos.
   await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await listo(pg);
   E = await estado(pg); const depE = await recuento(pg, D, 'ELEGIBLE'); c = malClases(E, depE);

@@ -216,6 +216,19 @@ async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompl
       control(`${et}: adelante vuelve a la lista con Elegibles`, vistaDe(v) === 'expedientes' && v.elegibles && v.hash === '#expedientes', `${v.hash} · ${v.elegibles}`);
       await atras(pg, modo);
     }
+    // 2b. El interruptor Lista | Mapa, con el teclado: la flecha pasa al Mapa (deja su «atrás») y el foco queda en «Mapa».
+    if (modo === 'nav') {
+      await pg.click('nav a.item[data-vista="expedientes"]'); await quieto(pg);
+      const alto = await pg.evaluate(() => [...document.querySelectorAll('#v-expedientes .interruptor [role="tab"]')].map(a => Math.round(a.getBoundingClientRect().height)));
+      await pg.focus('#tabLista'); await pg.keyboard.press('ArrowRight'); await quieto(pg, 700);
+      v = await ver(pg);
+      const foco = await pg.evaluate(() => document.activeElement && document.activeElement.id);
+      control(`${et}: el interruptor (pestañas de ${alto.join(' y ')} px): la flecha abre el Mapa, el foco queda en «Mapa» y «‹ Volver» vuelve a la lista`, alto.length === 2 && alto.every(h => h >= 44) && vistaDe(v) === 'mapa' && foco === 'tabMapa' && tieneBoton(v, 'Volver a la lista de Expedientes'), `${vistaDe(v)} · ${foco} · ${JSON.stringify(v.volver)}`);
+      await atras(pg, modo); v = await ver(pg);
+      control(`${et}: atrás desde el Mapa vuelve a la Lista`, vistaDe(v) === 'expedientes' && await pg.evaluate(() => document.getElementById('tabLista').getAttribute('aria-selected') === 'true'), vistaDe(v));
+      await atras(pg, modo); v = await ver(pg);
+      control(`${et}: y atrás otra vez, al Resumen`, vistaDe(v) === 'resumen' && v.nav.prof === 0, `${vistaDe(v)} · ${JSON.stringify(v.nav)}`);
+    }
     // 3. El menú: Resumen → Expedientes → Configuración (Mapa, para Consulta) → atrás, atrás.
     const tercera = admin ? 'config' : 'mapa', nombreTercera = admin ? 'Configuración' : 'Mapa';
     await pg.click('nav a.item[data-vista="expedientes"]'); await quieto(pg);

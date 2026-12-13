@@ -204,6 +204,16 @@ async function main() {
       await pg.evaluate(() => { location.hash = '#planilla'; });
       await pg.setInputFiles('#fileSIA', rutaSia);
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().conPlanilla === true, null, 60000);
+      // En la web, con la planilla: «Lo que todavía puede cambiar» y el acierto se mudan del Resumen a la Planilla.
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(800);
+      const mu = await pg.evaluate(() => { const ve = e => !!(e && !e.classList.contains('oculto') && e.offsetParent);
+        return { enResumen: !!document.querySelector('#v-resumen #rsBorde'), enPlanilla: !!document.querySelector('#siaBorde #rsBorde'), acierto: ve(document.getElementById('rsAcierto')),
+          enlace: ve(document.querySelector('#rsAPlanilla a[data-ir="planilla"]')), enlaceTexto: (document.querySelector('#rsAPlanilla a') || {}).textContent || '', texto: document.getElementById('v-resumen').innerText }; });
+      control('web con la planilla: lo que todavía puede cambiar y el acierto salen del Resumen, que deja el enlace «Los controles de la planilla, en Planilla»', !mu.enResumen && mu.enPlanilla && !mu.acierto && mu.enlace
+        && mu.enlaceTexto === 'Los controles de la planilla, en Planilla' && !/Lo que todavía puede cambiar|acierta la planilla/.test(mu.texto), JSON.stringify(Object.assign({}, mu, { texto: undefined })));
+      await pg.click('#rsAPlanilla a'); await pg.waitForTimeout(600);
+      const pl = await pg.evaluate(() => ({ hash: location.hash, borde: (e => e && e.offsetParent ? e.innerText : '')(document.querySelector('#siaBorde #rsBorde')), acierto: document.getElementById('siaCreer').innerText }));
+      control('el enlace abre la Planilla, que muestra lo que todavía puede cambiar y cuánto acierta la planilla', pl.hash === '#planilla' && /^Lo que todavía puede cambiar/.test(pl.borde) && /¿Cuánto acierta la planilla\?/.test(pl.acierto) && /en la muestra al azar/.test(pl.acierto), JSON.stringify(pl).slice(0, 300));
       await pg.evaluate(async lista => {
         let d = await (await navigator.storage.getDirectory()).getDirectoryHandle('disco', { create: true });
         for (const r of lista) {

@@ -361,10 +361,10 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(800);
   const Rs = await pg.evaluate(() => [...document.querySelectorAll('#protagonista a.rs-cifra')].map(a => ({ k: a.dataset.lista, n: a.querySelector('.rs-n').textContent, pct: a.querySelector('.rs-pct').textContent,
     firme: (a.querySelector('.rs-firme') || {}).textContent || '', ve: !!(a.querySelector('.rs-firme') || {}).offsetParent })));
-  const suma = t => (t.match(/[\d.]+(?= con la| con el| estimad)/g) || []).map(num).reduce((a, b) => a + b, 0);
+  const suma = t => (t.match(/[\d.]+(?= (controlad|leíd|con el PDF|estimad))/g) || []).map(num).reduce((a, b) => a + b, 0);
   control(`${et}: debajo de cada cifra, qué tan firme es, a la vista y con palabras, y suma la cifra`, Rs.length === 3 && Rs.every(x => x.ve && x.firme && suma(x.firme) === num(x.n)), Rs.map(x => `${x.n}: ${x.firme}`).join(' | '));
-  control(`${et}: la cifra grande dice la parte leída con sus controladas y lo estimado («… con la resolución leída (N controladas) · … estimados con la planilla»)`,
-    /^[\d.]+ con la resolución leída \([\d.]+ controladas?\)( · [\d.]+ con el PDF sin leer)? · [\d.]+ estimados con la planilla$/.test(Rs[0].firme), Rs[0].firme);
+  control(`${et}: la leyenda de Elegibles dice los controlados, los leídos y lo estimado, en cifras («N controlados · N leídos · N estimados»)`,
+    /^[\d.]+ controlados? ?[\d.]+ leídos?( ?[\d.]+ con el PDF sin leer)? ?[\d.]+ estimados?$/.test(Rs[0].firme.replace(/\s+/g, ' ').trim().replace(/ (?=\d)/g, ' ')), Rs[0].firme);
   const base = Rs.reduce((a, x) => a + num(x.n), 0);
   control(`${et}: el porcentaje dice su base («57 % de ${base.toLocaleString('es-AR')} que se pueden evaluar»)`, new RegExp(`^\\d+ % de ${base.toLocaleString('es-AR').replace('.', '\\.')} que se pueden evaluar$`).test(Rs[0].pct), Rs[0].pct);
   const Dp = await pg.evaluate(() => [...document.querySelectorAll('#rsDeps a.rs-dep[data-dep]')].map(a => ({ dep: a.dataset.dep, e: a.querySelector('b').textContent, p: (a.querySelector('.rs-dep-p') || {}).textContent, t: a.querySelector('.rs-dep-t').textContent })));
