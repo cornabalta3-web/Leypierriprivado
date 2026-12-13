@@ -33,7 +33,10 @@
  *                                            resolución y la declaración jurada encontradas o no), para mirar a ojo
  *   recuentoRevision(muestra, resp)          de las respuestas, solo cifras por grupo (el punto 14 del resumen)
  *   fechaPosesion(textos, {X, P})            del grupo H: la fecha de posesión que leen las reglas en las páginas de la
- *                                            resolución, y en cuál aparece (el panel la pide al abrir el caso)
+ *                                            resolución, y en cuál aparece (el panel la pide al abrir un caso sin la fecha guardada)
+ *   fechaDeRegistro(resolucion, P)           la misma fecha, guardada en el registro desde disco-6, sin volver al disco
+ *   posesionesLeidas(registros)              de cada expediente, la resolución leída entera con la fecha guardada: para
+ *                                            comparar con la planilla (compararConDisco de pierri_sia.js; el punto 16)
  *
  * El texto de las páginas se saca, se usa y se tira: no se guarda ni se devuelve. Del PDF quedan medidas, conteos,
  * marcas (bits) y el número de expediente.
@@ -51,20 +54,25 @@
    * La versión de las reglas del diagnóstico. Al retomar, un archivo con otra versión se vuelve a mirar. Hay que cambiarla
    * si cambia algo que mide este archivo o las reglas del modo expediente (pierri_tomos.js) o de lectura (pierri_texto.js).
    */
-  const VERSION_REGLAS = 'disco-5';
+  const VERSION_REGLAS = 'disco-6';
   /*
-   * Lo mirado con reglas anteriores que las de ahora no cambian, y que por eso no se vuelve a mirar. De disco-4 a disco-5
-   * cambiaron solo dos cosas, y las dos son de la resolución encontrada: su tipo (pierri_texto.js: la que SUSPENDE el
-   * trámite deja de pasar por leída entera, y el registro guarda el tipo y si se leyó la fecha de posesión) y el corte (un
-   * emplazamiento o una providencia no arma la «dudosa» ni es candidata, pierri_tomos.js). Siguen valiendo:
-   *  - el expediente sin resolución encontrada: no tenía ninguna candidata, y sacar candidatas no le crea una; sus
-   *    marcas, sus cédulas y su declaración jurada no cambian (lo mismo lo que no se pudo abrir);
-   *  - el que tiene la que ordena la inscripción, sin ser «dudosa»: si ordena, manda la inscripción (nunca es la que
-   *    suspende), su corte y su lectura son los mismos, y para H vale que la ordene (ver hEvaluable).
-   * Se vuelven a mirar los demás con resolución encontrada: la que no ordena la inscripción, o la «dudosa».
+   * Lo mirado con reglas anteriores que las de ahora no cambian, y que por eso no se vuelve a mirar.
+   * De disco-5 a disco-6 cambiaron dos cosas, y las dos son de la resolución encontrada:
+   *  - la cédula que transcribe una resolución se reconoce mejor (las marcas de quien notifica antes de la resolución
+   *    transcripta, con el OCR sucio: marcasNotificacion de pierri_texto.js): deja de tomarse por la resolución, y su tipo
+   *    (la suspensión o la desestimación que transcribe) deja de ser el de la resolución;
+   *  - la resolución leída entera que evalúa la posesión con la fecha leída (hEvaluable) guarda lo que leyeron las reglas
+   *    de la posesión (`posesion`: la fecha declarada, o la antigüedad y la fecha a la que se cuenta, y su página).
+   * Sigue valiendo el expediente sin resolución encontrada (lo mismo lo que no se pudo abrir): no tiene fecha que
+   * guardar, y reconocer mejor una cédula no le crea una resolución. Lo único que ahí puede cambiar es si cuenta como
+   * «solo una cédula que la transcribe» en el punto 9: queda con la regla anterior hasta que se lo vuelva a mirar.
+   * Se vuelve a mirar, una sola vez, todo lo que tiene una resolución encontrada: puede ser una cédula y, si no, puede
+   * tener la fecha. De disco-4, lo mismo (disco-5 también cambió solo lo de la resolución encontrada).
    */
-  const SIGUEN_VALIENDO = Object.freeze({ 'disco-4': reg => !reg.resolucion || (!!reg.resolucion.ordena && !reg.resolucion.dudosa) });
-  /** ¿El registro vale con las reglas de ahora? Las mismas, o unas anteriores que no lo cambian (SIGUEN_VALIENDO). */
+  const SIGUEN_VALIENDO = Object.freeze({
+    'disco-5': reg => !reg.resolucion,
+    'disco-4': reg => !reg.resolucion,
+  });
   const vigente = reg => !!reg && (reg.v === VERSION_REGLAS || (Object.prototype.hasOwnProperty.call(SIGUEN_VALIENDO, reg.v) && SIGUEN_VALIENDO[reg.v](reg)));
   // Umbrales a calibrar con el disco real [C]
   const EN_BLANCO_PROPORCION = 0.3;      // una página sin texto útil cuya imagen pesa menos que esto × la mediana del archivo
@@ -788,6 +796,9 @@
         // El tipo que leyó el texto, corto (SUSPENDE, DESESTIMA, INSCRIPCION…: el tipo_documento sin «RESOLUCION_») y si
         // sacó una fecha de posesión: H, I y el punto 9 salen de acá, sin volver a mirar. Del texto no se guarda nada más.
         tipo: tipoCorto(lect.extraido.tipo_documento), con_fecha: fechaLeida(lect.extraido.posesion) };
+      // disco-6: de la que entra en H (leída entera, evalúa la posesión, con la fecha leída), lo que leyeron las reglas de la
+      // posesión y la página donde aparece: la fecha sale de ahí (fechaDeRegistro), sin volver al disco. Del texto, nada más.
+      if (hEvaluable(r)) r.posesion = posesionLeida(lect.extraido.posesion, pags, u.desde, u.hasta, X);
       if (expLeido && reg.expediente && expLeido !== reg.expediente) r.exp_distinto = true;
       if (corte.unidades.length > 1) r.candidatas = corte.unidades.length;
       // Armada con la foja de RESUELVE y la anterior: puede faltar la primera (el VISTO, con la fecha).
@@ -813,6 +824,20 @@
   /** ¿Las reglas sacaron una fecha de posesión? La misma condición que calcularPoseeDesde (pierri_core.js), sin cargarlo. */
   const fechaValida = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || '')) && !Number.isNaN(Date.parse(f));
   const fechaLeida = pos => !!pos && (fechaValida(pos.fecha_inicio_declarada) || (fechaValida(pos.fecha_referencia) && Number(pos.antiguedad_anios) > 0));
+  /**
+   * Lo que se guarda de la posesión leída (disco-6): los cuatro datos de los que sale la fecha (calcularPoseeDesde de
+   * pierri_core.js), sin la frase, y la página (desde 0, en el registro) donde aparece: la última de la resolución que,
+   * leída sola, da lo mismo (las reglas toman la última mención, la de la parte resolutiva). Sin la página si no se la
+   * encuentra sola (la frase partida entre dos páginas).
+   */
+  const CAMPOS_POSESION = ['fecha_inicio_declarada', 'fecha_referencia', 'antiguedad_anios', 'antiguedad_meses'];
+  const datosPosesion = pos => { const o = {}; for (const k of CAMPOS_POSESION) if (pos && pos[k] != null && pos[k] !== '') o[k] = pos[k]; return o; };
+  const clavePosesion = o => CAMPOS_POSESION.map(k => (o[k] == null ? '' : String(o[k]))).join('|');
+  function posesionLeida(pos, pags, desde, hasta, X) {
+    const o = datosPosesion(pos), clave = clavePosesion(o);
+    for (let i = hasta; i >= desde; i--) if (clavePosesion(datosPosesion(X.extraerDeTexto(pags[i], null).extraido.posesion)) === clave) { o.pagina = i; break; }
+    return o;
+  }
   /** Una fecha como aaaa-mm-dd sin ceros, para comparar las de la planilla con las leídas. */
   const sinCeros = f => { const p = partesFecha(f); return p ? `${p[2]}-${p[1]}-${p[0]}` : null; };
 
@@ -844,9 +869,8 @@
         en_muestra: !!archivos[0].en_muestra, resolucion: null, ddjj: null, ddjj_anterior: null, doc_fecha: 0, cedula_transcribe: false, primeras: [],
         paginas_sin_texto: pags.some(ps => ps.some(p => conContenido(p) && p.calidad < 2)),
         con_texto_util: pags.some(ps => ps.some(p => p.calidad === 2)) };
-      let elegido = -1;
+      const elegido = elegirResolucion(ok);
       ok.forEach((r, i) => {
-        if (r.resolucion && (elegido < 0 || (r.resolucion.ordena && !ok[elegido].resolucion.ordena) || r.resolucion.ordena === ok[elegido].resolucion.ordena)) elegido = i;
         if (r.cedulas && r.cedulas.some(c => c[2])) g.cedula_transcribe = true;
         g.doc_fecha += r.doc_fecha || 0;
         const antes = llenas.slice(0, i).reduce((a, b) => a + b, 0);
@@ -862,6 +886,42 @@
       out.push(g);
     }
     return out.sort((a, b) => compararRutas(a.archivos[0].ruta, b.archivos[0].ruta));
+  }
+  /**
+   * De los registros de un expediente (los que se abrieron, en el orden de las rutas), cuál tiene la resolución que vale:
+   * la que ordena la inscripción y, si empatan, la del último archivo. -1 si ninguno la tiene.
+   */
+  function elegirResolucion(ok) {
+    let elegido = -1;
+    ok.forEach((r, i) => {
+      if (r.resolucion && (elegido < 0 || (r.resolucion.ordena && !ok[elegido].resolucion.ordena) || r.resolucion.ordena === ok[elegido].resolucion.ordena)) elegido = i;
+    });
+    return elegido;
+  }
+  /**
+   * Para comparar con la planilla, sin abrir las páginas (en la página, con decenas de miles de registros): de cada
+   * expediente, la resolución que vale (la misma que porExpediente) si entra en H (leída entera por texto, evalúa la
+   * posesión, con la fecha leída). Con la posesión guardada (disco-6) va a `lecturas`; sin ella (mirada con reglas
+   * anteriores: «Seguir» la vuelve a mirar), se cuenta en `sinGuardar`.
+   * @returns {{ lecturas: Array<{ expediente, tipo, posesion }>, sinGuardar: number }}
+   */
+  function posesionesLeidas(registros) {
+    const mapa = new Map();
+    for (const r of registros || []) {
+      if (!r || r.estado !== 'ok' || !r.expediente) continue;
+      if (!mapa.has(r.expediente)) mapa.set(r.expediente, []);
+      mapa.get(r.expediente).push(r);
+    }
+    const lecturas = [];
+    let sinGuardar = 0;
+    for (const [expediente, lista] of mapa) {
+      const ok = lista.slice().sort((a, b) => compararRutas(a.ruta, b.ruta)), i = elegirResolucion(ok);
+      const res = i >= 0 ? ok[i].resolucion : null;
+      if (!hEvaluable(res)) continue;
+      if (res.posesion) lecturas.push({ expediente, tipo: res.tipo || null, posesion: datosPosesion(res.posesion) });
+      else sinGuardar++;
+    }
+    return { lecturas, sinGuardar };
   }
   /**
    * Qué pasó con la resolución en un expediente, por texto:
@@ -1520,7 +1580,44 @@
       if (E.planilla && typeof E.planilla.forEach === 'function') E.planilla.forEach((f, e) => { if (f && f.posee) posee.set(e, f.posee); });
       for (const l of Dc.lineasResumen(E.documentos, { limite: E.limite, mirados: ok.length, totalExpedientes: total, posee, precios: PRECIOS, tokens: TOKENS })) linea(l);
     }
+
+    // 16. La planilla contra la resolución leída por texto. La cuenta la hace quien arma el resumen, que tiene la planilla y
+    // el criterio (compararConDisco de pierri_sia.js, sobre posesionesLeidas de estos mismos registros): acá, solo cifras.
+    const pl = posesionesLeidas(R);
+    if (E.contraPlanilla || pl.lecturas.length || pl.sinGuardar) {
+      titulo('16. La planilla contra la resolución leída por texto (sin controlar; el resultado, con el criterio configurado; no cambia ningún resultado)');
+      for (const l of lineasContraPlanilla(E.contraPlanilla || null, pl)) linea(l);
+    }
     return L.join('\n');
+  }
+  /**
+   * Los renglones del punto 16: x, lo que devuelve compararConDisco (pierri_sia.js), o null sin la planilla; pl, lo de
+   * posesionesLeidas. Solo cifras: ni un expediente ni una fecha.
+   */
+  function lineasContraPlanilla(x, pl) {
+    const out = [], p = pl || { lecturas: [], sinGuardar: 0 };
+    out.push(`- Resoluciones leídas enteras por texto que evalúan la posesión, con la fecha leída: ${miles(p.lecturas.length + p.sinGuardar)}`
+      + (p.sinGuardar ? ` · todavía sin la fecha guardada (miradas con las reglas anteriores: «Seguir» las vuelve a mirar una vez): ${miles(p.sinGuardar)}` : ''));
+    if (!x) { out.push('- Sin la planilla de trámites: no hay con qué comparar.'); return out; }
+    out.push(`- Comparadas con la estimación de la planilla: ${miles(x.todo.comparadas)} · la planilla no trae con qué estimar: ${miles(x.sin_estimar)} · no están en la planilla: ${miles(x.sin_planilla)}`);
+    const pct = (a, b) => (b ? ` (${dec(a / b * 100, 0)} %)` : '');
+    const coincide = M => (M.comparadas ? `coincide el resultado en ${miles(M.coinciden)} de ${miles(M.comparadas)}${pct(M.coinciden, M.comparadas)}` : 'ninguna comparada todavía');
+    const mu = x.muestra, to = x.todo;
+    out.push(`- En la muestra al azar (1 de cada 200 por el número de expediente; ${miles(mu.expedientes)} de la planilla, ${miles(mu.leidas)} con la resolución leída en el disco): ${coincide(mu)}`);
+    out.push(`- En todo lo leído por texto (no es al azar): ${coincide(to)}`);
+    if (x.margen > 0) out.push(`- En el borde (a ${miles(x.margen)} meses del corte o menos, por cualquiera de las dos): muestra ${miles(mu.borde.coinciden)} de ${miles(mu.borde.comparadas)}`
+      + ` · todo ${miles(to.borde.coinciden)} de ${miles(to.borde.comparadas)}`);
+    out.push(`- Cambian de lado del corte: la planilla decía elegible y la resolución no: muestra ${miles(mu.cambia.planilla_elegible)} · todo ${miles(to.cambia.planilla_elegible)}`
+      + ` · la planilla decía no elegible y la resolución sí: muestra ${miles(mu.cambia.planilla_no_elegible)} · todo ${miles(to.cambia.planilla_no_elegible)}`);
+    const signo = n => (n == null ? 'sin dato' : n > 0 ? '+' + miles(n) : n < 0 ? '−' + miles(-n) : '0');
+    out.push(`- Diferencia en años (la planilla menos la resolución), mediana: muestra ${signo(mu.mediana)} · todo ${signo(to.mediana)}`);
+    const tramos = M => {
+      const de = lado => M.tramos.filter(t => t.lado === lado).map(t => `${t.t}: ${miles(t.n)}`).join(' · ');
+      return `la planilla más vieja, ${de('vieja')} · ${M.tramos.filter(t => t.lado === 'igual').map(t => `${t.t}: ${miles(t.n)}`).join('')} · la planilla más nueva, ${de('nueva')}`;
+    };
+    out.push(`- La diferencia en años, en todo lo leído: ${tramos(to)}`);
+    if (mu.comparadas) out.push(`- La diferencia en años, en la muestra al azar: ${tramos(mu)}`);
+    return out;
   }
 
   /**
@@ -1587,8 +1684,8 @@
     { g: 'F', tema: 'resolucion', tipo: 'expediente', titulo: 'La planilla registra la resolución y no apareció, con todo el expediente con texto' },
     // Los documentos leídos por texto (pierri_documentos.js): uno por expediente, de los que aporta el rogante y con fecha.
     { g: 'G', tema: 'documento', tipo: 'pagina', titulo: 'Documento leído por texto: ¿el tipo y la fecha están bien?' },
-    // La fecha de posesión que leyeron las reglas en la resolución leída entera por texto. La fecha no se guarda en el
-    // registro: el panel la vuelve a leer del disco al abrir el caso (fechaPosesion) y la guarda con la respuesta.
+    // La fecha de posesión que leyeron las reglas en la resolución leída entera por texto. Desde disco-6 el registro la
+    // guarda (posesion); lo mirado antes, el panel la vuelve a leer del disco al abrir el caso (fechaPosesion). Va con la respuesta.
     // Solo las que evalúan la posesión (hEvaluable): la que suspende el trámite, desestima, cancela o es de trámite no la dice.
     { g: 'H', tema: 'fecha', tipo: 'pagina', titulo: 'La fecha de posesión que leyó el texto, en la resolución leída entera' },
     // Las que el texto leyó como que suspenden el trámite: no se cuentan, y se pueden retomar.
@@ -1598,7 +1695,7 @@
   const TIPOS_SIN_POSESION = ['SUSPENDE', 'DESESTIMA', 'CANCELA', 'TRAMITE', 'CEDULA'];
   /**
    * ¿La resolución entra en H? Leída entera, que evalúa la posesión y con la fecha leída por las reglas. Lo mirado con
-   * disco-5 guarda el tipo y si sacó la fecha; lo de disco-4 que sigue valiendo (SIGUEN_VALIENDO) no los guarda: entra si
+   * disco-5 o después guarda el tipo y si sacó la fecha; lo de disco-4 que sigue valiendo (SIGUEN_VALIENDO) no los guarda: entra si
    * ordena la inscripción, que nunca es una de las que no la evalúan.
    */
   const hEvaluable = r => !!r && r.lectura === 'completa'
@@ -1685,6 +1782,8 @@
         const c = { id: k + '|' + clave, g: k, expediente: g.expediente || null, rutas: ok.map(r => r.ruta), paginas, total, desde: null, hasta: null, orden };
         const r = g.resolucion;
         if ('ABCHI'.includes(k)) { c.desde = antes[r.archivo] + r.desde; c.hasta = antes[r.archivo] + r.hasta; }
+        // H con la posesión guardada (disco-6): la fecha sale de acá, sin volver al disco (fechaDeRegistro), y su página.
+        if (k === 'H' && r.posesion) { c.posesion = datosPosesion(r.posesion); c.paginaFecha = Number.isInteger(r.posesion.pagina) ? antes[r.archivo] + r.posesion.pagina : null; }
         if (k === 'D') {
           c.desde = c.hasta = antes[g.ddjj.archivo] + g.ddjj.pagina;
           c.id = idViejo + '|' + c.desde;
@@ -1731,15 +1830,33 @@
    */
   function fechaPosesion(textos, deps) {
     const X = deps.X, P = deps.P;
-    const leer = t => { const pd = P.calcularPoseeDesde(X.extraerDeTexto(t, null).extraido.posesion); return pd && pd.fecha ? { fecha: P.fmtFecha(pd.fecha), precision: pd.precision, origen: pd.origen } : null; };
+    const leer = t => fechaDeLectura(X.extraerDeTexto(t, null).extraido.posesion, P);
     const todo = leer((textos || []).join(' '));
     if (!todo) return null;
     let pagina = null;
     for (let i = textos.length - 1; i >= 0 && pagina == null; i--) { const x = leer(textos[i]); if (x && x.fecha === todo.fecha) pagina = i; }
-    const [a, m, d] = todo.fecha.split('-');
-    // «desde el año 1990»: solo el año; si no, la fecha entera (también la que sale de restar la antigüedad).
-    const mostrar = todo.origen === 'fecha_inicio_declarada' && todo.precision === 'anio' ? a : `${d}/${m}/${a}`;
-    return { fecha: todo.fecha, precision: todo.precision, mostrar, pagina };
+    return { fecha: todo.fecha, precision: todo.precision, mostrar: todo.mostrar, pagina };
+  }
+  /**
+   * La fecha de posesión de lo que leyeron las reglas (extraido.posesion, o lo guardado en el registro): calcularPoseeDesde
+   * de pierri_core.js. mostrar: «desde el año 1990», solo el año; si no, la fecha entera (también la que sale de restar la
+   * antigüedad). null si no da una fecha.
+   * @returns {{ fecha: string, precision: string, origen: string, mostrar: string } | null}
+   */
+  function fechaDeLectura(pos, P) {
+    const pd = pos ? P.calcularPoseeDesde(pos) : null;
+    if (!pd || !pd.fecha) return null;
+    const fecha = P.fmtFecha(pd.fecha), [a, m, d] = fecha.split('-');
+    return { fecha, precision: pd.precision, origen: pd.origen, mostrar: pd.origen === 'fecha_inicio_declarada' && pd.precision === 'anio' ? a : `${d}/${m}/${a}` };
+  }
+  /**
+   * La fecha guardada de una resolución (disco-6), sin volver al disco: { fecha, precision, mostrar, pagina } (pagina: en el
+   * registro, desde 0, o null), o null si no la guarda (mirada con reglas anteriores, o sin fecha).
+   */
+  function fechaDeRegistro(res, P) {
+    if (!res || !res.posesion) return null;
+    const f = fechaDeLectura(res.posesion, P);
+    return f ? { fecha: f.fecha, precision: f.precision, mostrar: f.mostrar, pagina: Number.isInteger(res.posesion.pagina) ? res.posesion.pagina : null } : null;
   }
   /** «¿Es una boleta de impuesto o tasa, de 03/1998 (período)?»: la pregunta del grupo G, con el tipo y la fecha que leyó el texto. */
   function preguntaDocumento(doc) {
@@ -1846,7 +1963,7 @@
     resumenDiagnostico, controlResumen, leerListadoSipo, buscadorListado, elegirMuestra, mascaraNombre, fnv1a, familiaDe,
     modoResumen, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
     muestraRevision, muestraDeGrupos, recuentoRevision, lineasRevision, gruposDeRevision, preguntaDocumento, preguntaFecha, respuestaDe,
-    ddjjDe, paginaDdjj, fechaPosesion,
+    ddjjDe, paginaDdjj, fechaPosesion, fechaDeLectura, fechaDeRegistro, posesionesLeidas, lineasContraPlanilla, elegirResolucion,
     fechaEnTexto, miles, dec, huellaDe, yaMirado, vigente, hEvaluable,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_REGLAS,

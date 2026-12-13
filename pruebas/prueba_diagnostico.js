@@ -107,13 +107,15 @@ function control() {
   controlar(D.yaMirado(reg, { tamano: reg.tamano, fechaMod: undefined }) && !D.yaMirado(reg, { tamano: reg.tamano + 1 }) && !D.yaMirado(Object.assign({}, reg, { v: 'disco-0' }), reg)
     && !D.yaMirado(Object.assign({}, reg, { estado: 'falla' }), reg) && !D.yaMirado(Object.assign({}, reg, { fechaMod: 5 }), { tamano: reg.tamano, fechaMod: 6 }) && !D.yaMirado(null, reg),
     'al retomar: mismo tamaño, misma fecha y mismas reglas; lo que falló se vuelve a mirar');
-  // De disco-4, sigue valiendo lo que el cambio no toca: sin resolución, o con la que ordena la inscripción sin ser «dudosa».
-  const de4 = (r, res) => Object.assign({}, r, { v: 'disco-4', resolucion: res === undefined ? r.resolucion : res });
-  const sinTipo = x => { const o = Object.assign({}, x); delete o.tipo; delete o.con_fecha; return o; };
-  controlar(D.yaMirado(de4(reg, sinTipo(reg.resolucion)), reg) && D.yaMirado(de4(reg, null), reg) && D.vigente(de4(reg, null))
-    && !D.yaMirado(de4(reg, Object.assign(sinTipo(reg.resolucion), { ordena: false })), reg) && !D.yaMirado(de4(reg, Object.assign(sinTipo(reg.resolucion), { dudosa: true })), reg)
-    && !D.vigente(Object.assign({}, reg, { v: 'disco-3', resolucion: null })),
-    'de disco-4 se vuelve a mirar solo lo que tiene una resolución que no ordena la inscripción, o «dudosa»');
+  // De disco-4 y de disco-5 sigue valiendo lo que disco-6 no toca: el expediente sin resolución encontrada. Todo lo que
+  // tiene una se vuelve a mirar una vez (puede ser una cédula; si no, puede tener la fecha); lo mirado con disco-6, no.
+  const deV = (v, res) => Object.assign({}, reg, { v, resolucion: res });
+  const r5 = Object.assign({}, reg.resolucion); delete r5.posesion;
+  const variantes = [r5, Object.assign({}, r5, { lectura: 'incompleta' }), Object.assign({}, r5, { con_fecha: false }), Object.assign({}, r5, { tipo: 'SUSPENDE', ordena: false }),
+    Object.assign({}, r5, { tipo: 'DESESTIMA', ordena: false }), Object.assign({}, r5, { dudosa: true })];
+  controlar(['disco-4', 'disco-5'].every(v => D.yaMirado(deV(v, null), reg) && D.vigente(deV(v, null)) && variantes.every(x => !D.yaMirado(deV(v, x), reg)))
+    && variantes.every(x => D.yaMirado(deV('disco-6', x), reg)) && !D.vigente(Object.assign({}, reg, { v: 'disco-3', resolucion: null })),
+    'de disco-4 y disco-5 se vuelve a mirar una sola vez lo que tiene una resolución encontrada; sin resolución, y lo de disco-6, no');
   controlar(D.miles(1492065) === '1.492.065' && D.miles(35007) === '35.007' && D.miles(999) === '999' && D.dec(131.42, 1) === '131,4' && D.dec(1234.5, 2) === '1.234,50', 'miles y decimales');
 }
 
@@ -183,7 +185,8 @@ function revisionAOjo() {
     && /- E\. Con texto, y sin declaración jurada encontrada: 10 casos \(de [\d.]+\) · sí, está 3 · no está 1 · no sé 0 · sin responder 6 · dónde estaba, contando desde el principio: 1 a 6: 1 · 7 a 12: 0 · 13 a 36: 0 · 37 o más: 1 · sin decir dónde: 1 · en el primer tercio del expediente: 1/.test(p14)
     && !regs.some(r => p14.includes(r.expediente) || p14.includes(r.expediente.replace('/', '-'))),
     'revisión: el punto 14 del resumen, solo cifras, y pasa el control');
-  controlar(con.startsWith(sin + '\n\n14. Revisión a ojo'), 'revisión: lo demás del resumen no cambia');
+  const hasta16 = t => t.split('\n\n16. ')[0];
+  controlar(hasta16(con).startsWith(hasta16(sin) + '\n\n14. Revisión a ojo') && con.endsWith(sin.slice(sin.indexOf('\n\n16. '))), 'revisión: lo demás del resumen no cambia');
   // El control: en la revisión no puede ir la página de un caso; fuera de ella, el control es el de siempre.
   const t = '13. Costo\n- por página 12 ms\n\n14. Revisión a ojo (cifras)\n- E. x: 1 caso';
   controlar(D.controlResumen(t).ok && !D.controlResumen(t + ' · estaba en la página 12').ok && !D.controlResumen(t + ' · pág. 4').ok
@@ -760,12 +763,194 @@ async function suspensiones() {
   // Lo mirado con disco-4: se vuelven a mirar las que no ordenan la inscripción y la «dudosa»; la que ordena, no.
   const de4 = r => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-4'; if (o.resolucion) { delete o.resolucion.tipo; delete o.resolucion.con_fecha; } return o; };
   const viejos = regs.map(de4), x = r => ({ tamano: r.tamano, fechaMod: r.fechaMod });
-  controlar(viejos.map((r, i) => D.yaMirado(r, x(regs[i]))).join() === 'false,false,false,true,false',
-    'de disco-4, solo vuelven a mirarse las que no ordenan la inscripción o son «dudosas»');
+  controlar(viejos.map((r, i) => D.yaMirado(r, x(regs[i]))).join() === 'false,false,false,false,false',
+    'de disco-4 vuelven a mirarse todas las que tienen una resolución encontrada');
+  const de5 = r => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-5'; if (o.resolucion) delete o.resolucion.posesion; return o; };
+  controlar(regs.map(r => D.yaMirado(de5(r), x(r))).join() === 'false,false,false,false,false' && regs.map(r => D.yaMirado(r, x(r))).every(Boolean),
+    'de disco-5 también; lo de disco-6, nada');
   // Hasta volver a mirarlas, la suspensión de disco-4 no está en H (no ordena) y la de inscripción sí.
   const gv = D.porExpediente(viejos);
   controlar(!D.gruposDeRevision(gv.find(g => g.expediente === E[0])).includes('H') && D.gruposDeRevision(gv.find(g => g.expediente === E[3])).includes('H'),
     'lo de disco-4: H por la que ordena la inscripción, hasta volver a mirar');
+}
+
+/**
+ * La planilla contra la resolución leída por texto en el disco (disco-6): de cada expediente, la resolución que vale si
+ * entra en H y tiene la fecha guardada (posesionesLeidas), contra la estimación de la planilla (compararConDisco de
+ * pierri_sia.js), en la muestra al azar fija y en todo lo leído; y el punto 16 del resumen, solo cifras. Registros y
+ * planilla inventados, con el resultado de cada uno elegido de antemano: los números esperados se cuentan al armarlos.
+ */
+function contraPlanilla() {
+  const P = require('../pierri_core.js');
+  // Cuatro maneras, más el borde: [año de la resolución, antigüedad que declara la planilla (ingreso 2012-03-01), qué pasa].
+  const MODOS = [
+    [1990, 20, 'coincide', 'nueva', '1 a 2'],                         // las dos elegibles; la planilla, dos años después
+    [2008, 12, 'planilla_elegible', 'vieja', '6 a 10'],              // la planilla dice elegible y la resolución no
+    [1995, 3, 'planilla_no_elegible', 'nueva', 'más de 10'],         // la planilla dice no elegible y la resolución sí
+    [2010, 2, 'coincide', 'igual', 'igual año'],                      // las dos no elegibles, el mismo año
+  ];
+  const BORDE = [2005, 6, 'planilla_no_elegible', 'nueva', '1 a 2']; // 15/06/2005 y 01/03/2006: las dos en el borde
+  // Expedientes inventados: 600 fuera de la muestra al azar y 6 adentro (1 de cada 200 por su número).
+  const fuera = [], dentro = [];
+  for (let k = 0; fuera.length < 600 || dentro.length < 6; k++) {
+    const e = `0535-2${String(k).padStart(5, '0')}/2010`;
+    if (S.enMuestra(e)) { if (dentro.length < 6) dentro.push(e); } else if (fuera.length < 600) fuera.push(e);
+  }
+  const exps = fuera.concat(dentro), regs = [], porExp = new Map();
+  const vacia = () => ({ comparadas: 0, coinciden: 0, borde: 0, bordeSi: 0, pe: 0, pn: 0, tramos: {}, difs: [] });
+  const esperado = { todo: vacia(), muestra: vacia() };
+  const pagsDe = n => Buffer.from(D.empaquetarPaginas(Array.from({ length: n }, () => ({ calidad: 2, clase: 'TEXTO', caracteres: 900 })))).toString('base64');
+  const reg = (e, i, res) => ({ v: D.VERSION_REGLAS, ruta: `exp/${e.replace('/', '-')}/${i}.pdf`, nombre: `${i}.pdf`, estado: 'ok', expediente: e, exp_de: 'ruta', paginas: 12, pp: pagsDe(12),
+    ms: { total: 500 }, en_muestra: S.enMuestra(e), resolucion: res });
+  exps.forEach((e, i) => {
+    const m = i % 25 === 24 ? BORDE : MODOS[i % 4], [anioRes, ant, que, lado, tramo] = m;
+    const res = { desde: 9, hasta: 10, ordena: true, fin: 1, k: 11, lectura: 'completa', tipo: 'INSCRIPCION', con_fecha: true,
+      posesion: { fecha_inicio_declarada: `${anioRes}-06-15`, pagina: 10 } };
+    // Uno de cada 50, partido: antes, otra resolución que no ordena la inscripción (manda la que ordena).
+    if (i % 50 === 7) regs.push(reg(e, 0, { desde: 2, hasta: 3, ordena: false, fin: 8, k: 4, lectura: 'completa', tipo: 'TRAMITE', con_fecha: false }));
+    regs.push(reg(e, 1, res));
+    porExp.set(e, { expediente: e, fecha_ingreso: '2012-03-01', antiguedad: ant });
+    for (const M of S.enMuestra(e) ? [esperado.todo, esperado.muestra] : [esperado.todo]) {
+      M.comparadas++; if (que === 'coincide') M.coinciden++; else if (que === 'planilla_elegible') M.pe++; else M.pn++;
+      if (m === BORDE) { M.borde++; if (que === 'coincide') M.bordeSi++; }
+      M.tramos[lado + '|' + tramo] = (M.tramos[lado + '|' + tramo] || 0) + 1;
+      M.difs.push(2012 - ant - anioRes);
+    }
+  });
+  // Lo que no se compara: sin la fila de la planilla, una fila sin antigüedad, una incompleta, una que suspende, una sin
+  // fecha, y una mirada con disco-5 (sin la fecha guardada: «Seguir» la vuelve a mirar).
+  const extra = k => `0535-3${String(k).padStart(5, '0')}/2011`;
+  regs.push(reg(extra(1), 1, { desde: 9, hasta: 10, ordena: true, lectura: 'completa', tipo: 'INSCRIPCION', con_fecha: true, posesion: { fecha_referencia: '2011-04-01', antiguedad_anios: 30, antiguedad_meses: 0 } }));
+  regs.push(reg(extra(2), 1, { desde: 9, hasta: 10, ordena: true, lectura: 'completa', tipo: 'INSCRIPCION', con_fecha: true, posesion: { fecha_inicio_declarada: '1980-01-01', pagina: 9 } }));
+  porExp.set(extra(2), { expediente: extra(2), fecha_ingreso: '2012-03-01', antiguedad: null });
+  regs.push(reg(extra(3), 1, { desde: 9, hasta: 10, ordena: true, lectura: 'incompleta', tipo: 'INSCRIPCION', con_fecha: true }));
+  regs.push(reg(extra(4), 1, { desde: 9, hasta: 10, ordena: false, lectura: 'completa', tipo: 'SUSPENDE', con_fecha: false }));
+  regs.push(reg(extra(5), 1, { desde: 9, hasta: 10, ordena: true, lectura: 'completa', tipo: 'INSCRIPCION', con_fecha: false }));
+  regs.push(Object.assign(reg(extra(6), 1, { desde: 9, hasta: 10, ordena: true, lectura: 'completa', tipo: 'INSCRIPCION', con_fecha: true }), { v: 'disco-5' }));
+  for (const k of [3, 4, 5, 6]) porExp.set(extra(k), { expediente: extra(k), fecha_ingreso: '2012-03-01', antiguedad: 10 });
+
+  const pl = D.posesionesLeidas(regs);
+  controlar(pl.lecturas.length === exps.length + 2 && pl.sinGuardar === 1 && pl.lecturas.every(l => !('pagina' in l.posesion) && l.tipo === 'INSCRIPCION'),
+    `posesionesLeidas: la que entra en H con la fecha guardada; la de disco-5, aparte (${pl.lecturas.length}, sin guardar ${pl.sinGuardar})`);
+  const x = S.compararConDisco(pl.lecturas, porExp, {}, null);
+  const mediana = l => { const a = l.slice().sort((p, q) => p - q); return a.length ? a[Math.floor(a.length / 2)] : null; };
+  const igualA = (M, E) => M.comparadas === E.comparadas && M.coinciden === E.coinciden && M.borde.comparadas === E.borde && M.borde.coinciden === E.bordeSi
+    && M.cambia.planilla_elegible === E.pe && M.cambia.planilla_no_elegible === E.pn && M.mediana === mediana(E.difs)
+    && M.tramos.every(t => t.n === (E.tramos[t.lado + '|' + t.t] || 0)) && M.tramos.reduce((a, t) => a + t.n, 0) === E.comparadas;
+  controlar(igualA(x.todo, esperado.todo) && x.lecturas === exps.length + 2 && x.sin_planilla === 1 && x.sin_estimar === 1 && x.margen === 12,
+    `compararConDisco, todo lo leído: coincide, borde, cambian de lado, mediana y tramos (${JSON.stringify({ c: x.todo.comparadas, si: x.todo.coinciden, cambia: x.todo.cambia, mediana: x.todo.mediana })})`);
+  controlar(esperado.muestra.comparadas === 6 && igualA(x.muestra, esperado.muestra) && x.muestra.expedientes === [...porExp.keys()].filter(S.enMuestra).length && x.muestra.leidas === 6,
+    `compararConDisco, la muestra al azar: lo mismo, solo con los 6 de la muestra (${JSON.stringify({ c: x.muestra.comparadas, si: x.muestra.coinciden, cambia: x.muestra.cambia })})`);
+  const cambianE = exps.filter((e, i) => (i % 25 === 24 ? BORDE : MODOS[i % 4])[2] !== 'coincide');
+  controlar(igual(x.cambian.map(c => c.expediente), cambianE) && x.cambian.every((c, k) => c.de === (exps.indexOf(cambianE[k]) % 25 === 24 ? BORDE : MODOS[exps.indexOf(cambianE[k]) % 4])[2]),
+    `los que cambian de lado, cada uno con lo que decía la planilla (${x.cambian.length})`);
+  // Con margen 0, el borde no cuenta; con otro corte, cambia lo que coincide (el resultado es con el criterio configurado).
+  const x0 = S.compararConDisco(pl.lecturas, porExp, { margenBordeMeses: 0 }, null), x2 = S.compararConDisco(pl.lecturas, porExp, { fechaCorte: '2011-01-01' }, null);
+  controlar(x0.margen === 0 && x0.todo.borde.comparadas === 0 && x2.todo.coinciden !== x.todo.coinciden, 'el borde, solo con margen; el resultado, con el criterio configurado');
+  // compararConLeidas sigue igual: la diferencia sin signo.
+  const leidas = [{ hash: 'a', derivado: { expediente: exps[1], tipo_documento: 'RESOLUCION_INSCRIPCION', posee_desde: '2008-06-15', elegibilidad: P.evaluarElegibilidad(P.parseFecha('2008-06-15'), {}) } }];
+  const v = S.compararConLeidas(leidas, porExp, {}, null);
+  controlar(v.comparadas === 1 && v.coinciden === 0 && v.diferencia_mediana_anios === 8 && leidas[0].planilla_estimaba.clasificacion === 'ELEGIBLE', `compararConLeidas no cambia (${JSON.stringify(v)})`);
+
+  // El punto 16 del resumen: solo cifras, en dos números juntos, y pasa el control.
+  const res = D.resumenDiagnostico(regs, { modo: 'todo', contraPlanilla: Object.assign({}, x, { cambian: undefined }) }), p16 = res.slice(res.indexOf('\n16. '));
+  const pct = (a, b) => `${D.dec(a / b * 100, 0)} %`;
+  controlar(D.controlResumen(res).ok && res.includes('\n16. La planilla contra la resolución leída por texto (sin controlar')
+    && p16.includes(`- Resoluciones leídas enteras por texto que evalúan la posesión, con la fecha leída: ${D.miles(exps.length + 3)} · todavía sin la fecha guardada (miradas con las reglas anteriores: «Seguir» las vuelve a mirar una vez): 1`)
+    && p16.includes(`- En la muestra al azar (1 de cada 200 por el número de expediente; ${x.muestra.expedientes} de la planilla, 6 con la resolución leída en el disco): coincide el resultado en ${esperado.muestra.coinciden} de 6 (${pct(esperado.muestra.coinciden, 6)})`)
+    && p16.includes(`- En todo lo leído por texto (no es al azar): coincide el resultado en ${esperado.todo.coinciden} de ${esperado.todo.comparadas} (${pct(esperado.todo.coinciden, esperado.todo.comparadas)})`)
+    && p16.includes(`· la planilla decía no elegible y la resolución sí: muestra ${esperado.muestra.pn} · todo ${esperado.todo.pn}`)
+    && /- La diferencia en años, en todo lo leído: la planilla más vieja, más de 10: 0 · 6 a 10: \d+ · 3 a 5: 0 · 1 a 2: 0 · igual año: \d+ · la planilla más nueva, 1 a 2: \d+ · 3 a 5: 0 · 6 a 10: 0 · más de 10: \d+/.test(p16)
+    && !exps.some(e => res.includes(e) || res.includes(e.replace('/', '-'))) && !/\d{4}-\d{2}-\d{2}|1990|2008/.test(p16),
+    'el punto 16: cuántas hay, la muestra al azar y todo lo leído juntos, el borde, los que cambian, los tramos; sin expedientes ni fechas, y pasa el control');
+  const sinPl = D.resumenDiagnostico(regs, { modo: 'todo' });
+  controlar(/\n16\. [^\n]*\n- Resoluciones[^\n]*\n- Sin la planilla de trámites: no hay con qué comparar\.$/.test(sinPl) && D.controlResumen(sinPl).ok, 'sin la planilla, el punto 16 lo dice');
+  controlar(!D.resumenDiagnostico(regs.map(r => Object.assign({}, r, { resolucion: null })), {}).includes('\n16. '), 'sin resoluciones con la fecha, no hay punto 16');
+  // El control frena un punto 16 con una fecha o un expediente.
+  controlar(!D.controlResumen('16. La planilla contra la resolución\n- desde el 15/06/1990').ok && !D.controlResumen('16. x\n- ' + exps[0]).ok, 'el control frena una fecha o un expediente en el punto 16');
+}
+
+/**
+ * La cédula que transcribe una resolución (disco-6): no es la resolución ni lleva su tipo. Textos inventados con el OCR
+ * sucio (sin tildes, «VlSTO», «notlfica», «NOTIFlCACI0N»): cédulas que transcriben una de inscripción, una de suspensión
+ * y una de desestimación (con y sin título, con las fórmulas de quien notifica); una resolución original que dice
+ * «notifíquese» y «en el día de la fecha» (no es una cédula); un expediente con la cédula y la original (manda la
+ * original, esté la cédula antes o después); y solo la cédula («solo una cédula que la transcribe»).
+ */
+async function cedulas() {
+  const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
+    + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
+  const base = E => Array.from({ length: 43 }, (_, k) => `Expte. ${E} - foja ${k + 1} - ` + REL + REL);
+  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. `
+    + 'Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015. ' + REL;
+  const inscribe = E => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores del inmueble, expediente N° ${E}. `
+    + 'ARTICULO 2°.- PROTOCOLICESE, notifiquese al rogante y archivese. ' + REL;
+  const suspende = E => `RESUELVE: 1°.- SUSPENDASE el tramite del Expediente N°${E}, sin perjuicio que el rogante pueda solicitar la continuidad del mismo. 2°.- PROTOCOLICESE y archivese. ` + REL;
+  const desestima = E => `RESUELVE: ARTICULO 1°.- DESESTIMAR la solicitud de inscripcion del expediente N° ${E}. ARTICULO 2°.- PROTOCOLICESE. ` + REL;
+  // Las cabeceras de quien notifica, cada una con otras marcas.
+  const CAB = [
+    E => `CEDULA DE NOTIFlCACI0N Sr. PEDRO INVENTADO Domicilio: Calle Falsa 123, Cordoba. Se notlfica a Ud. que en el Expediente N° ${E} se ha dictado la siguiente Resolucion: `,
+    E => `Cordoba, 12 de mayo de 2015. Sra. MARIA PRUEBA Domicilio: Pasaje Inventado 45. Hagole saber que en las actuaciones ${E} ha recaido la siguiente Resolucion: `,
+    E => `GOBIERNO DE LA PROVINCIA DE CORDOBA - UNIDAD EJECUTORA LEY 9150 - Sr. JUAN DE PRUEBA Domicilio: Ruta 9 km 5. Por la presente se le notifica lo resuelto en el Expediente ${E}: `,
+  ];
+  const PIE = 'Queda Ud. debidamente notificado. En el dia de la fecha me constitui en el domicilio y deje copia. Recibi copia. Oficial Notificador. ' + REL;
+  const E = ['0535-410001/2006', '0535-410002/2006', '0535-410003/2006', '0535-410004/2006', '0535-410005/2006', '0535-410006/2006', '0535-410007/2006'];
+  const exps = E.map(base);
+  // 1, 2 y 3: solo la cédula, que transcribe una de inscripción, una de suspensión y una de desestimación (en dos fojas).
+  exps[0][40] = CAB[0](E[0]) + visto(E[0]); exps[0][41] = inscribe(E[0]) + PIE;
+  exps[1][40] = CAB[1](E[1]) + visto(E[1]); exps[1][41] = suspende(E[1]) + PIE;
+  exps[2][40] = CAB[2](E[2]) + visto(E[2]); exps[2][41] = desestima(E[2]) + PIE;
+  // 4: la original, que dice «notifíquese» y «en el día de la fecha»: no es una cédula.
+  exps[3][39] = visto(E[3]); exps[3][40] = inscribe(E[3]) + ' Notifiquese al rogante en el dia de la fecha por cedula de notificacion.';
+  // 5: la original y, después, la cédula que la transcribe: manda la original.
+  exps[4][36] = visto(E[4]); exps[4][37] = inscribe(E[4]); exps[4][40] = CAB[0](E[4]) + visto(E[4]); exps[4][41] = inscribe(E[4]) + PIE;
+  // 6: la cédula antes y la original después (el legajo cosido al revés): manda la original.
+  exps[5][30] = CAB[1](E[5]) + visto(E[5]); exps[5][31] = inscribe(E[5]) + PIE; exps[5][39] = visto(E[5]); exps[5][40] = inscribe(E[5]);
+  // 7: la cédula de la suspensión y la original de la suspensión: manda la original (y es de suspensión).
+  exps[6][30] = CAB[2](E[6]) + visto(E[6]); exps[6][31] = suspende(E[6]) + PIE; exps[6][39] = visto(E[6]); exps[6][40] = suspende(E[6]);
+  const bytes = Buffer.from('%PDF-1.4\n% inventado\n');
+  const regs = [];
+  for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes, ruta: `documento_${E[i].replace('/', '-')}_cd.pdf` }, { pdfjsLib: pdfjsFalso(exps[i]), PDFLib: null, T, X, S }));
+  const g = D.porExpediente(regs), gDe = e => g.find(x => x.expediente === e);
+  controlar([0, 1, 2].every(i => !regs[i].resolucion && (regs[i].cedulas || []).some(c => c[0] === 40 && c[2] === 1) && gDe(E[i]).situacion === 'solo_transcripcion'),
+    `solo la cédula (de inscripción, de suspensión, de desestimación): no es la resolución, es «solo una cédula que la transcribe» (${regs.slice(0, 3).map(r => JSON.stringify({ res: r.resolucion && [r.resolucion.desde, r.resolucion.tipo], ced: r.cedulas })).join(' | ')})`);
+  controlar(!D.gruposDeRevision(gDe(E[1])).includes('I') && !regs.slice(0, 3).some(r => r.resolucion && r.resolucion.tipo === 'SUSPENDE'), 'la suspensión transcripta en una cédula no cuenta como resolución de suspensión');
+  const r4 = regs[3].resolucion || {};
+  controlar(r4.desde === 39 && r4.tipo === 'INSCRIPCION' && r4.ordena && !(regs[3].cedulas || []).length, `la original que dice «notifíquese» y «en el día de la fecha» no es una cédula (${JSON.stringify(r4)})`);
+  const r5 = regs[4].resolucion || {}, r6 = regs[5].resolucion || {}, r7 = regs[6].resolucion || {};
+  controlar(r5.desde === 36 && r5.tipo === 'INSCRIPCION' && (regs[4].cedulas || []).some(c => c[0] === 40) && r6.desde === 39 && r6.tipo === 'INSCRIPCION' && (regs[5].cedulas || []).some(c => c[0] === 30)
+    && r7.desde === 39 && r7.tipo === 'SUSPENDE' && (regs[6].cedulas || []).some(c => c[0] === 30),
+    `con la cédula y la original, manda la original, esté la cédula después o antes (${[r5, r6, r7].map(r => `${r.desde} ${r.tipo}`).join(', ')})`);
+  controlar(regs.every(r => !r.resolucion || !!r.resolucion.posesion === D.hEvaluable(r.resolucion)) && [0, 1, 2].every(i => !regs[i].resolucion),
+    'la fecha se guarda solo de una original que entra en H, nunca de la cédula');
+  // Las páginas: la cédula marcada CÉDULA, la original no.
+  const mk = (r, p) => D.paginasDe(r)[p].marcas, M = T.MARCAS;
+  controlar([0, 1, 2].every(i => mk(regs[i], 40) & M.CEDULA && !(mk(regs[i], 40) & M.INICIO)) && !(mk(regs[3], 39) & M.CEDULA) && mk(regs[3], 39) & M.INICIO, 'las marcas: la página de la cédula es CÉDULA y no INICIO; la original, INICIO');
+  // El tipo del documento leído solo (el kit y la web leen la resolución así): la cédula no es la resolución.
+  const tipo = t => X.extraerDeTexto(t, null).extraido.tipo_documento;
+  controlar(tipo(CAB[0](E[0]) + visto(E[0]) + inscribe(E[0]) + PIE) === 'CEDULA_NOTIFICACION' && tipo(CAB[1](E[1]) + visto(E[1]) + suspende(E[1]) + PIE) === 'CEDULA_NOTIFICACION'
+    && tipo(CAB[2](E[2]) + visto(E[2]) + desestima(E[2])) === 'CEDULA_NOTIFICACION' && tipo(visto(E[1]) + suspende(E[1])) === 'RESOLUCION_SUSPENDE'
+    && tipo(visto(E[3]) + inscribe(E[3]) + ' Notifiquese al rogante en el dia de la fecha por cedula de notificacion.') === 'RESOLUCION_INSCRIPCION',
+    'el tipo leído por texto: la cédula que transcribe (inscripción, suspensión, desestimación) es cédula; las originales, lo suyo');
+  // Las marcas una por una: una sola de las comunes no alcanza; dos de quien notifica, o una con una común, sí.
+  const N = t => X.esCedulaTexto(t);
+  const casos = [
+    ['«Se notifica a Ud.»', 'Se notifica a Ud. lo resuelto: VISTO: El expediente', true],
+    ['«Hágole saber», sin tildes', 'Hagole saber lo dispuesto. VISTO: El expediente', true],
+    ['«Le hago saber»', 'Por la presente le hago saber que VISTO: El expediente', true],
+    ['«Queda Ud. notificado», con el OCR sucio', 'Queda Ud. notlficado de lo resuelto: VISTO: El expediente', true],
+    ['«se ha dictado la siguiente Resolución N°»', 'en el expediente de referencia se ha dictado la siguiente Resolucion N° 12: VISTO: El expediente', true],
+    ['el título, con el OCR sucio', 'C E D U L A DE NOTIFICACl0N Expte 0535-1/2000', true],
+    ['«Sr. … Domicilio:» y «Oficial notificador»', 'Sr. PEDRO PRUEBA Domicilio: calle 1. Oficial Notificador.', true],
+    ['«me constituí en el domicilio» y «en el día de la fecha»', 'En el dia de la fecha me constitui en el domicilio de calle 1.', true],
+    ['«Recibí copia» y «cédula»', 'Recibi copia de la cedula. Firma.', true],
+    ['solo «notifíquese a»', 'PROTOCOLICESE y notifiquese al rogante.', false],
+    ['«notifíquese a» y «en el día de la fecha» (de una resolución)', 'Notifiquese al rogante en el dia de la fecha.', false],
+    ['solo «cédula de notificación» en el medio', REL + REL + REL + 'Notifiquese por cedula de notificacion al interesado.', false],
+    ['las marcas después del VISTO (la original)', 'RESOLUCION N° 12 VISTO: El expediente. Que se le hizo saber y queda Ud. notificado.', false],
+    ['solo «Oficial notificador»', 'Informe del Oficial Notificador sobre la diligencia.', false],
+  ];
+  for (const [que, t, espera] of casos) controlar(N(t) === espera, `cédula: ${que} → ${espera ? 'sí' : 'no'}`);
 }
 
 async function declaracionJurada() {
@@ -812,10 +997,10 @@ async function declaracionJurada() {
       `el corto en caras: la declaración fuera de la resolución (${JSON.stringify(D.ddjjDe(regC))}, se esperaba ${fc.ddjj.pagina})`);
     // Lo mirado antes: las reglas disco-4 guardaban `ddjj` con la regla anterior. No se vuelve a mirar y da lo de ahora.
     const deAntes = (x, conDdjj) => { const r = JSON.parse(JSON.stringify(x.reg)); const p = vieja(r); if (conDdjj && p >= 0) r.ddjj = { pagina: p, k: p + 1 };
-      r.v = 'disco-4'; if (r.resolucion) { delete r.resolucion.tipo; delete r.resolucion.con_fecha; } return r; };
+      r.v = 'disco-4'; if (r.resolucion) { delete r.resolucion.tipo; delete r.resolucion.con_fecha; delete r.resolucion.posesion; } return r; };
     const oc = deAntes(rc, true), os_ = deAntes(rs, true), of = deAntes(rf, true);
-    controlar(oc.v === 'disco-4' && oc.resolucion.ordena && D.yaMirado(oc, { tamano: rc.bytes.length }) && D.ddjjDe(oc).pagina === D.ddjjDe(rc.reg).pagina && D.ddjjDe(os_) === null,
-      'un registro de antes (disco-4, con la que ordena la inscripción): no se vuelve a mirar y la declaración sale corregida de lo guardado');
+    controlar(oc.v === 'disco-4' && oc.resolucion.ordena && !D.yaMirado(oc, { tamano: rc.bytes.length }) && D.ddjjDe(oc).pagina === D.ddjjDe(rc.reg).pagina && D.ddjjDe(os_) === null,
+      'un registro de antes (disco-4, con la que ordena la inscripción leída entera): se vuelve a mirar por la fecha, y hasta entonces la declaración sale corregida de lo guardado');
     const grupos = D.porExpediente([oc, os_, of]), gDe = a => grupos.find(g => g.expediente === a.expediente);
     controlar(gDe(corta).ddjj.pagina + 1 === corta.ddjj.pagina && gDe(corta).ddjj_anterior.pagina + 1 === corta.resolucion.desde && !gDe(sinDj).ddjj
       && D.gruposDeRevision(gDe(corta)).includes('D') && D.gruposDeRevision(gDe(sinDj)).includes('E') && !D.gruposDeRevision(gDe(sinDj)).includes('D'),
@@ -848,7 +1033,17 @@ async function declaracionJurada() {
       // La fecha en la segunda página: se la encuentra ahí.
       const f2 = D.fechaPosesion(['RESOLUCIÓN N° 1 VISTO: el expediente de prueba.', tx.join(' ')], { X, P });
       controlar(f2 && f2.fecha === esperada(a) && f2.pagina === 1, `H, ${a.caso}: la fecha en la segunda página (${f2 && f2.pagina})`);
+      // disco-6: el registro guarda lo que leyeron las reglas de la posesión, y da la misma fecha y la misma página sin el disco.
+      const g = D.fechaDeRegistro(x.reg.resolucion, P), pos = x.reg.resolucion.posesion || {};
+      controlar(x.reg.v === 'disco-6' && g && g.fecha === f.fecha && g.mostrar === f.mostrar && g.pagina === a.resolucion.desde - 1 + f.pagina
+        && Object.keys(pos).every(k => ['fecha_inicio_declarada', 'fecha_referencia', 'antiguedad_anios', 'antiguedad_meses', 'pagina'].includes(k)) && !/[A-Za-z]{4,}/.test(Object.values(pos).join(' ')),
+        `H, ${a.caso}: disco-6 guarda la fecha que leen las reglas, con su página, sin texto (${JSON.stringify(pos)})`);
     }
+    // El caso de H lleva la posesión guardada: el panel no vuelve al disco por la fecha.
+    const muN = D.muestraRevision([rc.reg, rs.reg, rf.reg], {}, {}), hN = muN.casos.filter(c => c.g === 'H');
+    controlar(hN.length === 3 && hN.every(c => c.posesion && Number.isInteger(c.paginaFecha) && c.paginaFecha >= c.desde && c.paginaFecha <= c.hasta)
+      && D.fechaDeLectura(hN.find(c => c.expediente === corta.expediente).posesion, P).fecha === esperada(corta),
+      `H: el caso lleva la posesión guardada y la página de la fecha (${hN.map(c => c.paginaFecha).join(', ')})`);
     controlar(D.fechaPosesion(['RESOLUCIÓN N° 1 VISTO: el expediente de prueba, sin antigüedad.'], { X, P }) === null, 'H: sin fecha de posesión, nada');
     controlar(D.fechaPosesion(['Que la antigüedad de la posesión declarada data del año 1990, en forma pública.'], { X, P }).mostrar === '1990', 'H: «desde el año …», solo el año');
     const casosH = mu.casos.filter(c => c.g === 'H');
@@ -870,6 +1065,8 @@ async function declaracionJurada() {
   revisionAOjo();
   await declaracionJurada();
   await suspensiones();
+  contraPlanilla();
+  await cedulas();
   nombresEntrega();
   await mismoDiagnostico();
   listado();

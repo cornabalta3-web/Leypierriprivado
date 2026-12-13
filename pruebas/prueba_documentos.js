@@ -141,6 +141,27 @@ controlar(leido.sin_texto === 2 && leido.en_blanco === 1 && leido.docs.find(x =>
 const largos = JSON.stringify(leido).match(/"[^"]{41,}"/g);
 controlar(!largos && !/EJEMPLO|PRUEBA|OTRO|Falsa/i.test(JSON.stringify(leido)), 'el registro no lleva texto de las páginas ni nombres', largos ? largos[0].slice(0, 60) : '');
 
+// La cédula que transcribe una resolución es «Requerimiento, emplazamiento o cédula», no «Resolución», también con el OCR
+// sucio; la original sigue siendo la resolución, y lo que dice «notifíquese» no la vuelve cédula.
+const CED1 = `CEDULA DE NOTlFlCACI0N Sr. PEDRO PRUEBA Domicilio: calle Falsa 123. Se notlfica a Ud. que en el Expediente N° ${EXP} se ha dictado la siguiente Resolucion: RESOLUCION N° 1234 VlSTO: El expediente N° ${EXP}.${relleno}`;
+const CED2 = `RESUELVE: ARTICULO 1°.- SUSPENDASE el tramite del Expediente N° ${EXP}. ARTICULO 2°.- PROTOCOLICESE. Queda Ud. debidamente notificado. Recibi copia. Oficial Notificador.${relleno}`;
+const conCed = Docs.leerDocumentos({ textos: [textos[0], CED1, CED2, RES1, RES2], paginas: [pag(2), pag(2), pag(2), pag(2), pag(2)], expediente: EXP }, { T });
+controlar(igual(conCed.docs.map(x => [x.t, x.d, x.h]), [['TRAMITE_INTERNO', 0, 0], ['REQUERIMIENTO', 1, 2], ['RESOLUCION', 3, 4]]),
+  'la cédula que transcribe (de suspensión) es una cédula, y la original, la resolución', JSON.stringify(conCed.docs.map(x => [x.t, x.d, x.h])));
+const soloCed = Docs.leerDocumentos({ textos: [textos[0], CED1, CED2], paginas: [pag(2), pag(2), pag(2)], expediente: EXP }, { T });
+controlar(igual(soloCed.docs.map(x => x.t), ['TRAMITE_INTERNO', 'REQUERIMIENTO']), 'solo la cédula: una cédula, no una resolución', JSON.stringify(soloCed.docs.map(x => x.t)));
+// Las reglas nuevas de la página suelta: solo con lo que dice el tipo sin dudas; lo dudoso sigue «No se sabe».
+for (const [t, esp, que] of [
+  [`Por la presente se le notifica lo dispuesto en autos.${relleno}`, 'REQUERIMIENTO', 'se le notifica'],
+  [`Hagole saber que debe comparecer.${relleno}`, 'REQUERIMIENTO', 'hágole saber, sin tildes'],
+  [`En el dia de la fecha queda Ud. notlficado de lo resuelto. Oficial Notificador`, 'REQUERIMIENTO', 'queda notificado, con el OCR sucio'],
+  ['Cordoba, 3 de marzo de 2015. Remitase a la Direccion de Catastro a sus efectos.', 'TRAMITE_INTERNO', 'remítase'],
+  ['Atento lo informado, pasen las presentes actuaciones a la Asesoria Letrada.', 'TRAMITE_INTERNO', 'pasen a la Asesoría'],
+  ['Tomese conocimiento y gírese.', 'TRAMITE_INTERNO', 'tómese conocimiento'],
+  ['Notifiquese al interesado.', 'NO_IDENTIFICADO', 'solo «notifíquese»: no se sabe'],
+  ['El interesado manifiesta que se encuentra en el inmueble desde hace muchos años.', 'NO_IDENTIFICADO', 'sin marca: no se sabe'],
+]) controlar(tipo(t) === esp, `página suelta: ${que} → ${Docs.nombreTipo(esp)}`, tipo(t));
+
 // ── 5. Qué páginas se vuelven a abrir ──
 let plan = Docs.planLectura({ carpeta: false }, paginas);
 controlar(igual(plan.archivos, [{ k: 0, desde: 0, locales: [0, 1, 3, 4, 5, 7, 8, 9, 10] }]) && !plan.todos, 'un PDF suelto: solo las páginas con algo de texto (no el dorso en blanco ni la foja sin OCR)', JSON.stringify(plan));
@@ -161,7 +182,15 @@ controlar(Docs.yaLeido(regDocs, regDiag), 'al día con las mismas reglas y lo mi
 controlar(!Docs.yaLeido(regDocs, Object.assign({}, regDiag, { huella: 'otra' })) && !Docs.yaLeido(Object.assign({}, regDocs, { v: 'docs-0' }), regDiag)
   && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'falla' }), regDiag) && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'lectura' }), regDiag),
   'se vuelve a leer si el diagnóstico miró otra cosa, si cambian estas reglas o si falló');
-controlar(D.VERSION_REGLAS === 'disco-5', 'el diagnóstico sigue con sus reglas (disco-5): esta pasada no obliga a volver a mirar el disco');
+controlar(D.VERSION_REGLAS === 'disco-6', 'el diagnóstico sigue con sus reglas (disco-6): esta pasada no obliga a volver a mirar el disco');
+// docs-2 (la cédula que transcribe y los pases): lo leído con docs-1 sigue al día si no tiene ninguna página que pueda
+// cambiar («No se sabe», «Carátula, pase…», «Resolución», «Resolución de trámite»); si el diagnóstico volvió a mirar el
+// expediente (disco-6, otra base), se vuelve a leer.
+const d1 = docs => ({ v: 'docs-1', base: Docs.baseDe(regDiag), estado: 'ok', docs });
+controlar(Docs.VERSION_DOCS === 'docs-2' && Docs.yaLeido(d1([{ t: 'BOLETO_COMPRAVENTA' }, { t: 'SIN_TEXTO' }, { t: 'DDJJ_POSESION' }]), regDiag)
+  && ['NO_IDENTIFICADO', 'TRAMITE_INTERNO', 'RESOLUCION', 'RESOLUCION_TRAMITE'].every(t => !Docs.yaLeido(d1([{ t: 'BOLETO_COMPRAVENTA' }, { t }]), regDiag))
+  && !Docs.yaLeido({ v: 'docs-1', base: Docs.baseDe(Object.assign({}, regDiag, { v: 'disco-5' })), estado: 'ok', docs: [] }, regDiag),
+  'docs-1 sigue al día solo sin páginas que puedan cambiar y sobre lo mismo mirado; lo demás se vuelve a leer');
 
 // ── 7. El resumen de indicios de un expediente (propuesto) ──
 const ind = Docs.indiciosDe(leido.docs, { limite: '2006-01-01', posee: '2001-01-01', poseeDe: 'la estimación' });
