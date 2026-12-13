@@ -161,7 +161,7 @@ async function main() {
       if (sel) { const e = await pg.$(sel); if (e) { await e.scrollIntoViewIfNeeded(); await e.screenshot({ path: ruta }); return; } }
       await pg.screenshot({ path: ruta, fullPage: false });
     }
-    // La ficha se abre sola: si hay una abierta, primero «‹ Volver» a la lista (como la persona).
+    // Si hay una ficha abierta, primero «‹ Volver» la cierra (como la persona); después, se busca el expediente y se toca su fila.
     async function abrirFicha(pg, exp) {
       for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
       await pg.evaluate(() => { if (location.hash.split('?')[0] !== '#expedientes') location.hash = '#expedientes'; });
@@ -366,7 +366,7 @@ async function main() {
         control('el punto 14 cuenta la respuesta del grupo G, sin expedientes ni páginas', /- G\. Documento leído por texto: ¿el tipo y la fecha están bien\?: [\d.]+ casos? \(de [\d.]+\) · sí 1 /.test(t14) && D.controlResumen(t14).ok, (t14.match(/- G\..*/) || [''])[0]);
       }
 
-      // 8. La ficha de Expedientes, sola: las pestañas «Datos» e «Índice del expediente (N págs.)»; en el índice, a la
+      // 8. La ficha de Expedientes, en el lugar: las pestañas «Datos» e «Índice del expediente (N págs.)»; en el índice, a la
       // vista, los saltos, la aclaración, los indicios y cada tramo de páginas en orden, con «Ver la página».
       const conDocs = man.archivos.find(a => (a.documentos || []).some(d => d.tipo === 'BOLETO_COMPRAVENTA') && (a.documentos || []).length >= 3) || man.archivos.find(a => (a.documentos || []).length);
       await abrirFicha(pg, conDocs.expediente);
@@ -375,8 +375,8 @@ async function main() {
       const X = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), conDocs.expediente);
       let P = await pestanas(pg);
       const fd = await indiceEnPagina(pg);
-      control('la ficha abre sola, arriba, con dos pestañas, con su ícono: «Datos» (elegida) e «Índice · N págs.», N las páginas del expediente' && P.iconos === 2,
-        P && P.tabs.length === 2 && P.tabs[0] === 'Datos' && P.tabs[1] === `Índice · ${X.total} págs.` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1' && P.datos && !P.docs && P.lista === 0 && P.y <= 2, JSON.stringify(P));
+      control('la ficha abre en el lugar (con su fila), con dos pestañas, con su ícono: «Datos» (elegida) e «Índice · N págs.», N las páginas del expediente',
+        P && P.tabs.length === 2 && P.tabs[0] === 'Datos' && P.tabs[1] === `Índice · ${X.total} págs.` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1' && P.datos && !P.docs && P.lista === 1 && P.iconos === 2, JSON.stringify(P));
       await captura(pg, 'ficha_pestana_datos_1360_claro');
       // Con el teclado: la flecha a la derecha pasa al índice (con el foco), Inicio vuelve a «Datos», Fin al índice.
       await pg.focus('#filas tr.det [data-pest="datos"]'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(120);

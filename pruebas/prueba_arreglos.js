@@ -269,14 +269,18 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
     const fi = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); return d ? d.querySelector('.fq-exp').textContent : null; });
     control(`${et}: Enter sobre el número abre la ficha de ese expediente`, fi === 'Expediente ' + exp(1), String(fi));
-    // La ficha abre sola, con el foco en su nombre; Mayúsculas+Tab llega a «‹ Volver», y Enter vuelve a la lista con el
-    // foco en el número que se miraba.
+    // La ficha abre en el lugar, con el foco en su nombre; Tab llega a «Cerrar», y Enter la cierra con el foco en el número
+    // que se miraba. Esc también la cierra.
     const foco1 = await pg.evaluate(() => document.activeElement.className);
-    await pg.keyboard.press('Shift+Tab'); const foco2 = await pg.evaluate(() => document.activeElement.id);
-    await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
+    await pg.keyboard.press('Tab'); const foco2 = await pg.evaluate(() => document.activeElement.className);
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(400);
     const foco3 = await pg.evaluate(() => { const e = document.activeElement; return e.classList.contains('nro') ? e.textContent : e.tagName; });
-    control(`${et}: con la ficha abierta, el foco en su nombre; Mayúsculas+Tab llega a «‹ Volver» y Enter vuelve a la lista, con el foco en el número`,
-      /fi-nm/.test(foco1) && foco2 === 'btnVolver' && !(await pg.$('#filas tr.det')) && foco3 === exp(1), `${foco1} › ${foco2} › ${foco3}`);
+    const cerro1 = !(await pg.$('#filas tr.det'));
+    await pg.keyboard.press('Enter'); await pg.waitForTimeout(400); const abrio = !!(await pg.$('#filas tr.det'));
+    await pg.keyboard.press('Escape'); await pg.waitForTimeout(400);
+    const foco4 = await pg.evaluate(() => { const e = document.activeElement; return e.classList.contains('nro') ? e.textContent : e.tagName; });
+    control(`${et}: con la ficha abierta, el foco en su nombre; Tab llega a «Cerrar» y Enter la cierra; Esc también; el foco vuelve al número`,
+      /fi-nm/.test(foco1) && /fi-cerrar/.test(foco2) && cerro1 && foco3 === exp(1) && abrio && !(await pg.$('#filas tr.det')) && foco4 === exp(1), `${foco1} › ${foco2} › ${foco3} · ${abrio} › ${foco4}`);
     // Una cabecera con Enter ordena (y lo dice: aria-sort).
     await pg.focus('#v-lista th[data-k="clasif"] .th-orden'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
     control(`${et}: Enter sobre la cabecera «Resultado» ordena por ella`, await pg.evaluate(() => document.querySelector('#v-lista th[data-k="clasif"]').getAttribute('aria-sort') === 'ascending' && location.hash === '#expedientes?orden=clasif'), await hash(pg));

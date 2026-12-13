@@ -20,10 +20,16 @@
  *   - Resumen → un departamento del mapa → atrás vuelve a la provincia (y adelante lo vuelve a abrir);
  *   - Resumen → la cifra Elegibles → la lista con su filtro → atrás vuelve al Resumen;
  *   - el menú: Resumen → Expedientes → Configuración (Mapa, para Consulta) → atrás, atrás;
- *   - la lista → una ficha → atrás cierra la ficha;
+ *   - la lista → una ficha (en el lugar, con la lista a la vista) → atrás cierra la ficha; otra ficha con una abierta
+ *     queda sola y no suma otro «atrás»;
  *   - la ficha → el PDF → atrás cierra el visor (en la web);
  *   - el Mapa → pantalla completa → atrás sale;
  *   - un departamento → «Abrir en el mapa grande» → atrás vuelve al Resumen con el departamento abierto.
+ * Y las secuencias del «‹ Volver» trabado (secuencias()), con el botón y con el atrás: otra pantalla → Expedientes → ficha →
+ * Volver (cierra la ficha y queda Expedientes) → Volver (la otra pantalla); la trampa (ficha → otra pantalla por el menú →
+ * Expedientes por el menú: la lista, sin la ficha de antes); dos fichas seguidas; Resumen → Elegibles → ficha; Mapa →
+ * Lista → ficha; «Cerrar» y Esc; recargar con una ficha abierta. Ninguna queda trabada: de ahí, Volver una y otra vez
+ * llega a la primera pantalla, y cada vez cambia algo de lo que se ve.
  * Además: en la primera pantalla no hay «‹ Volver»; una dirección escrita a mano (#mapa, #expedientes) sigue andando y
  * deja su «atrás»; lo que se cierra con su propio botón (el «Cerrar el PDF», «‹ Toda la provincia», tocar de nuevo la
  * fila, Esc en la pantalla completa) saca su entrada: nunca queda un «atrás» que no hace nada; el botón dice a dónde
@@ -36,6 +42,10 @@
  *           --capturas <carpeta>  deja ahí las capturas
  *           --sin-web             no prueba la web armada
  *           --solo-web            prueba solo la web armada
+ *           --sin-suelto, --solo-suelto   sin el suelto (file://), o solo el suelto
+ *           --rol admin|veedor, --ancho 1360|390   solo ese perfil o ese ancho (el kit y la web; con --sin-web o --solo-web, ninguna corrida pasa
+ *                                 de los 10 minutos: el kit entero son ocho pasadas de unos 3 minutos)
+ *           --una                 una sola pasada del kit y de la web (Administración, 1360, claro)
  *           --ver                 muestra el navegador mientras corre
  * Necesita Playwright con su Chromium, instalado aparte y fuera de package.json (ver pruebas/prueba_panel_disco.js).
  * Termina con 0 si pasan todos los controles; con 1 si alguno falla (los nombra); con 2 si falta Playwright.
@@ -58,7 +68,7 @@ function cargarPlaywright() {
 }
 function opciones() {
   const a = process.argv.slice(2), o = {};
-  for (let k = 0; k < a.length; k++) { const c = a[k].replace(/^--/, ''); if (c === 'capturas' || c === 'sitio') o[c] = path.resolve(a[++k]); else o[c] = true; }
+  for (let k = 0; k < a.length; k++) { const c = a[k].replace(/^--/, ''); if (c === 'capturas' || c === 'sitio') o[c] = path.resolve(a[++k]); else if (c === 'rol' || c === 'ancho') o[c] = a[++k]; else o[c] = true; }
   return o;
 }
 const resultados = [];
@@ -148,7 +158,8 @@ function ver(pg) {
     return {
       hash: location.hash.split('?')[0], vistas, mapa: !q('#v-mapa').classList.contains('oculto') && !q('#v-expedientes').classList.contains('oculto'),
       dep: window.PierriMapaResumen ? window.PierriMapaResumen.dep() : null,
-      ficha: !!q('#filas tr.det'), filasVis: [...document.querySelectorAll('#filas tr.fila')].filter(e => e.getClientRects().length).length, visor: !q('#visor').classList.contains('oculto'),
+      ficha: !!q('#filas tr.det'), fichas: document.querySelectorAll('#filas tr.det').length, filasVis: [...document.querySelectorAll('#filas tr.fila')].filter(e => e.getClientRects().length).length, visor: !q('#visor').classList.contains('oculto'),
+      fichaI: (d => d && d.previousElementSibling ? d.previousElementSibling.dataset.i : null)(q('#filas tr.det')),
       completa: document.fullscreenElement === q('#panelMapa') || q('#panelMapa').classList.contains('completo'),
       elegibles: (q('#filtros .chip[data-f="ELEGIBLE"]') || {}).getAttribute ? q('#filtros .chip[data-f="ELEGIBLE"]').getAttribute('aria-pressed') === 'true' : false,
       fDep: q('#fDep').value,
@@ -180,7 +191,7 @@ async function deNuevo(pg) { await pg.evaluate(() => { location.hash = ''; }); a
  * Los recorridos de la lista de arriba, en una página ya abierta en el Resumen. et: el nombre del caso. web: hay visor.
  * conDep: hay mapa de Leaflet en el Resumen (suelto y sin internet no hay).
  */
-async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompleta = true }) {
+async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompleta = true, recargar = null }) {
   const admin = rol === 'admin';
   // La primera pantalla: el Resumen, sin «‹ Volver».
   let v = await ver(pg);
@@ -249,12 +260,11 @@ async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompl
     await pg.click('nav a.item[data-vista="expedientes"]'); await quieto(pg);
     await pg.click('#filas tr.fila:nth-child(1) td:first-child'); await quieto(pg, 300);
     v = await ver(pg);
-    control(`${et} · ${M}: abrir una ficha la deja sola (sin la lista) y «‹ Volver» dice «Volver a la lista»`, v.ficha && !v.filasVis && tieneBoton(v, 'Volver a la lista') && v.nav.prof === 2, JSON.stringify(v.volver));
-    // Volver a la lista y abrir otra: los mismos pasos (la ficha no deja un «atrás» de más).
-    await pg.click('#btnVolver'); await quieto(pg, 300);
+    control(`${et} · ${M}: abrir una ficha la abre en el lugar (la lista sigue) y «‹ Volver» dice «Cerrar la ficha»`, v.ficha && v.filasVis > 1 && tieneBoton(v, 'Cerrar la ficha') && v.nav.prof === 2, JSON.stringify(v.volver));
+    // Abrir otra con una abierta: queda una sola, y no suma otro «atrás».
     await pg.click('#filas tr.fila:nth-child(3) td:first-child'); await quieto(pg, 300);
     v = await ver(pg);
-    control(`${et} · ${M}: volver a la lista y abrir otra ficha no suma otro «atrás»`, v.ficha && !v.filasVis && v.nav.prof === 2, JSON.stringify(v.nav));
+    control(`${et} · ${M}: abrir otra ficha cierra la anterior y no suma otro «atrás»`, v.fichas === 1 && v.nav.prof === 2 && sinMuertos(v), JSON.stringify(v.nav));
     if (modo === 'nav') await foto(pg, o, `${et}_ficha`);
     // 5. La ficha → el PDF → atrás cierra el visor (en la web).
     if (web) {
@@ -268,7 +278,7 @@ async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompl
       if (modo === 'nav') await foto(pg, o, `${et}_visor`);
       if (modo === 'nav') await atras(pg, 'nav'); else await pg.click('#visorCerrar');
       await quieto(pg); v = await ver(pg);
-      control(`${et} · ${modo === 'nav' ? M : '«Cerrar el PDF»'}: cierra el visor y la ficha sigue abierta${modo === 'nav' ? '' : ', y saca su entrada'}`, !v.visor && v.ficha && v.nav.prof === pasosAntes && sinMuertos(v) && tieneBoton(v, 'Volver a la lista'), JSON.stringify(v.nav));
+      control(`${et} · ${modo === 'nav' ? M : '«Cerrar el PDF»'}: cierra el visor y la ficha sigue abierta${modo === 'nav' ? '' : ', y saca su entrada'}`, !v.visor && v.ficha && v.nav.prof === pasosAntes && sinMuertos(v) && tieneBoton(v, 'Cerrar la ficha'), JSON.stringify(v.nav));
       if (modo === 'nav') {
         await adelante(pg); await pg.waitForTimeout(600); v = await ver(pg);
         control(`${et}: adelante vuelve a abrir el PDF`, v.visor, JSON.stringify(v.nav));
@@ -280,7 +290,7 @@ async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompl
     control(`${et} · ${M}: atrás cierra la ficha y queda la lista`, !v.ficha && vistaDe(v) === 'expedientes' && v.nav.prof === conFicha - 1 && tieneBoton(v, 'Volver al Resumen'), JSON.stringify(v.nav));
     if (modo === 'nav') {
       await adelante(pg); v = await ver(pg);
-      control(`${et}: adelante vuelve a abrir la ficha, sola`, v.ficha && !v.filasVis, '');
+      control(`${et}: adelante vuelve a abrir la ficha, en el lugar (con su fila)`, v.ficha && v.filasVis >= 1, '');
       await atras(pg, 'nav'); v = await ver(pg);
       control(`${et}: y atrás la vuelve a cerrar, sin pasos muertos`, !v.ficha && v.nav.prof === conFicha - 1 && sinMuertos(v), JSON.stringify(v.nav));
     }
@@ -328,9 +338,105 @@ async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompl
   await atras(pg, 'nav'); v = await ver(pg); const a3 = vistaDe(v) === 'mapa' && v.hash === '#mapa';
   await atras(pg, 'nav'); v = await ver(pg); const a4 = vistaDe(v) === 'resumen' && v.nav.prof === 0 && !v.volver;
   control(`${et}: el hash escrito a mano (#mapa, #expedientes) anda y atrás vuelve por donde vino`, a1 && a2 && a3 && a4, [a1, a2, a3, a4].join(' '));
+  await secuencias(pg, et, { otra: web ? 'planilla' : admin ? 'config' : 'mapa', recargar });
   v = await ver(pg);
   control(`${et}: no se corre de costado`, v.corrimiento <= 0, String(v.corrimiento));
   control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
+}
+
+// ───────────────────────────── Las secuencias del «‹ Volver» trabado ─────────────────────────────
+const NOMBRE = { resumen: 'al Resumen', expedientes: 'a la lista de Expedientes', mapa: 'al mapa', planilla: 'a la Planilla de trámites', config: 'a Configuración' };
+const queSeVe = v => vistaDe(v) + (v.ficha ? '+ficha' : '') + (v.dep ? '+' + v.dep : '');
+/**
+ * Vuelve (con el botón o con el «atrás») hasta la primera pantalla. Cada vez tiene que cambiar algo de lo que se ve (nunca
+ * un «‹ Volver» que no hace nada) y tiene que llegar en pocas veces (nunca dos pantallas que se mandan una a la otra).
+ */
+async function hastaElPrincipio(pg, modo, max) {
+  const vistos = [];
+  for (let k = 0; k < (max || 10); k++) {
+    const v = await ver(pg); vistos.push(queSeVe(v));
+    if (!v.nav.prof && !v.volver) return { ok: true, vistos, v };
+    if (modo === 'boton' && !v.volver) return { ok: false, vistos: vistos.concat('(sin «‹ Volver» y con pasos)'), v };
+    await atras(pg, modo); const v2 = await ver(pg);
+    if (queSeVe(v2) === queSeVe(v) && v2.nav.prof === v.nav.prof && JSON.stringify(v2.volver) === JSON.stringify(v.volver)) return { ok: false, vistos: vistos.concat('(no hizo nada)'), v: v2 };
+  }
+  return { ok: false, vistos: vistos.concat('(no llegó)') };
+}
+/**
+ * Las secuencias reales del pedido de Balta («estoy en Expedientes y antes estaba en la Planilla, me vuelve a la Planilla,
+ * no a los Expedientes; me quedo trabado en uno»), con el botón y con el «atrás»: cada paso de la persona es una entrada,
+ * Volver deshace exactamente el último, abrir y cerrar la ficha son un paso, y después de N Volver se llega a la primera
+ * pantalla. otra: la pantalla del menú que no es Expedientes (la Planilla en la web; Configuración o el Mapa en el kit).
+ * recargar: recarga la página y deja todo listo (en la web, ingresa de nuevo).
+ */
+async function secuencias(pg, et, { otra, recargar }) {
+  const primera = vistaDe(await ver(pg));
+  // La fila n de la lista (contando solo las filas: la ficha abierta es otra fila de la tabla).
+  const fila = n => pg.click(`#filas tr.fila >> nth=${n - 1}`, { position: { x: 24, y: 14 } }).then(() => quieto(pg, 300));
+  const menu = x => pg.click(`nav a.item[data-vista="${x}"]`).then(() => quieto(pg, x === 'mapa' ? 700 : 450));
+  for (const modo of ['boton', 'nav']) {
+    const M = modo === 'nav' ? 'atrás del navegador' : 'botón «‹ Volver»';
+    let v, r;
+    // 1. Otra pantalla → Expedientes → ficha → Volver (cierra la ficha, queda Expedientes) → Volver (la otra pantalla).
+    await menu(otra); await menu('expedientes'); await fila(5);
+    v = await ver(pg); const ok1 = v.ficha && tieneBoton(v, 'Cerrar la ficha');
+    await atras(pg, modo); v = await ver(pg);
+    const ok2 = vistaDe(v) === 'expedientes' && !v.ficha && tieneBoton(v, 'Volver ' + NOMBRE[otra]);
+    await atras(pg, modo); v = await ver(pg);
+    const ok3 = vistaDe(v) === otra && !v.ficha;
+    r = await hastaElPrincipio(pg, modo);
+    control(`${et} · ${M}: ${otra} → Expedientes → ficha → Volver cierra la ficha y queda en Expedientes → Volver, ${otra} → … la primera pantalla`, ok1 && ok2 && ok3 && r.ok && vistaDe(r.v) === primera, `${ok1} ${ok2} ${ok3} · ${r.vistos.join(' › ')}`);
+    // 2. La trampa: con la ficha abierta, ir a otra pantalla por el menú y volver a Expedientes por el menú. La ficha se cerró
+    // al salir (es de la lista): se ve la lista, y Volver vuelve a la otra pantalla; de ahí, a la lista con la ficha como estaba.
+    await menu('expedientes'); await fila(5); await menu(otra); await menu('expedientes');
+    v = await ver(pg); const t1 = vistaDe(v) === 'expedientes' && !v.ficha && v.filasVis > 1 && tieneBoton(v, 'Volver ' + NOMBRE[otra]);
+    r = await hastaElPrincipio(pg, modo);
+    control(`${et} · ${M}: ficha → ${otra} por el menú → Expedientes por el menú: la lista, sin la ficha de antes; Volver desanda todo y llega a la primera pantalla`, t1 && r.ok
+      && r.vistos.join(' › ') === ['expedientes', otra, 'expedientes+ficha', 'expedientes', primera].join(' › '), `${t1} · ${r.vistos.join(' › ')}`);
+    // 3. Dos fichas seguidas: queda una sola, y un Volver la cierra (no vuelve a la anterior); la fila, a la vista.
+    await menu('expedientes'); await fila(2); await fila(6);
+    v = await ver(pg); const d1 = v.fichas === 1 && v.nav.prof === 2, cual = v.fichaI;
+    await atras(pg, modo); await quieto(pg, 300); v = await ver(pg);
+    const filaVista = await pg.evaluate(i => { const f = document.querySelector(`#filas tr.fila[data-i="${i}"]`).getBoundingClientRect(); return f.top >= 0 && f.bottom <= innerHeight; }, cual);
+    const d2 = !v.ficha && vistaDe(v) === 'expedientes' && v.nav.prof === 1 && filaVista;
+    r = await hastaElPrincipio(pg, modo);
+    control(`${et} · ${M}: dos fichas seguidas: queda una, Volver la cierra con su fila a la vista, y otro Volver a la primera pantalla`, d1 && d2 && r.ok && r.vistos.length === 2, `${d1} ${d2} ${filaVista} · ${r.vistos.join(' › ')}`);
+    // 4. Resumen → la cifra Elegibles → ficha → Volver → Volver.
+    if (primera === 'resumen') {
+      await pg.click('#protagonista a[data-lista="ELEGIBLE"]'); await quieto(pg); await fila(1);
+      await atras(pg, modo); v = await ver(pg); const e1 = vistaDe(v) === 'expedientes' && !v.ficha && v.elegibles && tieneBoton(v, 'Volver al Resumen');
+      await atras(pg, modo); v = await ver(pg); const e2 = vistaDe(v) === 'resumen' && v.nav.prof === 0 && !v.volver;
+      control(`${et} · ${M}: Resumen → Elegibles → ficha → Volver (la lista con Elegibles) → Volver (el Resumen)`, e1 && e2, `${e1} ${e2}`);
+    }
+    // 5. Mapa → Lista → ficha → Volver (la lista) → Volver (el mapa) → Volver (la primera).
+    await menu('mapa'); await pg.click('#tabLista'); await quieto(pg); await fila(4);
+    await atras(pg, modo); v = await ver(pg); const m1 = vistaDe(v) === 'expedientes' && !v.ficha && tieneBoton(v, 'Volver al mapa');
+    await atras(pg, modo); v = await ver(pg); const m2 = vistaDe(v) === 'mapa';
+    r = await hastaElPrincipio(pg, modo);
+    control(`${et} · ${M}: Mapa → Lista → ficha → Volver (la lista) → Volver (el mapa) → la primera pantalla`, m1 && m2 && r.ok && vistaDe(r.v) === primera, `${m1} ${m2} · ${r.vistos.join(' › ')}`);
+    // 6. La ficha se cierra con su botón y con Esc: saca su entrada (el próximo Volver va a la pantalla de antes).
+    if (modo === 'boton') {
+      await menu('expedientes'); await fila(3);
+      await pg.click('#filas tr.det .fi-cerrar'); await quieto(pg, 400); v = await ver(pg);
+      const c1 = !v.ficha && v.nav.prof === 1 && sinMuertos(v) && tieneBoton(v, 'Volver ' + NOMBRE[primera]);
+      await fila(3); await pg.keyboard.press('Escape'); await quieto(pg, 400); v = await ver(pg);
+      const c2 = !v.ficha && v.nav.prof === 1 && sinMuertos(v);
+      r = await hastaElPrincipio(pg, modo);
+      control(`${et}: «Cerrar» y Esc cierran la ficha y sacan su entrada`, c1 && c2 && r.ok && r.vistos.length === 2, `${c1} ${c2} · ${r.vistos.join(' › ')}`);
+    }
+    // 7. Recargar con una ficha abierta: vuelve la lista (la dirección no lleva el expediente) y Volver sigue andando por las
+    // pantallas de antes de recargar, sin una entrada que no hace nada (la de la ficha tiene la misma dirección que la lista).
+    if (recargar) {
+      await menu(otra); await menu('expedientes'); await fila(3);
+      await recargar(); v = await ver(pg);
+      const g1 = vistaDe(v) === 'expedientes' && !v.ficha && tieneBoton(v, 'Volver a la pantalla anterior');
+      await atras(pg, modo); await quieto(pg, 400); v = await ver(pg);
+      const g2 = vistaDe(v) === otra;
+      r = await hastaElPrincipio(pg, modo);
+      control(`${et} · ${M}: recargar con la ficha abierta deja la lista; Volver va a ${otra} (salta la entrada de la ficha) y llega a la primera pantalla`, g1 && g2 && r.ok && vistaDe(r.v) === primera, `${g1} ${g2} · ${r.vistos.join(' › ')}`);
+    }
+  }
+  control(`${et}: las secuencias sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
 }
 
 // ───────────────────────────── El suelto (file://) ─────────────────────────────
@@ -357,7 +463,7 @@ async function suelto(nav, o, { sinHistoria }) {
       await pg.click('#protagonista a[data-lista="ELEGIBLE"]'); await quieto(pg);
       await pg.click('#filas tr.fila td:first-child'); await quieto(pg, 300);
       v = await ver(pg);
-      control(`${et}: los pasos se cuentan igual (lista y ficha)`, v.nav.sinHistoria && v.nav.prof === 2 && v.ficha && tieneBoton(v, 'Volver a la lista'), JSON.stringify(v.nav));
+      control(`${et}: los pasos se cuentan igual (lista y ficha)`, v.nav.sinHistoria && v.nav.prof === 2 && v.ficha && tieneBoton(v, 'Cerrar la ficha'), JSON.stringify(v.nav));
       await pg.click('#btnVolver'); await quieto(pg); v = await ver(pg);
       const b1 = !v.ficha && vistaDe(v) === 'expedientes';
       await pg.click('#btnVolver'); await quieto(pg); v = await ver(pg);
@@ -365,6 +471,12 @@ async function suelto(nav, o, { sinHistoria }) {
       await pg.click('#rsDeps a.rs-dep[data-dep="CAPITAL"]'); await quieto(pg, 900);
       await pg.click('#btnVolver'); await quieto(pg, 700); v = await ver(pg);
       control(`${et}: el botón vuelve a toda la provincia`, !v.dep && !v.volver, String(v.dep));
+      // La trampa, con la pila propia: ficha → Configuración → Expedientes por el menú; el botón desanda todo.
+      await pg.click('nav a.item[data-vista="expedientes"]'); await quieto(pg); await pg.click('#filas tr.fila:nth-child(5) td:first-child'); await quieto(pg, 300);
+      await pg.click('nav a.item[data-vista="config"]'); await quieto(pg); await pg.click('nav a.item[data-vista="expedientes"]'); await quieto(pg);
+      v = await ver(pg); const t1 = !v.ficha && tieneBoton(v, 'Volver a Configuración');
+      const r = await hastaElPrincipio(pg, 'boton');
+      control(`${et}: ficha → Configuración → Expedientes: la lista sin la ficha, y el botón desanda todo hasta el Resumen`, t1 && r.ok && r.vistos.join(' › ') === 'expedientes › config › expedientes+ficha › expedientes › resumen', `${t1} · ${r.vistos.join(' › ')}`);
       control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
     } else {
       await recorridos(pg, et, o, { rol: 'admin', web: false });
@@ -458,11 +570,17 @@ async function web(nav, o) {
     }
     for (const [rol, usuario, clave] of [['admin', 'admin', 'clave-de-prueba-1'], ['veedor', 'consulta', 'clave-consulta-1']].slice(0, o.una ? 1 : 2)) {
       for (const [ancho, oscuro] of [[1360, false], [390, true]].slice(0, o.una ? 1 : 2)) {
+        if ((o.rol && o.rol !== rol) || (o.ancho && Number(o.ancho) !== ancho)) continue;
         const et = `web ${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ''}`;
         const ctx = await ctxWeb(ancho, oscuro), pg = await ctx.newPage(); vigilar(pg);
         const antes = await ingresar(pg, usuario, clave);
         control(`${et}: antes de ingresar, «atrás» y #mapa no rompen nada (sigue el ingreso, sin «‹ Volver»)`, antes.ingreso && !antes.volver, JSON.stringify(antes));
-        await recorridosWeb(pg, et, o, rol);
+        await recorridosWeb(pg, et, o, rol, async () => {
+          await pg.reload(); await pg.waitForSelector('#ingForm:not(.oculto)', { timeout: 60000 });
+          await pg.fill('#ingUsuario', usuario); await pg.fill('#ingClave', clave);
+          if (await pg.$('#ingRecordar')) await pg.setChecked('#ingRecordar', false);
+          await pg.click('#btnIngresar'); await pg.waitForSelector('#pieUsuario:not(.oculto)', { timeout: 60000 }); await listo(pg);
+        });
         // Cerrar sesión: la página vuelve al ingreso; «atrás» no rompe nada.
         pg.preguntoSalir = false;
         await pg.click('#btnSalir'); await pg.waitForSelector('#ingForm:not(.oculto)', { timeout: 30000 });
@@ -478,10 +596,10 @@ async function web(nav, o) {
   } finally { for (const d of temporales) fs.rmSync(d, { recursive: true, force: true }); }
 }
 /** En la web, la primera pantalla es la que se ve al ingresar; los recorridos empiezan con la cuenta en cero. */
-async function recorridosWeb(pg, et, o, rol) {
+async function recorridosWeb(pg, et, o, rol, recargar) {
   const v = await ver(pg);
   if (v.nav.prof) { await atras(pg, 'nav'); }
-  await recorridos(pg, et, o, { rol, web: true });
+  await recorridos(pg, et, o, { rol, web: true, recargar });
 }
 
 // ───────────────────────────── Todo ─────────────────────────────
@@ -495,21 +613,27 @@ async function main() {
   try {
     // ── El kit: Administración y Consulta, 1360 y 390, claro y oscuro ──
     if (!o['solo-web']) for (const rol of ['admin', 'veedor']) for (const ancho of [1360, 390]) for (const oscuro of [false, true]) {
+      if (o.una && (rol !== 'admin' || ancho !== 1360 || oscuro)) continue;
+      if ((o.rol && o.rol !== rol) || (o.ancho && Number(o.ancho) !== ancho) || o['solo-suelto']) continue;
       const et = `kit ${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ' claro'}`;
       const pg = await abrirKit(nav, { rol, ancho, oscuro });
-      await recorridos(pg, et.replace(/ /g, '_').replace(/_/g, ' '), Object.assign({}, o, { capturas: o.capturas && (rol === 'admin' || ancho === 390) ? o.capturas : null }), { rol });
+      await recorridos(pg, et.replace(/ /g, '_').replace(/_/g, ' '), Object.assign({}, o, { capturas: o.capturas && (rol === 'admin' || ancho === 390) ? o.capturas : null }), { rol, recargar: async () => { await pg.reload(); await listo(pg); } });
       // Recargar no deja un «atrás» de antes que no ande: las entradas viejas muestran su pantalla.
-      await pg.click('nav a.item[data-vista="expedientes"]'); await quieto(pg); await pg.reload(); await listo(pg);
+      // Resumen → Expedientes → la ficha de la fila 5 → recargar (F5): la lista, con «‹ Volver»; un solo «atrás» llega al
+      // Resumen (la entrada de la ficha tiene la misma dirección que la lista: se salta).
+      await pg.click('nav a.item[data-vista="expedientes"]'); await quieto(pg);
+      await pg.click('#filas tr.fila >> nth=4', { position: { x: 24, y: 14 } }); await quieto(pg, 300);
+      await pg.reload(); await listo(pg);
       let v = await ver(pg);
-      const r1 = vistaDe(v) === 'expedientes' && !v.volver;
-      await atras(pg, 'nav'); v = await ver(pg);
-      control(`${et}: después de recargar, «atrás» muestra la pantalla de antes (el Resumen)`, r1 && vistaDe(v) === 'resumen' && !v.volver && !pg.errores.length, `${vistaDe(v)} · ${pg.errores.slice(0, 2).join(' | ')}`);
+      const r1 = vistaDe(v) === 'expedientes' && !v.ficha && tieneBoton(v, 'Volver a la pantalla anterior');
+      await atras(pg, 'nav'); await quieto(pg, 300); v = await ver(pg);
+      control(`${et}: Resumen → Expedientes → ficha → recargar: la lista con «‹ Volver», y un solo «atrás» muestra el Resumen`, r1 && vistaDe(v) === 'resumen' && !v.volver && !pg.errores.length, `${r1} · ${vistaDe(v)} · ${pg.errores.slice(0, 2).join(' | ')}`);
       await pg.context().close();
     }
     // ── Suelto (file://), con y sin historial ──
-    if (!o['solo-web']) { await suelto(nav, o, { sinHistoria: false }); await suelto(nav, o, { sinHistoria: true }); }
+    if (!o['solo-web'] && !o['sin-suelto'] && !o.rol && !o.ancho) { await suelto(nav, o, { sinHistoria: false }); await suelto(nav, o, { sinHistoria: true }); }
     // ── La web armada ──
-    if (!o['sin-web']) await web(nav, o);
+    if (!o['sin-web'] && !o['solo-suelto']) await web(nav, o);
     const mal = resultados.filter(r => !r.ok);
     console.log(`\n${resultados.length - mal.length} de ${resultados.length} controles bien · Chromium ${nav.version()} · ${Math.round((Date.now() - t0) / 1000)} s`);
     if (mal.length) console.log('Fallaron:\n  ' + mal.map(r => r.nombre).join('\n  '));

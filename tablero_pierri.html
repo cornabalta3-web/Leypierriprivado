@@ -858,7 +858,7 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
   #filas>tr.fila>td.res,#filas>tr.fila>td.paso{padding:8px 12px 14px}
   #filas .fila-nombre{font-size:18px}
   #filas>tr.fila>td.paso{text-align:right}
-  #filas>tr.det{display:block} #filas>tr.det>td{display:block}
+  #filas>tr:is(.det,.det-cerrando){display:block} #filas>tr:is(.det,.det-cerrando)>td{display:block}
   #v-lista>.bajada .ordenar{width:100%} #v-lista>.bajada .ordenar select{flex:1}
 }
 #v-lista .pag{flex-wrap:wrap;gap:10px 16px;padding:12px 18px}
@@ -868,16 +868,18 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #pagNums .pag-n{min-width:34px;height:34px;padding:0 9px;font-size:13px;display:inline-flex;align-items:center;justify-content:center}
 #pagNums .pag-n.on{background:var(--info2);border-color:var(--info);color:var(--info);font-weight:800}
 #pagNums .pag-salto{padding:0 2px}
-/* La ficha (sola en la pantalla; en el HTML, debajo de su fila): un filete de la marca a la izquierda. Arriba el nombre,
-   que es el título, en su franja; debajo el expediente chico y «Ver en el mapa»; las pestañas, si las hay; el resultado,
-   con «solo la antigüedad de la posesión» (ⓘ) y el Registro; la línea de tiempo; los datos, cada uno con su fuente al
-   tocarlo; al pie, «Lo que sigue» y el control. */
+/* La ficha (en el lugar, debajo de su fila; al abrirla la página baja sola hasta ella): un filete de la marca a la
+   izquierda. Arriba el nombre, que es el título, en su franja, con «Cerrar» a la derecha; debajo el expediente chico y «Ver
+   en el mapa»; las pestañas, si las hay; el resultado, con «solo la antigüedad de la posesión» (ⓘ) y el Registro; la línea
+   de tiempo; los datos, cada uno con su fuente al tocarlo; al pie, «Lo que sigue» y el control. */
 #filas td.detalle{padding:0;box-shadow:inset 3px 0 0 var(--marca)}
-/* La ficha sola: con un expediente abierto en la lista, se esconden las otras filas, los filtros, el orden, la paginación
-   y las acciones de la lista; queda el título con «‹ Volver». Es el CSS el que mira si hay ficha (con :has): ninguna otra
-   cosa tiene que acordarse de esconder o mostrar. Con el PDF abierto, body.con-visor (más abajo) la pone al lado. */
-#v-expedientes:has(#v-lista:not(.oculto) #filas>tr.det) :is(.barra-f,.cab .interruptor,.cab .acciones,#expAclara),
-#v-lista:has(#filas>tr.det)>:is(.bajada,.leyenda),#v-lista:has(#filas>tr.det)>.panel>:is(.pag,#vacio),#v-lista table:has(>#filas>tr.det)>thead,#filas:has(>tr.det)>tr.fila{display:none}
+#filas .fi-nombre{display:flex;align-items:flex-start;gap:12px}
+#filas .fi-nombre>.fi-nm{flex:1 1 auto;min-width:0}
+#filas button.fi-cerrar{flex:none;display:inline-flex;align-items:center;gap:6px;margin:-2px 0 0;padding:0 12px;min-height:36px;font-size:13px;font-weight:700;color:var(--nom);background:transparent;border:1px solid color-mix(in srgb,var(--nom) 40%,transparent);border-radius:8px;cursor:pointer}
+#filas button.fi-cerrar:hover{background:color-mix(in srgb,var(--nom) 10%,transparent)}
+#filas button.fi-cerrar:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+#filas button.fi-cerrar svg{width:15px;height:15px}
+@media (max-width:600px){#filas button.fi-cerrar{padding:0 9px;min-height:40px}}
 /* Las pestañas de la ficha (solo el administrador en la web): «Datos» y «Documentos (N)», debajo del nombre. */
 #filas .fi-tabs{display:flex;flex-wrap:wrap;gap:2px;margin:14px 0 0;border-bottom:1px solid var(--linea2)}
 #filas .fi-tabs [role="tab"]{background:none;border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;margin:0 0 -1px;padding:9px 14px 8px;min-height:0;font:700 14.5px/1.2 var(--letra);color:var(--texto2);cursor:pointer}
@@ -3063,6 +3065,10 @@ function ir(v){
   if(v === 'planilla' && !WEB) v = 'resumen';
   // Al salir de Expedientes vuelven los filtros que había antes de abrir un expediente (desde el mapa, por ejemplo).
   if(guardados && v !== 'expedientes') restaurarFiltros();
+  // La ficha es de la lista: al ir a otra pantalla (también al Mapa) se cierra. Si quedara abierta, escondida, al volver por
+  // el menú aparecería de nuevo con un «‹ Volver» que lleva a la pantalla de antes y no a la lista. Volver con «atrás» a la
+  // lista la abre otra vez (es lo que dice el paso: ponerFoto).
+  if(v !== 'expedientes' && fichaAbierta()) cerrarFicha({ quieto: true });
   // Lista y Mapa son dos maneras de ver la misma pantalla, Expedientes, con la misma barra de filtros: #mapa abre
   // Expedientes con el mapa. En el menú queda marcada la entrada «Mapa», y con la lista, «Expedientes».
   const seccion = v === 'mapa' ? 'expedientes' : v;
@@ -3114,17 +3120,23 @@ document.querySelectorAll('.interruptor[role="tablist"]').forEach(g => g.addEven
  * la ficha, alejarse del departamento) saca su entrada: nunca queda un «atrás» que no hace nada.
  * Abierto con doble clic el historial puede no andar: todo sigue igual con la pila propia, que usa el botón.
  */
-const NAV = { ses: '', pila: [], prof: 0, aplicando: false, enPaso: false, ignorar: null, sinHistoria: false, revisando: 0 };
-// Dónde estaba la página lo pone cada paso al deshacerse (la lista, al cerrar la ficha): que el navegador no la mueva
-// después por su cuenta (guardó el lugar de cuando la ficha ya estaba arriba).
+const NAV = { ses: '', pila: [], prof: 0, aplicando: false, enPaso: false, ignorar: null, sinHistoria: false, revisando: 0, previas: 0 };
+// Dónde queda la página lo pone cada paso al deshacerse (la lista donde estaba, la fila de la ficha que se cierra): que el
+// navegador no la mueva después por su cuenta.
 try{ history.scrollRestoration = 'manual'; }catch(e){}
-const nuevaSesionNav = () => { NAV.ses = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); NAV.pila = []; NAV.prof = 0; NAV.ignorar = null; };
+const nuevaSesionNav = () => { NAV.ses = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); NAV.pila = []; NAV.prof = 0; NAV.ignorar = null; NAV.previas = 0; };
 nuevaSesionNav();
+/** Al cerrar la sesión: quien entre después no tiene un «‹ Volver» a lo que se veía antes (navReemplazar, NAV.previas). */
+function olvidarPasos(){ try{ history.replaceState(null, ''); }catch(e){} }
 /** Con la pantalla de ingreso a la vista no hay pasos: el «atrás» no toca nada. */
 const navActivo = () => $('ingreso').classList.contains('oculto');
 function navReemplazar(v){
   const h = hashDe(v);
-  try{ const s = history.state; if(location.hash !== h || !s || s.pierri !== NAV.ses || s.i !== NAV.prof) history.replaceState({ pierri: NAV.ses, i: NAV.prof }, '', h); }
+  try{ const s = history.state;
+    // Recién recargada la página (o recién ingresado), la entrada es de la sesión de antes: cuántas de antes hay detrás, para
+    // que «‹ Volver» siga andando por ellas (alNavegar muestra la pantalla de cada una).
+    if(s && s.pierri && s.pierri !== NAV.ses && !NAV.prof) NAV.previas = Number(s.i) || 0;
+    if(location.hash !== h || !s || s.pierri !== NAV.ses || s.i !== NAV.prof) history.replaceState({ pierri: NAV.ses, i: NAV.prof }, '', h); }
   catch(e){ /* sin historial: queda la pila propia */ }
 }
 /*
@@ -3207,8 +3219,12 @@ function ponerFoto(f){
   if(claveFiltros(f.filtros) !== claveFiltros(hoy) || f.filtros.grupoSel !== hoy.grupoSel || (f.vista === 'mapa' && f.filtros.encuadre)){ guardados = f.filtros; restaurarFiltros(); }
   guardados = f.guardados;
   ir(f.vista);
-  if(f.ficha != null && f.vista === 'expedientes' && fichaIdx() !== f.ficha){ const tr = document.querySelector(`#filas tr.fila[data-i="${f.ficha}"]`); if(tr) abrirFicha(tr); }
-  else if(f.ficha == null && fichaAbierta()) cerrarFicha(f.y);
+  // Con la ficha abierta, la página va a la ficha; sin ficha, a donde estaba.
+  if(f.ficha != null && f.vista === 'expedientes'){
+    const tr = document.querySelector(`#filas tr.fila[data-i="${f.ficha}"]`);
+    if(tr){ if(fichaIdx() !== f.ficha) abrirFicha(tr, { ya: true }); else llevarAFicha(fichaAbierta(), true); return; }
+  }
+  if(fichaAbierta()) cerrarFicha({ quieto: true });
   const y = f.y; if(y) setTimeout(() => { if(vistaActual() === f.vista) window.scrollTo(0, y); }, 90);
 }
 const NOMBRE_VISTA = { resumen: 'al Resumen', expedientes: 'a la lista de Expedientes', mapa: 'al mapa', planilla: 'a la Planilla de trámites', cargar: 'a Cargar y cruzar', config: 'a Configuración' };
@@ -3255,8 +3271,8 @@ function navRevisar(){ clearTimeout(NAV.revisando); NAV.revisando = setTimeout(n
 /** «‹ Volver»: lo mismo que «atrás». Sin historial, con la pila propia. */
 function navAtras(){
   const j = navUltimoVivo();
-  // Una ficha abierta sin su paso (la abrió algo que no es un toque, dentro de otro paso): el botón igual vuelve a la lista.
-  if(!j){ if(fichaSinPaso()){ cerrarFicha(); pintarVolver(); } return; }
+  // Sin pasos en esta página, pero con entradas de antes de recargarla: el «atrás» del navegador muestra la de antes.
+  if(!j){ if(NAV.previas && !NAV.sinHistoria) history.back(); return; }
   if(NAV.sinHistoria){ moverA(j - 1); navLimpiar(); pintarVolver(); return; }
   const tk = NAV.esperando = {};
   history.go(-(NAV.prof - (j - 1)));
@@ -3278,8 +3294,13 @@ function alNavegar(){
     if(atras && !hizo){ const j = navUltimoVivo(); if(j > 0) history.go(-(NAV.prof - (j - 1))); else pintarVolver(); return; }
     navLimpiar(); return;
   }
-  if(s && s.pierri){   // una entrada de antes de recargar la página: se muestra su pantalla y empieza de nuevo la cuenta
-    nuevaSesionNav(); ir(h); navReemplazar(vistaActual()); pintarVolver(); return;
+  if(s && s.pierri){
+    // Una entrada de antes de recargar la página: se muestra su pantalla y empieza de nuevo la cuenta. Si es la misma que
+    // ya se ve (la de una ficha, que la dirección no lleva), se sigue para atrás: un «atrás» siempre hace algo.
+    const igual = location.hash === hashDe(vistaActual() || ''), previas = Number(s.i) || 0;
+    nuevaSesionNav(); NAV.previas = previas;
+    if(igual && previas > 0){ navReemplazar(vistaActual()); NAV.previas = previas; history.back(); return; }
+    ir(h); navReemplazar(vistaActual()); NAV.previas = previas; pintarVolver(); return;
   }
   // Sin número: una dirección escrita a mano (#mapa, #expedientes). El navegador ya agregó la entrada: es un paso más.
   const antes = fotoNav(); NAV.enPaso = true; try{ ir(h); } finally { NAV.enPaso = false; }
@@ -3299,12 +3320,10 @@ document.querySelectorAll('.vista > .cab h1').forEach(h => { if(h.parentElement.
 function pintarVolver(){
   const j = navActivo() ? navUltimoVivo() : 0, v = vistaActual(), sec = v && $('v-' + (v === 'mapa' ? 'expedientes' : v)), fila = sec && sec.querySelector('.cab .titulo-inter');
   if(fila && btnVolver.parentElement !== fila) fila.prepend(btnVolver);
-  const sinPaso = !j && fichaSinPaso();
-  btnVolver.classList.toggle('oculto', !j && !sinPaso);
-  if(j || sinPaso){ const p = NAV.pila[j - 1], t = sinPaso ? 'Volver a la lista' : typeof p.etiqueta === 'function' ? p.etiqueta() : p.etiqueta; btnVolver.title = t; btnVolver.setAttribute('aria-label', t); }
+  const antes = !j && navActivo() && NAV.previas > 0 && !NAV.sinHistoria;
+  btnVolver.classList.toggle('oculto', !j && !antes);
+  if(j || antes){ const p = NAV.pila[j - 1], t = antes ? 'Volver a la pantalla anterior' : typeof p.etiqueta === 'function' ? p.etiqueta() : p.etiqueta; btnVolver.title = t; btnVolver.setAttribute('aria-label', t); }
 }
-/** ¿La ficha está abierta, a la vista, sin un paso que la cierre? (Nunca debería quedar sin salida: la lista está escondida.) */
-function fichaSinPaso(){ return navActivo() && vistaActual() === 'expedientes' && !!fichaAbierta(); }
 
 async function api(ruta, opciones){ if(WEB) return window.PIERRI_WEB.api(ruta, opciones); const r = await fetch(ruta, opciones); const j = await r.json().catch(() => ({})); if(!r.ok || j.error) throw new Error(j.error || ('respuesta ' + r.status)); return j; }
 /**
@@ -3360,11 +3379,11 @@ function estadoFicha(){
   const det = fichaAbierta(); if(!det) return null;
   const caja = det.querySelector('.revision'), ae = document.activeElement, campos = caja ? [...caja.querySelectorAll('input,select')] : [];
   const pt = det.querySelector('[data-pest][aria-selected="true"]');
-  return { hash: det.dataset.hash, y: det.dataset.y, pest: pt ? pt.dataset.pest : '', modo: caja ? caja.dataset.modo : '', valores: campos.map(e => e.value), foco: ae && caja && caja.contains(ae) ? campos.indexOf(ae) : -1,
+  return { hash: det.dataset.hash, pest: pt ? pt.dataset.pest : '', modo: caja ? caja.dataset.modo : '', valores: campos.map(e => e.value), foco: ae && caja && caja.contains(ae) ? campos.indexOf(ae) : -1,
     pos: ae && typeof ae.selectionStart === 'number' ? ae.selectionStart : null };
 }
 function reponerFicha(s){
-  const det = abrirFichaDe(s.hash, { quieto: true, y: s.y, pest: s.pest });
+  const det = abrirFichaDe(s.hash, { quieto: true, pest: s.pest });
   if(!det){ if(visorReg && visorReg === s.hash) cerrarVisor(); return; }
   const caja = det.querySelector('.revision'); if(!caja) return;
   const campos = [...caja.querySelectorAll('input,select')];
@@ -3603,13 +3622,13 @@ if(WEB){
       if(window.PIERRI_WEB.pendientes()){ try{ await api('/api/web/guardar', { method: 'POST' }); }catch(e){} }
       try{ await api('/api/logout', { method: 'POST' }); }catch(e){}
       try{ sessionStorage.setItem('pierri_motivo', 'La sesión guardada dura hasta la medianoche del día en que se ingresó.'); }catch(e){}
-      location.reload(); return;
+      olvidarPasos(); location.reload(); return;
     }
     if(!YO || Date.now() - ultimoUso < LIMITE) return;
     if(window.PIERRI_WEB.pendientes()){ try{ await api('/api/web/guardar', { method: 'POST' }); }catch(e){} }
     try{ await api('/api/logout', { method: 'POST' }); }catch(e){}
     try{ sessionStorage.setItem('pierri_inactividad', '1'); }catch(e){}
-    location.reload();
+    olvidarPasos(); location.reload();
   }, 20000);
   try{
     // Por qué se volvió a la pantalla de ingreso: la sesión vencida, o la página que se recargó sola (la contraseña cambió
@@ -3664,7 +3683,7 @@ function aplicarPerfil(){
     if(sinGuardar){ if(!confirm('Hay lectura que no se pudo guardar en GitHub (PDF leídos o lo leído con IA). Si salís, se pierde (los PDF siguen en tu computadora). ¿Salir igual?')) return; }
     // En el celular el botón es un ícono sin texto, al lado de «Volver a traer»: un toque de más obligaba a ingresar de nuevo.
     else if(matchMedia('(max-width:760px)').matches && !confirm('¿Cerrar la sesión? Para volver a entrar vas a tener que escribir tu usuario y tu contraseña.')) return;
-    try{ await api('/api/logout', { method: 'POST' }); }catch(e){} location.reload(); });
+    try{ await api('/api/logout', { method: 'POST' }); }catch(e){} olvidarPasos(); location.reload(); });
   // Los botones que el perfil no puede usar se ocultan; el servidor igual los rechaza.
   const puede = YO.permisos || {};
   [['btnPadron', 'cargar'], ['btnInventario', 'cargar'], ['btnUbicarInv', 'cargar'], ['btnCatastro', 'cargar'], ['btnCompletar', 'cargar'], ['btnSIA', 'cargar'], ['btnSIAUbicar', 'cargar'], ['siaVaciaAcc', 'cargar'],
@@ -6600,20 +6619,36 @@ $('filas').addEventListener('click', e => {
   const caja = e.target.closest('.revision');
   if(caja){ const m = e.target.closest('.rv-modo'); if(m) elegirModo(caja, m.dataset.modo); else if(e.target.classList.contains('rv-guardar')) guardarRevision(caja); return; }
   const pe = e.target.closest('[data-pest]'); if(pe){ elegirPestana(pe); return; }
+  if(e.target.closest('.fi-cerrar')){ cerrarFichaPaso(); return; }
   const tr = e.target.closest('tr.fila'); if(!tr) return;
-  const sig = tr.nextElementSibling; if(sig && sig.classList.contains('det')){ cerrarFicha(); navRevisar(); return; }
-  const vieja = fichaAbierta(), y = vieja ? Number(vieja.dataset.y) || 0 : window.scrollY;
-  if(abrirFicha(tr, { y }) && e.isTrusted) navFicha(tr.dataset.i, !!vieja, y);
+  const sig = tr.nextElementSibling; if(sig && sig.classList.contains('det')){ cerrarFichaPaso(); return; }
+  const vieja = !!fichaAbierta();
+  if(abrirFicha(tr) && e.isTrusted) navFicha(tr.dataset.i, vieja);
 });
 /**
- * Abrir una ficha con un toque es un paso: «atrás» (o «‹ Volver») vuelve a la lista, con los mismos filtros, la misma
- * página y donde estaba (y). Abrir otra con una ya abierta la reemplaza (no suma otro «atrás»).
+ * Abrir una ficha con un toque es un paso: «atrás» (o «‹ Volver») la cierra y deja la lista con su fila a la vista. Abrir
+ * otra con una ya abierta la reemplaza (no suma otro «atrás»): hay una sola abierta, y «atrás» la cierra.
  */
-function navFicha(i, habia, y){
-  navPaso({ tipo: 'ficha', i, y, vivo: () => !!fichaAbierta(), reemplaza: () => habia, etiqueta: 'Volver a la lista',
-    deshacer(){ cerrarFicha(this.y); },
-    rehacer(){ const tr = document.querySelector(`#filas tr.fila[data-i="${this.i}"]`); if(tr) abrirFicha(tr, { y: this.y }); } });
+function navFicha(i, habia){
+  navPaso({ tipo: 'ficha', i, vivo: () => !!fichaAbierta() && vistaActual() === 'expedientes', reemplaza: () => habia, etiqueta: 'Cerrar la ficha',
+    deshacer(){ cerrarFicha(); },
+    rehacer(){ const tr = document.querySelector(`#filas tr.fila[data-i="${this.i}"]`); if(tr) abrirFicha(tr, { ya: true }); } });
 }
+/**
+ * Cerrar la ficha con su botón, con Esc o tocando de nuevo su fila: si abrirla fue el último paso, es lo mismo que
+ * «‹ Volver» (el historial queda como si no se hubiera abierto); si no (se abrió desde el mapa, por ejemplo, junto con el
+ * cambio de pantalla), solo se cierra.
+ */
+function cerrarFichaPaso(){
+  if(navTope('ficha') && !NAV.esperando) navAtras();
+  else { cerrarFicha(); navRevisar(); }
+}
+// Esc cierra la ficha (no con el PDF abierto, que lo cierra primero, ni escribiendo en el control: se perdería lo escrito).
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Escape' || e.defaultPrevented || !fichaAbierta() || vistaActual() !== 'expedientes' || !$('visor').classList.contains('oculto')) return;
+  const a = document.activeElement; if(a && a.matches && a.matches('input,select,textarea')) return;
+  e.preventDefault(); cerrarFichaPaso();
+});
 // Al escribir la fecha o cambiar el tipo, el aviso dice antes de guardar si cambia el resultado (solo ese renglón: no se
 // redibuja nada más, así el foco y el cursor quedan donde estaban).
 // Va en el documento, después de la máscara de la fecha (mascaraFecha): así ve la fecha ya con sus barras.
@@ -6633,27 +6668,57 @@ function lugarEnControl(r){
   return { n: i + 1, de: lista.length, sig: i >= 0 ? lista[i + 1] || null : null };
 }
 /**
- * Abre la ficha sola (cierra la que hubiera): va debajo de su fila, y mientras está abierta la lista, los filtros y lo
- * demás de Expedientes se esconden (el CSS, con :has). La página queda arriba de todo y el foco en el nombre. Si el PDF
- * abierto es de otro expediente, lo cierra. op.y: dónde estaba la lista, para volver ahí (si no, donde está ahora, o lo
- * de la ficha que reemplaza); op.quieto: no mueve la página ni el foco (volver a dibujar con datos nuevos); op.pest: la
- * pestaña ('indice'; sin ella, la última elegida).
+ * Abre la ficha en el lugar, debajo de su fila (cierra la que hubiera: hay una sola), y la página baja sola, suave, hasta
+ * que la franja del nombre queda arriba de la pantalla; el foco, en el nombre. Si la que se cierra estaba más arriba, la
+ * página se corrige antes en lo que ocupaba: la fila tocada no salta. Si el PDF abierto es de otro expediente, lo cierra.
+ * op.quieto: no mueve la página ni el foco (volver a dibujar con datos nuevos); op.ya: va sin animación (el «atrás» o el
+ * «adelante» del navegador, que vuelven a algo que ya se vio); op.pest: la pestaña ('indice'; sin ella, la última elegida).
  */
 function abrirFicha(tr, op){
   op = op || {};
   const r = registros[Number(tr.dataset.i)]; if(!r) return null;
   if(visorReg && r.hash !== visorReg) cerrarVisor();
-  const vieja = fichaAbierta(), y = op.y != null ? op.y : vieja ? Number(vieja.dataset.y) || 0 : window.scrollY;
-  document.querySelectorAll('#filas tr.det').forEach(x => x.remove());
-  tr.insertAdjacentHTML('afterend', `<tr class="det" data-hash="${esc(r.hash)}" data-y="${Math.round(y) || 0}"><td colspan="3" class="detalle">${fichaHTML(r, op.pest)}</td></tr>`);
+  const arriba0 = tr.getBoundingClientRect().top;
+  document.querySelectorAll('#filas tr.det, #filas tr.det-cerrando').forEach(x => x.remove());
+  if(!op.quieto){ const d = tr.getBoundingClientRect().top - arriba0; if(Math.abs(d) >= 1) window.scrollBy(0, d); }
+  tr.insertAdjacentHTML('afterend', `<tr class="det" data-hash="${esc(r.hash)}"><td colspan="3" class="detalle">${fichaHTML(r, op.pest)}</td></tr>`);
   const det = tr.nextElementSibling, caja = det.querySelector('.revision'); if(caja) avisoControl(caja);
   pintarDocsFicha(det);
   pintarBarraControl();
   if(!op.quieto && vistaActual() === 'expedientes'){
-    window.scrollTo(0, 0);
     const t = det.querySelector('.fi-nm'); if(t) try{ t.focus({ preventScroll: true }); }catch(e){}
+    llevarAFicha(det, !!op.ya);
   }
   return det;
+}
+/** Lo que queda libre arriba de la pantalla: un margen, y el aviso si está fijo arriba (sticky) y a la vista. */
+function libreArriba(){
+  let m = 12; const a = $('aviso');
+  if(a && !a.classList.contains('oculto') && a.offsetParent && getComputedStyle(a).position === 'sticky') m += a.getBoundingClientRect().height + 8;
+  return m;
+}
+/**
+ * Baja (o sube) la página hasta que el borde de arriba de la ficha quede arriba de la pantalla. Suave, salvo con «menos
+ * movimiento» o ya: es una animación propia porque la ficha crece mientras entra (con un scroll suave del navegador, el
+ * destino se calcula con la ficha todavía chica y al final de la lista no llega); cada cuadro vuelve a medir. Si la persona
+ * mueve la rueda, toca la pantalla o una tecla, se detiene.
+ */
+var BAJAR = { tarea: 0 };   // var: cerrarFicha puede correr antes de llegar acá (abierto suelto)
+function llevarAFicha(det, ya){
+  if(!det) return;
+  const yo = ++BAJAR.tarea, destino = () => Math.max(0, Math.round(det.getBoundingClientRect().top + window.scrollY - libreArriba()));
+  if(ya || sinMovimiento()){ window.scrollTo(0, destino()); requestAnimationFrame(() => { if(BAJAR.tarea === yo && det.isConnected) window.scrollTo(0, destino()); }); return; }
+  const y0 = window.scrollY, t0 = performance.now(), DUR = 380, EV = ['wheel', 'touchstart', 'keydown'];
+  const parar = () => { if(BAJAR.tarea === yo) BAJAR.tarea++; }, soltar = () => EV.forEach(ev => removeEventListener(ev, parar));
+  EV.forEach(ev => addEventListener(ev, parar, { passive: true }));
+  const paso = ahora => {
+    if(BAJAR.tarea !== yo || !det.isConnected) return soltar();
+    const k = Math.min(1, (ahora - t0) / DUR), s = 1 - Math.pow(1 - k, 3);
+    window.scrollTo(0, Math.round(y0 + (destino() - y0) * s));
+    // Al final, unos cuadros más mientras la ficha termina de crecer (hasta .3 s después), por si el destino se corrió.
+    if(k < 1 || ahora - t0 < DUR + 300) requestAnimationFrame(paso); else soltar();
+  };
+  requestAnimationFrame(paso);
 }
 /** Abre la ficha de un expediente que está en la página de la lista que se ve; si no está, no hace nada. */
 function abrirFichaDe(hash, op){
@@ -6661,18 +6726,31 @@ function abrirFichaDe(hash, op){
   return tr ? abrirFicha(tr, op) : null;
 }
 /**
- * Cierra la ficha y vuelve la lista, con los mismos filtros, la misma página y el mismo orden, donde estaba (y, o lo que
- * anotó la ficha al abrirse); el foco, en el número del expediente que se miraba. Con el PDF abierto, lo cierra también.
+ * Cierra la ficha: se pliega (suave, salvo con «menos movimiento») y la página queda con la fila de ese expediente a la
+ * vista; el foco, en su número. Con el PDF abierto, lo cierra también. op.quieto: sin mover la página ni el foco y sin
+ * animación (al ir a otra pantalla, o al volver a dibujar).
  */
-function cerrarFicha(y){
+function cerrarFicha(op){
+  op = op || {};
   const d = fichaAbierta(); if(!d) return;
-  const yy = y != null ? Number(y) || 0 : Number(d.dataset.y) || 0, i = d.previousElementSibling && d.previousElementSibling.dataset.i;
+  const tr = d.previousElementSibling;
   if(!$('visor').classList.contains('oculto')) cerrarVisor();
-  d.remove(); pintarBarraControl();
-  if(vistaActual() !== 'expedientes') return;
-  // «‹ Volver» primero (en el teléfono ocupa su renglón): si se escondiera después, la lista quedaría corrida.
-  pintarVolver(); window.scrollTo(0, yy);
-  const b = i != null && document.querySelector(`#filas tr.fila[data-i="${i}"] button.nro`); if(b) try{ b.focus({ preventScroll: true }); }catch(e){}
+  BAJAR.tarea++;   // si la página estaba bajando hasta esta ficha, que pare
+  const f = d.querySelector('.ficha');
+  if(op.quieto || sinMovimiento() || !f || vistaActual() !== 'expedientes') d.remove();
+  else {
+    // Deja de ser «la ficha» en el acto (tr.det-cerrando): lo demás la da por cerrada mientras se pliega.
+    d.className = 'det-cerrando'; d.removeAttribute('data-hash'); d.setAttribute('aria-hidden', 'true'); d.inert = true;
+    f.style.height = f.offsetHeight + 'px'; void f.offsetHeight; f.style.height = '0px';
+    setTimeout(() => d.remove(), 280);
+  }
+  pintarBarraControl();
+  if(op.quieto || vistaActual() !== 'expedientes' || !tr) return;
+  pintarVolver();
+  // La fila del expediente, a la vista: si quedó arriba de la pantalla (se leía la ficha más abajo), la página sube hasta ella.
+  const r = tr.getBoundingClientRect(), libre = libreArriba();
+  if(r.top < libre || r.top > window.innerHeight - r.height) window.scrollTo({ top: Math.max(0, Math.round(r.top + window.scrollY - libre)), behavior: sinMovimiento() ? 'auto' : 'smooth' });
+  const b = tr.querySelector('button.nro'); if(b) try{ b.focus({ preventScroll: true }); }catch(e){}
 }
 /**
  * «Juan Domingo PANICHELLI»: el nombre como lo lee una persona, con el apellido en mayúscula. Solo cuando viene escrito
@@ -6923,8 +7001,8 @@ function leyendaIconos(){
     + g('Qué falta', [['subir', 'Conseguir el PDF'], ['resol', 'Leer la resolución'], ['controlar', 'Controlar'], ['padron', 'Confirmar en el Padrón'], ['tramite', 'Todavía sin resolución'], ['listo', 'Sin pendientes']]) + '</div>';
 }
 /**
- * Arriba de la ficha: el nombre es el título, grande y en su franja (todos los rogantes, si son varios); debajo, chico, el
- * expediente y «Ver en el mapa». (El resultado, con el Registro al lado, abre «Datos».)
+ * Arriba de la ficha: el nombre es el título, grande y en su franja (todos los rogantes, si son varios), con «Cerrar» a la
+ * derecha; debajo, chico, el expediente y «Ver en el mapa». (El resultado, con el Registro al lado, abre «Datos».)
  */
 function cabFicha(r){
   const d = r.derivado, est = deLaPlanilla(r), rs = ((r.extraido || {}).rogantes || []).map(x => x.apellido_nombre).filter(Boolean);
@@ -6934,7 +7012,7 @@ function cabFicha(r){
   const idL = plgId(), ley = { b: plgBoton(idL, 'fi-ley-b', '?', 'Qué quiere decir cada ícono').replace('<button ', '<button aria-label="Qué quiere decir cada ícono" '), c: plgCaja(idL, 'fi-ley-pl', leyendaIconos()) };
   return `<div class="ficha-cab">
     ${ctrl && ctrl.n ? `<p class="mini pos-control"><b>${miles(ctrl.n)} de ${miles(ctrl.de)}</b> · Controlar contra el PDF${ctrl.sig ? ' · siguiente: ' + esc(ctrl.sig.derivado.expediente || 'sin número') : ' · es la última'}</p>` : ''}
-    <div class="fi-nombre"><h3 class="fi-nm${nombres.length ? '' : ' sin-nom'}" tabindex="-1">${nom}${mas ? ` <span class="nm-extra">y ${plural(mas, 'rogante más', 'rogantes más')}</span>` : ''}</h3></div>
+    <div class="fi-nombre"><h3 class="fi-nm${nombres.length ? '' : ' sin-nom'}" tabindex="-1">${nom}${mas ? ` <span class="nm-extra">y ${plural(mas, 'rogante más', 'rogantes más')}</span>` : ''}</h3><button type="button" class="fi-cerrar" title="Cerrar la ficha (Esc)" aria-label="Cerrar la ficha">${ico('no')}<span>Cerrar</span></button></div>
     <p class="fi-sub"><span class="fq-exp">Expediente ${esc(d.expediente || 'sin número')}</span>${m.arriba}${ley.b}</p>${ley.c}
   </div>`;
 }
@@ -7200,13 +7278,17 @@ let pendienteMapa = null;
 function verEnMapa(hash){
   // Lo que no está en el mapa, desde su fila de la lista: abre su ficha, que es un paso (como tocar la fila).
   const r = registros.find(x => x.hash === hash), fila = r && !enElMapa(r) && !mapaVisible() && document.querySelector(`#filas tr.fila[data-i="${registros.indexOf(r)}"]`);
-  if(fila && !(fila.nextElementSibling && fila.nextElementSibling.classList.contains('det'))){ const y = window.scrollY; if(abrirFicha(fila, { y })) navFicha(fila.dataset.i, false, y); }
+  if(fila && !(fila.nextElementSibling && fila.nextElementSibling.classList.contains('det'))){ const habia = !!fichaAbierta(); if(abrirFicha(fila)) navFicha(fila.dataset.i, habia); }
   return conPaso(() => verEnMapa1(hash));
 }
 function verEnMapa1(hash){
   const r = registros.find(x => x.hash === hash); if(!r) return;
   if(!enElMapa(r)){
-    const marcar = () => { const m = document.querySelector('tr.det .sin-mapa'); if(m){ m.classList.add('resalte'); setTimeout(() => m.classList.remove('resalte'), 2200); try{ m.scrollIntoView({ block: 'center', behavior: 'smooth' }); }catch(e){} } };
+    // El renglón que dice por qué, resaltado. La página ya baja hasta la ficha (abrirFicha); solo si con la ficha arriba el
+    // renglón quedara fuera de la pantalla (en el teléfono), se baja hasta él.
+    const marcar = () => { const m = document.querySelector('tr.det .sin-mapa'); if(!m) return; m.classList.add('resalte'); setTimeout(() => m.classList.remove('resalte'), 2200);
+      const det = m.closest('tr.det'), abajo = m.getBoundingClientRect().bottom - det.getBoundingClientRect().top;
+      if(abajo > window.innerHeight - libreArriba()){ BAJAR.tarea++; try{ m.scrollIntoView({ block: 'center', behavior: sinMovimiento() ? 'auto' : 'smooth' }); }catch(e){} } };
     const fila = !mapaVisible() && document.querySelector(`#filas tr.fila[data-i="${registros.indexOf(r)}"]`);
     if(fila){ if(!(fila.nextElementSibling && fila.nextElementSibling.classList.contains('det'))) fila.click(); marcar(); }
     else { abrirExpediente(hash); setTimeout(marcar, 160); }
@@ -7499,10 +7581,10 @@ async function abrirVisor(ds){
     } finally { await doc.destroy(); }
   }catch(err){ if(yo === visorTarea) $('visorSub').textContent = 'No se pudo abrir: ' + err.message; }
 }
-/** Cierra el PDF: vuelve la ficha (sola, como estaba). */
+/** Cierra el PDF: vuelve la lista, con la ficha abierta arriba de la pantalla. */
 function cerrarVisor(){
   visorTarea++; visorReg = null; $('visor').classList.add('oculto'); document.body.classList.remove('con-visor'); $('visorPaginas').innerHTML = '';
-  if(fichaAbierta()) window.scrollTo(0, 0);   // vuelve la ficha sola, desde arriba
+  const det = fichaAbierta(); if(det && vistaActual() === 'expedientes') llevarAFicha(det, true);   // vuelve la lista, con la ficha arriba de la pantalla
   navRevisar();
 }
 $('visorCerrar').addEventListener('click', cerrarVisor);
@@ -7518,7 +7600,7 @@ function pintarBarraControl(){
   const ctrl = r && enModoControl() && !deLaPlanilla(r) && puedeRevisar() ? lugarEnControl(r) : null;
   $('barraControl').innerHTML = !r ? '' : `<span>${ctrl && ctrl.n ? `<b>${miles(ctrl.n)} de ${miles(ctrl.de)}</b> · Controlar contra el PDF${ctrl.sig ? ' · siguiente: ' + esc(ctrl.sig.derivado.expediente || 'sin número') : ' · es la última'}` : `<b>${esc(r.derivado.expediente || 'Sin número')}</b> · la resolución en PDF, al lado de su ficha`}</span>
     <button class="sec" id="btnSalirControl">${puedeRevisar() ? 'Volver a la lista (lo guardado no se pierde)' : 'Volver a la lista'}</button>`;
-  const b = $('btnSalirControl'); if(b) b.addEventListener('click', () => { cerrarFicha(); navRevisar(); });
+  const b = $('btnSalirControl'); if(b) b.addEventListener('click', cerrarVisor);
 }
 /**
  * "Controlar con IA" (solo en la web y para quien carga): en la lista de "Controlar" y en Configuración. Dice cuántas
@@ -7577,7 +7659,7 @@ async function controlarConIA(){
 $('btnControlarIA').addEventListener('click', controlarConIA);
 $('btnControlarIAConf').addEventListener('click', controlarConIA);
 /** "Empezar a controlar": abre la primera de la lista de "Controlar" con su PDF al lado. Al guardar, pasa a la siguiente. */
-$('btnEmpezar').addEventListener('click', () => { pagina = 0; pintarTabla(); const tr = document.querySelector('#filas tr.fila'); if(!tr) return; const y = window.scrollY; if(abrirFicha(tr, { y })) navFicha(tr.dataset.i, false, y); abrirPdfDeFicha(); });
+$('btnEmpezar').addEventListener('click', () => { pagina = 0; pintarTabla(); const tr = document.querySelector('#filas tr.fila'); if(!tr) return; const habia = !!fichaAbierta(); if(abrirFicha(tr)) navFicha(tr.dataset.i, habia); abrirPdfDeFicha(); });
 
 /**
  * Guarda el control de una resolución: Coincide, la fecha (y el tipo) corregidos, o Con dudas, con la observación.
@@ -7601,7 +7683,7 @@ async function guardarRevision(caja){
   if(modo === 'dudas' && !nota) return decir('Falta la observación: escribí cuál es la duda.', '.rv-nota');
   // Desde "Controlar": cuál sigue, antes de recargar (al quedar controlada, esta sale de la lista).
   const control = enModoControl() && btn.textContent === 'Guardar y siguiente', sig = control && r0 ? lugarEnControl(r0).sig : null;
-  const conPdf = !$('visor').classList.contains('oculto'), yLista = Number((caja.closest('tr.det') || {dataset: {}}).dataset.y) || 0;
+  const conPdf = !$('visor').classList.contains('oculto');
   btn.disabled = true; est.textContent = 'guardando…';
   try{
     // Elegir una lectura deja la observación escrita sola, con lo que cambia: queda en la auditoría y en la ficha.
@@ -7612,13 +7694,13 @@ async function guardarRevision(caja){
   await cargarDesdeServidor(false, true);
   const r1 = regDeHash(id), exp = r1 && r1.derivado.expediente || (r0 && r0.derivado.expediente) || 'la resolución';
   const texto = 'Guardada · queda como ' + (r1 ? nombreClase(cl(r1.derivado)) : '—') + (modo === 'dudas' ? ', con dudas' : ', controlada');
-  if(control && sig && abrirFichaDe(sig.hash, { y: yLista })){
+  if(control && sig && abrirFichaDe(sig.hash)){
     if(conPdf) abrirPdfDeFicha();
     avisar(`${texto.replace('Guardada', 'Guardada ' + exp)}. Sigue ${sig.derivado.expediente || 'la siguiente'}.`);
     return;
   }
   // La misma ficha queda abierta (si sigue en la lista) con lo guardado; si salió de la lista, el aviso lleva a ella.
-  const det = abrirFichaDe(id, { quieto: true, y: yLista });
+  const det = abrirFichaDe(id, { quieto: true });
   if(det){ const e2 = det.querySelector('.rv-estado'); if(e2) e2.textContent = texto; if(conPdf) abrirPdfDeFicha(); }
   else if(conPdf) cerrarVisor();
   avisar(`${texto.replace('Guardada', 'Guardada ' + exp)}${det ? '' : ': ya no aparece en esta lista.'}${control && !sig ? ' Era la última de la lista de "Controlar".' : ''}`, false, det ? '' : ` <a href="#" data-abrir="${esc(id)}">Abrirla</a>`);
@@ -7775,8 +7857,9 @@ $('invDetalle').addEventListener('toggle', () => {
   setTimeout(() => { mapaInv.invalidateSize(); if(ptsInv && ptsInv.length) mapaInv.fitBounds(ptsInv, { padding: [24, 24], maxZoom: 11 }); }, 30);
 });
 /**
- * Abre la ficha de un expediente: lo busca en la tabla y abre su ficha, sola y arriba de todo. Los filtros que había
- * quedan guardados y vuelven al salir de Expedientes (al volver al mapa, por ejemplo).
+ * Abre la ficha de un expediente (desde el mapa, el globo, el Resumen, un aviso): lo busca en la tabla y abre su ficha, y la
+ * página baja hasta ella. Es un solo paso: «atrás» vuelve a lo que se estaba viendo. Los filtros que había quedan guardados
+ * y vuelven al salir de Expedientes (al volver al mapa, por ejemplo).
  */
 function abrirExpediente(hash, reg){ return conPaso(() => abrirExpediente1(hash, reg)); }
 function abrirExpediente1(hash, reg){
@@ -7792,7 +7875,7 @@ function abrirExpediente1(hash, reg){
   setTimeout(() => {
     const idx = String(registros.indexOf(r));
     const fila = document.querySelector(`#filas tr.fila[data-i="${idx}"]`);
-    // La ficha abre sola, arriba de todo (abrirFicha); «atrás» vuelve a lo que se estaba viendo.
+    // La ficha abre en el lugar y la página baja hasta ella (abrirFicha); «atrás» vuelve a lo que se estaba viendo.
     if(fila && !(fila.nextElementSibling && fila.nextElementSibling.classList.contains('det'))) fila.click();
     navAnotarFicha();
   }, 80);

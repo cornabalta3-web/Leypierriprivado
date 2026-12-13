@@ -31,7 +31,7 @@
  * Uso (en la carpeta del sistema):
  *   node pruebas/prueba_ficha.js
  *   además: --capturas <carpeta>   deja ahí las capturas
- *           --sola                 solo la ficha sola (abrir de la fila 40, volver al mismo lugar, el teclado)
+ *           --sola                 solo la ficha en el lugar (abrir de la fila 40 y bajar hasta ella, cerrarla, el teclado)
  * Necesita Playwright con su Chromium, instalado aparte y fuera de package.json (ver pruebas/prueba_panel_disco.js).
  * Termina con 0 si pasan todos los controles; con 1 si alguno falla (los nombra); con 2 si falta Playwright.
  */
@@ -179,8 +179,8 @@ const tocar = (pg, movil, x, y) => movil ? pg.touchscreen.tap(x, y) : pg.mouse.c
 const fichaAbiertaDe = pg => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); return { hash: location.hash.split('?')[0], exp: d ? d.querySelector('.fq-exp').textContent : '' }; });
 const corrido = pg => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 /**
- * La ficha se abre sola (la lista y los filtros se esconden): para buscar otro, primero «‹ Volver» a la lista, como la
- * persona. Si lo de arriba no es la ficha (se abrió desde el mapa, por ejemplo), vuelve igual hasta que no quede ficha.
+ * Para buscar otro: cierra la ficha abierta con «‹ Volver», como la persona. Si lo de arriba no es la ficha (se abrió desde
+ * el mapa, por ejemplo), vuelve igual hasta que no quede ficha, y queda en la lista de Expedientes.
  */
 async function aLaLista(pg) {
   for (let k = 0; k < 3 && await pg.$('#filas tr.det'); k++) {
@@ -569,91 +569,126 @@ async function movimiento(nav) {
 }
 
 /**
- * La ficha sola (pedido de Balta: «no me es fácil ver el expediente por sí solo», «cuando aprieto en uno que está más abajo
- * no me baja la ventana»): abrir uno de la fila 40 deja la página arriba, con la ficha sola (sin la lista ni los filtros) y
- * el foco en el nombre; «‹ Volver» y el «atrás» del navegador vuelven a la lista en el mismo lugar (±5 px), con el mismo
- * orden, la misma página y los mismos filtros; recargar con la ficha abierta vuelve a la lista (la dirección no lleva el
- * expediente). El nombre en la lista: 18 a 19 px, en negrita y en el azul oscuro de la franja. Con el teclado, Enter en el
- * número la abre. En el kit (sin disco) la ficha no tiene pestañas. Deja las capturas de la lista y de las fichas.
+ * La ficha en el lugar (pedido de Balta: «cuando aprieto en uno que está más abajo no me baja la ventana», y después: «no
+ * era que se abra sola; que la pantalla scrollee justo al lugar donde está»): abrir uno de la fila 40 lo abre debajo de su
+ * fila, con la lista, los filtros y la paginación a la vista, y la página baja sola hasta que la franja del nombre queda a
+ * 80 px o menos del borde de arriba (suave con movimiento; en el acto con «menos movimiento»); el foco, en el nombre. Una
+ * sola abierta: abrir otra cierra la anterior, sin que la fila tocada salte, y baja a la nueva. Cerrarla («‹ Volver», el
+ * atrás del navegador, «Cerrar», Esc) deja la fila a la vista, con el mismo orden, la misma página y los mismos filtros;
+ * recargar con la ficha abierta deja la lista (la dirección no lleva el expediente). El nombre en la lista: 18 a 19 px, en
+ * negrita y en el azul oscuro de la franja. Con el teclado, Enter en el número la abre. En el kit (sin disco) la ficha no
+ * tiene pestañas. Deja las capturas de la lista y de las fichas (lo que se ve en la pantalla).
  */
-async function fichaSola(nav, o, { rol, ancho, oscuro }) {
-  const et = `ficha sola · ${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ''}`, movil = ancho < 700, suf = `${rol}_${ancho}_${oscuro ? 'oscuro' : 'claro'}`;
+async function fichaSola(nav, o, { rol, ancho, oscuro, conMovimiento }) {
+  const et = `ficha en el lugar · ${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ''}${conMovimiento ? ' · con movimiento' : ''}`, movil = ancho < 700, suf = `${rol}_${ancho}_${oscuro ? 'oscuro' : 'claro'}`;
   // Los de siempre y uno que la resolución suspende (para la captura): no cambia los demás controles.
   const regs = registros().concat([leido(60, { d: { tipo_documento: 'RESOLUCION_SUSPENDE', posee_desde: null, posee_desde_precision: null, posesion_criterio: null, rogante_principal: 'SUÁREZ, MARTA (INVENTADA)' } }),
     leido(61, { d: { geo: { localidad: 'VILLA MARIA', dep_nombre: 'GENERAL SAN MARTIN' } } }),   // sin coordenadas: «no está en el mapa»
     // La fecha corregida a mano y la elegida de la IA: para los íconos de esas dos fuentes.
     leido(62, { d: { posee_desde: '1999-01-01', revision: { revisado: true, posee_desde: '1999-01-01', revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' } } }),
     leido(63, { d: { posee_desde: '1998-01-01', revision: { revisado: true, posee_desde: '1998-01-01', vale: 'ia', en: '2026-11-02T10:00:00Z' } } })]);
-  const pg = await abrir(nav, { rol, D: datos(regs), ancho, oscuro });
-  const estado = () => pg.evaluate(() => {
+  const pg = await abrir(nav, { rol, D: datos(regs), ancho, oscuro, movimiento: conMovimiento });
+  // Lo que se ve: la ficha (dónde queda en la pantalla y de qué fila es), la lista, los filtros, la página, el foco.
+  const estado = i => pg.evaluate(i => {
     const vis = e => !!(e && e.getClientRects().length && getComputedStyle(e).display !== 'none');
-    const det = document.querySelector('#filas tr.det'), filas = [...document.querySelectorAll('#filas tr.fila')];
-    return { y: Math.round(scrollY), det: !!det, exp: det ? det.querySelector('.fq-exp').textContent : '', detArriba: det ? Math.round(det.getBoundingClientRect().top) : null,
+    const det = document.querySelector('#filas tr.det'), filas = [...document.querySelectorAll('#filas tr.fila')], fila = i != null ? document.querySelector(`#filas tr.fila[data-i="${i}"]`) : null;
+    const fr = fila && fila.getBoundingClientRect();
+    return { y: Math.round(scrollY), det: !!det, dets: document.querySelectorAll('#filas tr.det').length, exp: det ? det.querySelector('.fq-exp').textContent : '', detArriba: det ? Math.round(det.getBoundingClientRect().top) : null,
+      deFila: det && det.previousElementSibling ? det.previousElementSibling.dataset.i : null, filaVista: fr ? fr.top >= 0 && fr.bottom <= innerHeight : null, filaArriba: fr ? Math.round(fr.top) : null,
+      alFondo: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2,
       filasVis: filas.filter(vis).length, filtros: vis(document.querySelector('#v-expedientes .barra-f')), pag: vis(document.querySelector('#v-lista .pag')), orden: vis(document.getElementById('ordenPor')),
       foco: document.activeElement ? (document.activeElement.className || document.activeElement.tagName) + '|' + (document.activeElement.textContent || '').slice(0, 40) : '',
       hash: location.hash, pagInfo: document.getElementById('pagInfo').textContent, ordenV: document.getElementById('ordenPor').value, volver: (document.getElementById('btnVolver') || {}).title || '',
       tabs: det ? det.querySelectorAll('[role="tab"]').length : 0, corrido: document.documentElement.scrollWidth - document.documentElement.clientWidth };
-  });
+  }, i);
+  const LISTO = conMovimiento ? 1000 : 250;   // la ficha entra y la página baja (.38 s, más lo que tarda en crecer)
   // El nombre resaltado en la lista: tamaño, peso y el azul oscuro de la franja (#0B3D6E claro, #A9D3F5 oscuro).
   const N = await pg.evaluate(() => { const n = document.querySelector('#filas tr.fila .fila-nombre'), c = getComputedStyle(n), tr = n.closest('tr').getBoundingClientRect();
     return { tam: parseFloat(c.fontSize), peso: Number(c.fontWeight), color: c.color, alto: Math.round(tr.height) }; });
   const azul = oscuro ? 'rgb(169, 211, 245)' : 'rgb(11, 61, 110)';
   control(`${et}: en la lista, el nombre resaltado: 18 a 19 px, en negrita y en ${oscuro ? '#A9D3F5' : '#0B3D6E'}, con aire entre filas`, N.tam >= 18 && N.tam <= 19 && N.peso >= 700 && N.color === azul && N.alto >= (movil ? 100 : 70), JSON.stringify(N));
   await foto(pg, o, `lista_nombres_${suf}`);
-  // Orden distinto del de siempre: así se ve que vuelve igual.
+  // Orden distinto del de siempre: así se ve que queda igual.
   await pg.selectOption('#ordenPor', 'expediente:0'); await pg.waitForTimeout(300);
-  // La fila 40: Playwright baja hasta ella (como la persona con la ruedita) y la toca.
+  // La fila 40: Playwright baja hasta ella (como la persona con la ruedita, que la deja por la mitad de la pantalla) y la toca.
   await pg.$eval('#filas tr.fila:nth-child(40)', e => e.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(150);
-  const antes = await estado(), exp40 = await pg.$eval('#filas tr.fila:nth-child(40) .nro', e => e.textContent);
-  await pg.click('#filas tr.fila:nth-child(40) .nro'); await pg.waitForTimeout(350);
-  let e = await estado();
-  control(`${et}: abrir uno de la fila 40 lo deja a la vista: la página arriba de todo y la ficha sola`, antes.y > 300 && e.det && e.y <= 2 && e.exp === 'Expediente ' + exp40 && e.detArriba >= 0 && e.detArriba < 260 && e.filasVis === 0 && !e.filtros && !e.pag && !e.orden,
-    `antes ${antes.y} · ${JSON.stringify(e)}`);
-  control(`${et}: el foco queda en el nombre de la ficha, y «‹ Volver» dice «Volver a la lista»`, /fi-nm/.test(e.foco) && e.volver === 'Volver a la lista', `${e.foco} · ${e.volver}`);
+  const i40 = await pg.$eval('#filas tr.fila:nth-child(40)', e => e.dataset.i);
+  const antes = await estado(i40), exp40 = await pg.$eval('#filas tr.fila:nth-child(40) .nro', e => e.textContent);
+  await pg.click('#filas tr.fila:nth-child(40) .nro');
+  // A mitad de camino: con movimiento la página va bajando (ni quieta ni ya llegó); con «menos movimiento», ya llegó.
+  await pg.waitForTimeout(conMovimiento ? 110 : 60);
+  const medio = await estado(i40);
+  await pg.waitForTimeout(LISTO);
+  let e = await estado(i40);
+  control(`${et}: abrir uno de la fila 40 lo abre en el lugar, debajo de su fila, con la lista, los filtros y la paginación a la vista`, e.det && e.dets === 1 && e.deFila === i40 && e.exp === 'Expediente ' + exp40 && e.filasVis === 50 && e.filtros && e.pag && e.orden,
+    `${JSON.stringify(e)}`);
+  control(`${et}: … y la página baja sola hasta la ficha: la franja del nombre a ${e.detArriba} px del borde de arriba (0 a 80)`, antes.y > 300 && e.detArriba >= 0 && e.detArriba <= 80 && e.y > antes.y, `antes ${antes.y} → ${e.y}`);
+  control(conMovimiento ? `${et}: baja suave (a los 110 ms va por la mitad del camino)` : `${et}: con «menos movimiento», en el acto (a los 60 ms ya llegó)`,
+    conMovimiento ? medio.y > antes.y + 5 && medio.y < e.y - 5 : Math.abs(medio.y - e.y) <= 2, `${antes.y} → ${medio.y} → ${e.y}`);
+  control(`${et}: el foco queda en el nombre de la ficha, y «‹ Volver» dice «Cerrar la ficha»`, /fi-nm/.test(e.foco) && e.volver === 'Cerrar la ficha', `${e.foco} · ${e.volver}`);
   control(`${et}: la dirección no lleva el expediente`, !e.hash.includes(exp40.split('/')[0]) && !/0535-/.test(e.hash), e.hash);
   control(`${et}: en el kit (sin el disco) la ficha no tiene pestañas`, e.tabs === 0, String(e.tabs));
-  control(`${et}: la ficha sola no se corre de costado`, e.corrido <= 0, String(e.corrido));
-  // «‹ Volver»: la lista, en el mismo lugar, con el mismo orden y la misma página; el foco en el número que se miraba.
-  await pg.click('#btnVolver'); await pg.waitForTimeout(400);
-  e = await estado();
-  control(`${et}: «‹ Volver» vuelve a la lista en el mismo lugar (±5 px), con el mismo orden y la misma página`, !e.det && Math.abs(e.y - antes.y) <= 5 && e.ordenV === antes.ordenV && e.pagInfo === antes.pagInfo && e.filasVis === 50 && e.filtros && e.hash === antes.hash,
-    `${antes.y} → ${e.y} · ${e.ordenV} · ${e.pagInfo} · ${e.hash}`);
+  control(`${et}: con la ficha abierta no se corre de costado`, e.corrido <= 0, String(e.corrido));
+  if (!oscuro) await foto(pg, o, `ficha_fila40_${suf}`);
+  // Otra con esta abierta (la de 4 filas más abajo): la anterior se cierra sin que la fila tocada salte, y baja a la nueva.
+  const i44 = await pg.$eval('#filas tr.fila:nth-child(45)', e => e.dataset.i);   // la fila 44 (la ficha abierta ocupa un renglón de la tabla)
+  await pg.$eval(`#filas tr.fila[data-i="${i44}"]`, e => e.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(150);
+  // Con movimiento, lo que hace el cierre se ve antes de que la página empiece a bajar (en el cuadro siguiente): la fila tocada
+  // no se mueve. Con «menos movimiento» la página va derecho a la nueva, en el acto.
+  const salto = await pg.evaluate(i => { const tr = document.querySelector(`#filas tr.fila[data-i="${i}"]`), a = tr.getBoundingClientRect().top; tr.querySelector('.nro').click(); return Math.round(tr.getBoundingClientRect().top - a); }, i44);
+  await pg.waitForTimeout(LISTO);
+  e = await estado(i44);
+  control(`${et}: abrir otra con una abierta: queda una sola, ${conMovimiento ? `la fila tocada no salta (${salto} px) ` : ''}y la página baja a la nueva`, e.dets === 1 && e.deFila === i44 && (!conMovimiento || Math.abs(salto) <= 2) && e.detArriba >= 0 && e.detArriba <= 80, `${salto} · ${JSON.stringify(e)}`);
+  await pg.click(`#filas tr.fila[data-i="${i44}"] .nro`); await pg.waitForTimeout(LISTO);   // tocar de nuevo la fila la cierra
+  e = await estado(i44);
+  control(`${et}: tocar de nuevo la fila la cierra y la fila queda a la vista`, !e.det && e.filaVista, JSON.stringify(e));
+  // «‹ Volver» (arriba de todo: Playwright sube hasta él): la ficha se cierra y la página baja hasta su fila.
+  await pg.click('#filas tr.fila:nth-child(40) .nro'); await pg.waitForTimeout(LISTO);
+  await pg.click('#btnVolver'); await pg.waitForTimeout(LISTO);
+  e = await estado(i40);
+  control(`${et}: «‹ Volver» cierra la ficha y deja la fila 40 a la vista, con el mismo orden, la misma página y la misma dirección`, !e.det && e.filaVista && e.ordenV === antes.ordenV && e.pagInfo === antes.pagInfo && e.filasVis === 50 && e.filtros && e.hash === antes.hash,
+    `${antes.y} → ${e.y} · fila a ${e.filaArriba} · ${e.ordenV} · ${e.pagInfo} · ${e.hash}`);
   control(`${et}: … y el foco en el número del expediente que se miraba`, e.foco.startsWith('nro|' + exp40), e.foco);
-  // La página 2 y un filtro (Resultado: Elegibles), con el «atrás» del navegador.
-  await pg.click('#filas tr.fila:nth-child(40) .nro'); await pg.waitForTimeout(300);
-  await pg.goBack(); await pg.waitForTimeout(400);
-  e = await estado();
-  control(`${et}: el «atrás» del navegador también vuelve a la lista donde estaba`, !e.det && Math.abs(e.y - antes.y) <= 5 && e.pagInfo === antes.pagInfo, `${antes.y} → ${e.y}`);
+  // El «atrás» del navegador, «Cerrar» y Esc, leyendo la ficha más abajo: la fila vuelve a la vista.
+  for (const [como, hacer] of [['el «atrás» del navegador', () => pg.goBack()], ['«Cerrar»', () => pg.click('#filas tr.det .fi-cerrar')], ['Esc', () => pg.keyboard.press('Escape')]]) {
+    await pg.click('#filas tr.fila:nth-child(40) .nro'); await pg.waitForTimeout(LISTO);
+    await pg.mouse.wheel(0, 500); await pg.waitForTimeout(300);
+    const lejos = await estado(i40);
+    await hacer(); await pg.waitForTimeout(LISTO);
+    e = await estado(i40);
+    control(`${et}: leyendo la ficha más abajo, ${como} la cierra y la fila queda a la vista (sin saltar al principio)`, !e.det && e.filaVista && e.y > 300 && !lejos.filaVista, `fila a ${lejos.filaArriba} → ${e.filaArriba} · y ${e.y}`);
+  }
+  // La página 2 y un filtro (Resultado: Elegibles): la última fila de la página baja lo más que se puede.
   await pg.click('#v-expedientes .chips-res [data-f="ELEGIBLE"]'); await pg.waitForTimeout(300);
   const nPag = await pg.$$eval('#pagNums .pag-n[data-p]', b => b.length);
   if (nPag > 3) { await pg.click('#pagNums .pag-n[data-p="1"]'); await pg.waitForTimeout(300); }
   await pg.$eval('#filas tr.fila:last-child', x => x.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(150);
-  const antes2 = await estado();
-  await pg.click('#filas tr.fila:last-child .nro'); await pg.waitForTimeout(300);
-  e = await estado();
-  control(`${et}: con un filtro puesto, la ficha también abre sola y arriba`, e.det && e.y <= 2 && e.filasVis === 0, JSON.stringify(e));
-  await pg.click('#btnVolver'); await pg.waitForTimeout(400);
-  e = await estado();
-  control(`${et}: … y «‹ Volver» deja el filtro, la página y el lugar como estaban`, !e.det && Math.abs(e.y - antes2.y) <= 5 && e.pagInfo === antes2.pagInfo && /res=ELEGIBLE/.test(e.hash) && e.hash === antes2.hash, `${antes2.y} → ${e.y} · ${e.pagInfo} · ${e.hash}`);
+  const iU = await pg.$eval('#filas tr.fila:last-child', x => x.dataset.i), antes2 = await estado(iU);
+  await pg.click('#filas tr.fila:last-child .nro'); await pg.waitForTimeout(LISTO);
+  e = await estado(iU);
+  control(`${et}: con un filtro puesto, la última fila de la página también abre en el lugar y la página baja hasta la ficha (o hasta el final)`, e.det && e.deFila === iU && e.filasVis > 1 && e.detArriba >= 0 && (e.detArriba <= 80 || e.alFondo), JSON.stringify(e));
+  await pg.click('#btnVolver'); await pg.waitForTimeout(LISTO);
+  e = await estado(iU);
+  control(`${et}: … y «‹ Volver» deja el filtro, la página y la fila a la vista`, !e.det && e.filaVista && e.pagInfo === antes2.pagInfo && /res=ELEGIBLE/.test(e.hash) && e.hash === antes2.hash, `${e.filaArriba} · ${e.pagInfo} · ${e.hash}`);
   // Recargar con la ficha abierta: vuelve la lista (con los filtros de la dirección), sin ficha.
-  await pg.click('#filas tr.fila:nth-child(1) .nro'); await pg.waitForTimeout(300);
+  await pg.click('#filas tr.fila:nth-child(1) .nro'); await pg.waitForTimeout(LISTO);
   await pg.reload(); await pg.waitForFunction(() => document.getElementById('cargandoDatos').classList.contains('oculto') && !document.body.classList.contains('trayendo'), null, { timeout: 60000 }); await pg.waitForTimeout(400);
   e = await estado();
   control(`${et}: recargar con la ficha abierta vuelve a la lista, con los filtros de la dirección`, !e.det && e.filasVis > 0 && /res=ELEGIBLE/.test(e.hash), JSON.stringify(e));
   // Con el teclado: Tab hasta el número y Enter abre la ficha, con el foco en el nombre.
   await pg.click('#v-expedientes .chips-res [data-f="TODOS"]'); await pg.waitForTimeout(300);
-  await pg.focus('#filas tr.fila:nth-child(3) .nro'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
+  await pg.focus('#filas tr.fila:nth-child(3) .nro'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(LISTO);
   e = await estado();
-  control(`${et}: con el teclado, Enter en el número abre la ficha sola, con el foco en el nombre`, e.det && /fi-nm/.test(e.foco) && e.filasVis === 0, e.foco);
-  await pg.click('#btnVolver'); await pg.waitForTimeout(300);
-  // «no está en el mapa», en su fila: abre la ficha (sola, como un paso) y «‹ Volver» vuelve a la lista.
+  control(`${et}: con el teclado, Enter en el número abre la ficha en el lugar, con el foco en el nombre`, e.det && /fi-nm/.test(e.foco) && e.filasVis > 1, e.foco);
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(LISTO);
+  // «no está en el mapa», en su fila: abre la ficha (como un paso) y «‹ Volver» la cierra.
   await aLaLista(pg); await pg.fill('#buscar', exp(61)); await pg.waitForTimeout(450);
-  await pg.click('#filas tr.fila .ver-mapa.sin-ubicar'); await pg.waitForTimeout(400);
+  await pg.click('#filas tr.fila .ver-mapa.sin-ubicar'); await pg.waitForTimeout(LISTO);
   e = await estado();
-  const ok61 = e.det && e.exp === 'Expediente ' + exp(61) && e.filasVis === 0 && e.volver === 'Volver a la lista';
-  await pg.click('#btnVolver'); await pg.waitForTimeout(300);
+  const ok61 = e.det && e.exp === 'Expediente ' + exp(61) && e.filasVis === 1 && e.volver === 'Cerrar la ficha';
+  await pg.click('#btnVolver'); await pg.waitForTimeout(LISTO);
   const e61 = await estado();
-  control(`${et}: «no está en el mapa» abre la ficha sola, y «‹ Volver» vuelve a la lista`, ok61 && !e61.det && e61.filasVis === 1, `${JSON.stringify(e)} · ${e61.det} ${e61.filasVis}`);
+  control(`${et}: «no está en el mapa» abre la ficha en el lugar, y «‹ Volver» la cierra`, ok61 && !e61.det && e61.filasVis === 1, `${JSON.stringify(e)} · ${e61.det} ${e61.filasVis}`);
   // ── Los íconos ──
   // El Registro en la lista: cada estado con su ícono y su palabra («Registro: …»), nunca en rojo.
   await aLaLista(pg); await pg.fill('#buscar', ''); await pg.waitForTimeout(400);
@@ -707,7 +742,7 @@ async function fichaSola(nav, o, { rol, ancho, oscuro }) {
   if (o.capturas) for (const [n, k] of [[1, 'estimado'], [4, 'leido'], [60, 'suspendido']]) {
     await aLaLista(pg); await pg.fill('#buscar', exp(n)); await pg.waitForTimeout(450);
     await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(350);
-    await foto(pg, o, `ficha_sola_${k}_${suf}`);
+    await foto(pg, o, `ficha_${k}_${suf}`);
   }
   control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
   await pg.context().close();
@@ -727,7 +762,7 @@ async function fichaSola(nav, o, { rol, ancho, oscuro }) {
       }
       await movimiento(nav);
     }
-    for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) await fichaSola(nav, o, { rol: 'admin', ancho, oscuro });
+    for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) await fichaSola(nav, o, { rol: 'admin', ancho, oscuro, conMovimiento: !oscuro });
     await fichaSola(nav, o, { rol: 'veedor', ancho: 390, oscuro: false });
   } catch (e) { control('la prueba terminó sin un error inesperado', false, e.stack); }
   finally { await nav.close(); }
