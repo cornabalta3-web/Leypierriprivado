@@ -270,11 +270,12 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   // La ficha: el Registro al lado del resultado, con palabras llanas y su fuente, sin rojo.
   await pg.selectOption('#ordenPor', 'localidad:1'); await buscar(pg, exp(51));
   await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
-  const fr = await pg.evaluate(() => { const e = document.querySelector('#filas tr.det .reg-caja'); if (!e) return null;
+  const fr = await pg.evaluate(() => { const e = document.querySelector('#filas tr.det .reg-chip'); if (!e) return null;
     const x = document.createElement('i'); x.style.color = 'var(--no-eleg)'; e.append(x); const rojo = getComputedStyle(x).color; x.remove();
-    return { t: e.textContent, color: getComputedStyle(e.querySelector('.rg-est')).color, rojo }; });
-  control(`${et}: la ficha dice el Registro al lado del resultado («Registro · No figura en el Padrón», con su fuente), sin rojo`,
-    fr && /^RegistroNo figura en el Padrón/.test(fr.t) && /Padrón del Registro/.test(fr.t) && fr.color !== fr.rojo, JSON.stringify(fr));
+    const c = document.getElementById(e.getAttribute('aria-controls'));
+    return { t: e.textContent, det: c ? c.textContent : '', color: getComputedStyle(e.querySelector('.rg-est')).color, rojo }; });
+  control(`${et}: la ficha dice el Registro al lado del resultado («Registro: No figura», y al tocarlo, su fuente), sin rojo`,
+    fr && /^Registro: No figura$/.test(fr.t) && /Fuente: Padrón del Registro/.test(fr.det) && fr.color !== fr.rojo, JSON.stringify(fr));
   await foto(pg, o, `ficha_registro_${sufijo}`);
   await limpiar(pg);
 

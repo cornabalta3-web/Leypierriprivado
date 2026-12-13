@@ -13,11 +13,14 @@
  *   - los filtros: cada botón de Resultado con su cantidad (contada acá); «Mirando:», una línea con cada filtro puesto, el
  *     total que pasa (contado acá) y «Limpiar»; la × saca el filtro; los botones de Próximo paso que dan 0 no aparecen;
  *     lo plegado, en tres recuadros separados, sin títulos de pregunta;
- *   - la ficha: el resultado con su color y su marca de certeza (punteado estimado, lleno leído, tilde controlado), su
- *     etiqueta, «Posee desde … · corte …», la distancia al corte y la fuente de la fecha; la aclaración del criterio, una
- *     vez; al lado, el Registro en palabras llanas para cada estado (inscripta, provisoria, ambigua, no figura, sin
- *     resolución, no se cuenta), con su fuente y nunca en rojo; «Lo que sigue» con una sola acción; los datos a la vista,
- *     cada uno con su fuente al lado y la etiqueta dorada cuando dos fuentes no coinciden; sin pasos ni nada plegado;
+ *   - la ficha: el nombre como título, resaltado en su franja (también en la lista, con el número chico debajo); el
+ *     resultado con su color y su marca de certeza (punteado estimado, lleno leído, tilde controlado) y, a la vista, «solo
+ *     la antigüedad de la posesión», el ⓘ que despliega «Posee desde … · corte …», la distancia, la fuente de la fecha y la
+ *     aclaración del criterio entera; al lado, el Registro en palabras llanas para cada estado (inscripta, provisoria,
+ *     ambigua, no figura, sin resolución, no se cuenta, sin cruzar), que al tocarlo dice su fuente, y nunca en rojo; la
+ *     línea de tiempo con los eventos que correspondan; los datos a la vista, cada uno con su fuente al tocarlo (también con
+ *     el teclado) y la etiqueta dorada cuando dos fuentes no coinciden; «Más datos» plegado; «Lo que sigue» al pie;
+ *   - el movimiento: la ficha entra y lo plegado abre suave; con «menos movimiento» pedido, nada se anima;
  *   - la regla del inventario contra la planilla: un estimado que la planilla da sin resolución y el inventario con una
  *     pasa a «Conseguir el PDF», entra en «Pedir los PDF» (el grupo 2, después del borde con la resolución escaneada), no
  *     cuenta como «Sin resolución», y la ficha avisa que una de las dos está mal; los pasos siguen sumando el total;
@@ -96,8 +99,10 @@ function registros() {
     //    En el Padrón no figura (el cruce es por nombre).
     leido(4, { d: { posee_desde: '2005-06-01', posee_desde_precision: 'mes', geo: geo(VM, 4, { calle: 'BELGRANO', numero: '450', barrio: 'ALBERDI', manzana: '75', lote: '3' }), inscripcion: { estado: 'NO_FIGURA_EN_PADRON' } },
       r: { tomo: { archivo: 'tomo_inventado.pdf', desde: 2, hasta: 4 } } }),
-    // 5: leída y controlada a mano; inscripta en el Padrón (diario 9004).
-    leido(5, { d: { revision: { revisado: true, revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' }, matriculas: ['765432'], inscripcion: { estado: 'INSCRIPTA', diario: '9004' } } }),
+    // 5: leída y controlada a mano; dos rogantes; inscripta en el Padrón (diario 9004, de 2021).
+    leido(5, { d: { rogante_principal: 'PÉREZ, JUAN (INVENTADO)', cantidad_rogantes: 2, revision: { revisado: true, revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' }, matriculas: ['765432'],
+      inscripcion: { estado: 'INSCRIPTA', diario: '9004', anio_diario: 2021 } },
+      r: { extraido: { rogantes: [{ apellido_nombre: 'PÉREZ, JUAN (INVENTADO)', dni: '99000001' }, { apellido_nombre: 'ROMERO, ANA MARÍA DEL CARMEN (INVENTADA)', dni: null }] } } }),
     // 6: el texto del PDF no alcanzó.
     Object.assign(leido(6, { d: { posee_desde: null, tipo_documento: null } }), { fuente: 'texto_incompleto' }),
     // 7: trámite archivado según la planilla.
@@ -121,9 +126,9 @@ const ROL = { admin: 'Administración', veedor: 'Consulta' };
 const TESELA = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ECEBE6"/></svg>';
 
 // ───────────────────────────── El navegador ─────────────────────────────
-async function abrir(nav, { rol, D, ancho, oscuro }) {
+async function abrir(nav, { rol, D, ancho, oscuro, movimiento }) {
   const movil = ancho < 700;
-  const ctx = await nav.newContext(Object.assign({ viewport: { width: ancho, height: movil ? 844 : 950 }, colorScheme: oscuro ? 'dark' : 'light', reducedMotion: 'reduce' }, movil ? { hasTouch: true, isMobile: true } : {}));
+  const ctx = await nav.newContext(Object.assign({ viewport: { width: ancho, height: movil ? 844 : 950 }, colorScheme: oscuro ? 'dark' : 'light', reducedMotion: movimiento ? 'no-preference' : 'reduce' }, movil ? { hasTouch: true, isMobile: true } : {}));
   const pg = await ctx.newPage(); pg.errores = [];
   pg.on('pageerror', e => pg.errores.push(e.message));
   pg.on('dialog', d => d.dismiss());
@@ -176,27 +181,67 @@ const corrido = pg => pg.evaluate(() => document.documentElement.scrollWidth - d
 async function ficha(pg, numero) {
   await pg.fill('#buscar', numero); await pg.waitForTimeout(450);
   await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(250);
-  return pg.evaluate(() => {
-    const d = document.querySelector('#filas tr.det'); if (!d) return null;
-    const q = s => d.querySelector(s), t = s => (q(s) || {}).textContent || '';
-    // El texto de un elemento sin sus fuentes ni sus etiquetas doradas (que se devuelven aparte).
-    const limpio = e => { if (!e) return ''; const c = e.cloneNode(true); c.querySelectorAll('.de-fuente, .tag-nc, .dice').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
-    const fuentes = e => e ? [...e.querySelectorAll('.de-fuente')].map(x => x.textContent) : [];
-    const caja = q('.res-caja'), reg = q('.reg-caja'), dl = q('dl.ficha-datos');
-    // El rojo del sistema (no elegible y los errores): el Registro nunca va en rojo.
-    const rojos = ['--no-eleg', '--rojo'].map(v => { const x = document.createElement('i'); x.style.color = `var(${v})`; d.append(x); const c = getComputedStyle(x).color; x.remove(); return c; });
-    return { exp: t('.fq-exp'), nombre: t('.ficha-quien h3'), mapa: !!q('.ficha-top [data-ver-mapa]'), quien: limpio(q('.ficha-quien')),
-      caja: caja ? caja.className : '', res: t('.rc-res'), cert: t('.rc-cert'), marca: t('.rc-marca'), fecha: t('.fecha-manda .fm-fecha'), nota: limpio(q('.fecha-manda .mini')),
-      notaFuente: fuentes(q('.fecha-manda')), notaTitulo: (q('.fecha-manda .de-fuente') || {}).title || '', aclara: t('.rc-aclara'), cajaTitulo: caja ? caja.title : '',
-      reg: reg ? { est: t('.reg-caja .rg-est'), det: limpio(q('.reg-caja .rg-det')), fuente: fuentes(reg), cls: reg.className, rojo: rojos.includes(getComputedStyle(q('.reg-caja .rg-est')).color),
-        lado: (() => { const a = caja.getBoundingClientRect(), b = reg.getBoundingClientRect(); return b.left >= a.right - 1 ? 'al lado' : b.top >= a.bottom - 1 ? 'debajo' : 'encima'; })() } : null,
-      datos: dl ? [...dl.querySelectorAll('dt')].map(dt => { const dd = dt.nextElementSibling; return { dt: dt.textContent, v: limpio(dd), fuentes: fuentes(dd), tags: [...dd.querySelectorAll('.tag-nc')].map(x => x.textContent), dice: (dd.querySelector('.dice') || {}).textContent || '' }; }) : [],
-      escalera: !!q('.escalera'), plegado: [...d.querySelectorAll('details')].filter(x => !x.classList.contains('ficha-docs')).map(x => x.querySelector('summary').textContent),
-      sigue: t('.lo-que-sigue .ls-txt b'), sigueNota: t('.lo-que-sigue .ls-txt .mini'), sigueCls: (q('.lo-que-sigue') || {}).className || '',
-      botones: [...d.querySelectorAll('.lo-que-sigue .ficha-pdf > *')].map(b => b.textContent.trim()),
-      control: !!q('.revision') };
-  });
+  return leerFicha(pg);
 }
+/**
+ * Lo que dice la ficha abierta. Las fuentes se leen de su caja plegada (están aunque no se vean): que se vean al tocar el
+ * dato lo controla tocarFuentes.
+ */
+const leerFicha = pg => pg.evaluate(() => {
+  const d = document.querySelector('#filas tr.det'); if (!d) return null;
+  const q = s => d.querySelector(s), tx = e => ((e || {}).textContent || '').replace(/\s+/g, ' ').trim(), t = s => tx(q(s));
+  // El texto de un elemento sin lo plegado (las fuentes), sin sus etiquetas doradas y sin la cita (que se devuelven aparte).
+  const limpio = e => { if (!e) return ''; const c = e.cloneNode(true); c.querySelectorAll('.plg, .tag-nc, .dice').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+  const fuentes = e => e ? [...e.querySelectorAll('.de-fuente')].map(x => x.textContent) : [];
+  const caja = id => id ? document.getElementById(id) : null, de = b => b ? caja(b.getAttribute('aria-controls')) : null;
+  const vis = e => !!(e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().height > 0);
+  const css = (e, p) => e ? getComputedStyle(e)[p] : '';
+  const valor = (v, p) => { const x = document.createElement('i'); x.style[p] = `var(${v})`; d.append(x); const c = getComputedStyle(x)[p]; x.remove(); return c; };
+  // El rojo del sistema (no elegible y los errores): el Registro nunca va en rojo.
+  const rojos = ['--no-eleg', '--rojo', '--no-eleg-texto'].map(v => valor(v, 'color')).concat(['--no-eleg-tinte', '--rojo2'].map(v => valor(v, 'backgroundColor')));
+  const nm = q('.fi-nm'), chip = q('.reg-chip'), ib = q('.fi-i'), rc = q('.rc-res');
+  const filas = dl => dl ? [...dl.querySelectorAll(':scope > dt')].map(dt => { const dd = dt.nextElementSibling;
+    return { dt: dt.textContent, v: limpio(dd), fuentes: fuentes(dd), boton: !!dd.querySelector(':scope > button.df'), tags: [...dd.querySelectorAll('.tag-nc')].map(x => x.textContent), dice: tx(dd.querySelector('.dice')) }; }) : [];
+  return { exp: t('.fq-exp'), nombre: tx(nm), mapa: !!q('.fi-sub [data-ver-mapa]'),
+    nom: nm ? { color: css(nm, 'color') === valor('--nom', 'color'), tam: parseFloat(css(nm, 'fontSize')), peso: css(nm, 'fontWeight'), franja: css(q('.fi-nombre'), 'backgroundColor') === valor('--nom-fondo', 'backgroundColor'),
+      linea: css(q('.fi-nombre'), 'borderBottomWidth'), celeste: css(nm, 'color') === valor('--eleg-texto', 'color') || css(nm, 'color') === valor('--eleg', 'color') } : null,
+    caja: (q('.res-caja') || {}).className || '', res: t('.rc-res'), cert: t('.rc-cert'), marca: t('.rc-marca'), resTam: parseFloat(css(rc, 'fontSize')),
+    i: ib ? { texto: tx(ib), ve: vis(ib), abierto: vis(de(ib)), boton: ib.tagName === 'BUTTON' } : null,
+    fecha: t('.fecha-manda .fm-fecha'), nota: t('.fecha-manda .fm-nota'), notaFuente: fuentes(q('.fecha-manda')), notaDet: t('.fecha-manda .df-det'), aclara: t('.rc-aclara'),
+    reg: chip ? { est: tx(chip.querySelector('.rg-est')), chip: tx(chip), boton: chip.tagName === 'BUTTON', det: tx(de(chip)), fuente: fuentes(de(chip)), abierto: vis(de(chip)),
+      rojo: rojos.includes(css(chip, 'color')) || rojos.includes(css(chip, 'backgroundColor')) || rojos.includes(css(chip.querySelector('.rg-est'), 'color')),
+      lado: (() => { const a = rc.getBoundingClientRect(), b = chip.getBoundingClientRect(); return b.left >= a.right - 1 && Math.abs((b.top + b.bottom) / 2 - (a.top + a.bottom) / 2) < 20 ? 'al lado' : b.top >= a.bottom - 4 ? 'debajo' : 'encima'; })() } : null,
+    tl: [...d.querySelectorAll('.fi-tl > .ev')].map(li => ({ cls: [...li.classList].filter(c => c !== 'ev').join(' '), f: tx(li.querySelector('.ev-f')), t: tx(li.querySelector('.ev-t')), fuente: fuentes(li).join(), boton: !!li.querySelector('.ev-f button.df') })),
+    datos: filas(q('dl.ficha-datos:not(.ficha-mas)')), mas: filas(q('dl.ficha-mas')), masAbierto: vis(de(q('.fi-mas-b'))),
+    escalera: !!q('.escalera'), plegado: [...d.querySelectorAll('details')].filter(x => !x.classList.contains('ficha-docs')).map(x => x.querySelector('summary').textContent),
+    sigue: t('.lo-que-sigue .ls-txt b'), sigueNota: t('.lo-que-sigue .ls-txt .mini'), sigueCls: (q('.lo-que-sigue') || {}).className || '',
+    botones: [...d.querySelectorAll('.lo-que-sigue .ficha-pdf > *')].map(b => ({ t: b.textContent.trim(), sec: b.classList.contains('sec') })),
+    // Lo que sigue y el control van al pie: después de los datos.
+    alPie: (() => { const l = q('.lo-que-sigue'), dl = q('dl.ficha-datos'); return !!(l && dl && (dl.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING)); })(),
+    control: !!q('.revision'), controlAlPie: (() => { const c = q('.revision'), l = q('.lo-que-sigue'); return !c || !!(l && (l.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)); })() };
+});
+/**
+ * Toca cada dato de la ficha que tiene fuente (los de la lista, los de «Más datos» si está abierto, y las fechas de la línea
+ * de tiempo): al tocarlo se tiene que ver debajo «Fuente: …», y al tocarlo otra vez, cerrarse. Devuelve lo que falló.
+ */
+async function tocarFuentes(pg) {
+  const n = await pg.$$eval('#filas tr.det button.df', x => x.length), mal = [];
+  for (let k = 0; k < n; k++) {
+    const b = (await pg.$$('#filas tr.det button.df'))[k];
+    if (!(await b.isVisible())) continue;
+    await b.click(); await pg.waitForTimeout(60);
+    const r = await b.evaluate(e => { const c = document.getElementById(e.getAttribute('aria-controls')); const v = !!(c && c.getBoundingClientRect().height > 0 && getComputedStyle(c).visibility !== 'hidden');
+      return { v, t: c ? c.textContent.replace(/\s+/g, ' ').trim() : '', ex: e.getAttribute('aria-expanded'), titulo: e.title, dato: e.textContent.trim() }; });
+    if (!r.v || !/^Fuente: \S/.test(r.t) || r.ex !== 'true' || !/^Fuente: \S/.test(r.titulo)) mal.push(r);
+    await b.click(); await pg.waitForTimeout(60);
+    const cerr = await b.evaluate(e => { const c = document.getElementById(e.getAttribute('aria-controls')); return e.getAttribute('aria-expanded') === 'false' && !(c.getBoundingClientRect().height > 0 && getComputedStyle(c).visibility !== 'hidden'); });
+    if (!cerr) mal.push({ noCierra: r.dato });
+  }
+  return { n, mal };
+}
+/** Toca el ⓘ o la etiqueta del Registro (sel) y dice si su caja se ve. */
+const tocarPlg = async (pg, sel) => { await pg.click(`#filas tr.det ${sel}`); await pg.waitForTimeout(80);
+  return pg.$eval(`#filas tr.det ${sel}`, e => { const c = document.getElementById(e.getAttribute('aria-controls')); return { ex: e.getAttribute('aria-expanded'), ve: !!(c && c.getBoundingClientRect().height > 0 && getComputedStyle(c).visibility !== 'hidden'), t: c ? c.textContent.replace(/\s+/g, ' ').trim() : '' }; }); };
 /** El renglón de un dato de la ficha: { v, fuentes, tags } (o vacío, si no está). */
 const dato = (f, dt) => (f && f.datos.find(x => x.dt === dt)) || { v: '', fuentes: [], tags: [] };
 
@@ -270,71 +315,131 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   }
 
   // ── B. La ficha ──
-  // Arriba: quién es; el resultado con su fuente y, al lado, el Registro; «Lo que sigue»; los datos a la vista, cada uno
-  // con su fuente al lado. Sin pasos numerados ni «De dónde sale cada dato» plegado.
+  // Arriba el nombre, resaltado; el resultado con «solo la antigüedad de la posesión» (ⓘ: el detalle y la aclaración
+  // entera) y el Registro; la línea de tiempo; los datos, cada uno con su fuente al tocarlo; al pie, «Lo que sigue».
+  // En la lista: el nombre resaltado arriba y el número de expediente, chico, debajo.
+  await pg.fill('#buscar', exp(1)); await pg.waitForTimeout(450);
+  const LN = await pg.evaluate(() => { const tr = document.querySelector('#filas tr.fila'), n = tr.querySelector('.fila-nombre'), b = tr.querySelector('.nro');
+    const x = document.createElement('i'); x.style.color = 'var(--nom)'; tr.append(x); const nom = getComputedStyle(x).color; x.remove();
+    return { t: n.textContent, color: getComputedStyle(n).color === nom, peso: Number(getComputedStyle(n).fontWeight), tam: parseFloat(getComputedStyle(n).fontSize), tamNro: parseFloat(getComputedStyle(b).fontSize),
+      antes: !!(n.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING), nro: b.textContent, boton: b.tagName === 'BUTTON' }; });
+  control(`${et}: en la lista, el nombre resaltado (más grande, en negrita y en el azul oscuro) y el número de expediente, chico, debajo y botón`,
+    LN.t === 'Lucía GÓMEZ (INVENTADA)' && LN.color && LN.peso >= 700 && LN.tam > LN.tamNro && LN.antes && LN.nro === exp(1) && LN.boton, JSON.stringify(LN));
   let f = await ficha(pg, exp(1));
-  control(`${et}: la cabecera: el expediente chico, el nombre grande y «Ver en el mapa» (dónde queda va con los datos)`, f && f.exp === 'Expediente ' + exp(1) && f.nombre === 'GÓMEZ, LUCÍA (INVENTADA)'
-    && f.quien === `Expediente ${exp(1)}GÓMEZ, LUCÍA (INVENTADA)` && f.mapa, f && f.quien);
-  control(`${et}: el resultado de un estimado: «Elegible», punteado, con «estimado», posee desde (año aproximado) y el corte`, f.res === 'Elegible' && /\brc-e\b/.test(f.caja) && /\brc-estimado\b/.test(f.caja) && f.cert === 'estimado' && f.fecha === 'Posee desde 2003 (año aproximado) · corte 01/01/2006', `${f.res} · ${f.caja} · ${f.cert} · ${f.fecha}`);
-  control(`${et}: debajo, la distancia al corte y la fuente («planilla SIA»), que en el cartel dice que la resolución puede fijar otra fecha`,
-    f.nota === '3 años antes del corte' && f.notaFuente.join() === 'planilla SIA' && /ingresó el 14\/03\/2005 declarando 2 años de posesión: la resolución puede fijar otra fecha/.test(f.notaTitulo), `${f.nota} · ${f.notaFuente} · ${f.notaTitulo}`);
-  control(`${et}: la aclaración del criterio va una vez, en una línea corta, y entera en el cartel del resultado`,
-    f.aclara === 'Solo la antigüedad de la posesión, según el criterio configurado.' && /requisito de antigüedad de la posesión según el criterio configurado/.test(f.cajaTitulo), f.aclara);
-  control(`${et}: sin los pasos numerados y sin nada plegado («De dónde sale cada dato» quedó a la vista, en los datos)`, !f.escalera && !f.plegado.length, JSON.stringify(f.plegado));
-  control(`${et}: «Lo que sigue» con una sola acción: el PDF de la N° 152, y que planilla e inventario no coinciden`,
-    f.sigue === (admin ? 'Lo que sigue: conseguir el PDF de la resolución N° 152' : 'Falta el PDF de la resolución N° 152')
-      && f.sigueNota === 'La planilla no registra resolución; el inventario tiene la N° 152.' && (admin ? f.botones.join() === 'Subir el PDF' : !f.botones.length), `${f.sigue} / ${f.sigueNota} / ${f.botones.join()}`);
-  control(`${et}: los datos a la vista, cada uno con su fuente al lado: resolución (inventario), cuenta y trámite (planilla SIA), dónde queda (planilla SIA y Catastro), parcela (Catastro)`,
-    f.datos.map(x => x.dt).join() === 'Resolución,Cuenta,Dónde queda,Parcela,Trámite,Inventario'
+  control(`${et}: el nombre es el título: «Nombre APELLIDO», grande, en su franja azul oscura con la línea de abajo, y no en el celeste de Elegible`,
+    f && f.nombre === 'Lucía GÓMEZ (INVENTADA)' && f.nom.color && f.nom.franja && f.nom.linea === '3px' && !f.nom.celeste && f.nom.tam >= (ancha ? 25 : 21) && Number(f.nom.peso) >= 700, f && JSON.stringify([f.nombre, f.nom]));
+  control(`${et}: debajo del nombre, chico, el expediente y «Ver en el mapa»`, f.exp === 'Expediente ' + exp(1) && f.mapa, f.exp);
+  control(`${et}: el resultado de un estimado: «Elegible» grande, punteado y con «estimado»`, f.res === 'Elegible' && /\brc-e\b/.test(f.caja) && /\brc-estimado\b/.test(f.caja) && f.cert === 'estimado' && f.resTam >= 24, `${f.res} · ${f.caja} · ${f.cert} · ${f.resTam}`);
+  control(`${et}: al lado del resultado, a la vista, «solo la antigüedad de la posesión» (el botón ⓘ), con el detalle plegado`, f.i && f.i.boton && f.i.ve && /solo la antigüedad de la posesión$/.test(f.i.texto) && !f.i.abierto, JSON.stringify(f.i));
+  let P = await tocarPlg(pg, '.fi-i');
+  control(`${et}: el ⓘ despliega desde cuándo posee y el corte, la distancia, de dónde sale la fecha y la aclaración del criterio entera`,
+    P.ex === 'true' && P.ve && f.fecha === 'Posee desde 2003 (año aproximado) · corte 01/01/2006' && f.nota === '3 años antes del corte.' && f.notaFuente.join() === 'planilla SIA'
+      && /ingresó el 14\/03\/2005 declarando 2 años de posesión: la resolución puede fijar otra fecha/.test(f.notaDet)
+      && f.aclara === 'Elegible quiere decir que cumple el requisito de antigüedad de la posesión según el criterio configurado (posesión anterior al 01/01/2006); los demás requisitos de la ley se verifican en el trámite.'
+      && P.t.includes(f.aclara) && P.t.includes('Fuente de la fecha: planilla SIA'), `${P.ex} ${P.ve} · ${P.t}`);
+  P = await tocarPlg(pg, '.fi-i');
+  control(`${et}: … y tocarlo otra vez lo pliega`, P.ex === 'false' && !P.ve, JSON.stringify(P));
+  control(`${et}: la línea de tiempo de un estimado: la posesión punteada (estimada con la planilla), el trámite con lo que declaró y el corte`,
+    JSON.stringify(f.tl.map(x => [x.cls, x.f, x.t, x.fuente])) === JSON.stringify([['ev-pos ev-est', '2003', 'Empieza la posesión · estimado con la planilla', 'planilla SIA'],
+      ['ev-tram', '2005', 'Inicia el trámite · 14/03/2005, declaró 2 años', 'planilla SIA'], ['ev-corte', '2006', 'Corte del criterio · 01/01/2006', '']]) && f.tl[0].boton && !f.tl[2].boton, JSON.stringify(f.tl));
+  control(`${et}: sin los pasos numerados y sin «details» plegados`, !f.escalera && !f.plegado.length, JSON.stringify(f.plegado));
+  control(`${et}: los datos a la vista: Resolución, Inmueble, Cuenta, Matrícula y Parcela, cada uno con su fuente; lo que no hay, «sin dato» en gris`,
+    f.datos.map(x => x.dt).join() === 'Resolución,Inmueble,Cuenta,Matrícula,Parcela'
       && dato(f, 'Resolución').v === 'N° 152 escaneada · sin leer' && dato(f, 'Resolución').fuentes.join() === 'inventario'
+      && dato(f, 'Inmueble').v === 'SAN MARTIN 123 · Mz 12, Lote 5 · Río Cuarto · Departamento Río Cuarto' && dato(f, 'Inmueble').fuentes.join() === 'planilla SIA,Catastro'
       && dato(f, 'Cuenta').v === '24-05-0000001/1' && dato(f, 'Cuenta').fuentes.join() === 'planilla SIA'
-      && dato(f, 'Dónde queda').v === 'SAN MARTIN 123 · Mz 12, Lote 5 · Río Cuarto · Departamento Río Cuarto' && dato(f, 'Dónde queda').fuentes.join() === 'planilla SIA,Catastro'
+      && dato(f, 'Matrícula').v === 'sin dato' && !dato(f, 'Matrícula').boton && !dato(f, 'Matrícula').fuentes.length
       && /^RIO CUARTO · edificada/.test(dato(f, 'Parcela').v) && dato(f, 'Parcela').fuentes.join() === 'Catastro'
-      && dato(f, 'Trámite').v === 'ingresó el 14/03/2005, declaró 2 años · INCOMPLETO' && dato(f, 'Trámite').fuentes.join() === 'planilla SIA'
-      && dato(f, 'Inventario').v === 'Solo resolución · cuenta 240500000011' && dato(f, 'Inventario').fuentes.join() === 'inventario', JSON.stringify(f.datos));
-  control(`${et}: la etiqueta dorada, en la resolución que la planilla no registra y el inventario sí`, JSON.stringify(f.datos.filter(x => x.tags.length).map(x => [x.dt, x.tags])) === JSON.stringify([['Resolución', ['no coincide con la planilla']]]), JSON.stringify(f.datos.map(x => [x.dt, x.tags])));
-  control(`${et}: el Registro al lado del resultado: sin cruzar (el Padrón está cargado), con su fuente`, f.reg && f.reg.est === 'Sin cruzar' && f.reg.fuente.join() === 'Padrón del Registro' && f.reg.lado === (ancha ? 'al lado' : 'debajo') && !f.reg.rojo, JSON.stringify(f.reg));
+      && f.datos.filter(x => x.v !== 'sin dato').every(x => x.boton), JSON.stringify(f.datos));
+  control(`${et}: la etiqueta dorada, a la vista, en la resolución que la planilla no registra y el inventario sí`, JSON.stringify(f.datos.filter(x => x.tags.length).map(x => [x.dt, x.tags])) === JSON.stringify([['Resolución', ['no coincide con la planilla']]]), JSON.stringify(f.datos.map(x => [x.dt, x.tags])));
+  control(`${et}: «Más datos», plegado: el trámite y el inventario, con su fuente`, !f.masAbierto && f.mas.map(x => x.dt).join() === 'Trámite,Inventario'
+    && dato({ datos: f.mas }, 'Trámite').v === 'ingresó el 14/03/2005, declaró 2 años · INCOMPLETO' && dato({ datos: f.mas }, 'Trámite').fuentes.join() === 'planilla SIA'
+    && dato({ datos: f.mas }, 'Inventario').v === 'Solo resolución · cuenta 240500000011' && dato({ datos: f.mas }, 'Inventario').fuentes.join() === 'inventario', JSON.stringify(f.mas));
+  let T = await tocarFuentes(pg);
+  control(`${et}: cada dato con fuente la muestra al tocarlo («Fuente: …» debajo, y en el cartel) y la pliega al tocarlo otra vez`, T.n >= 6 && !T.mal.length, `${T.n} datos · ${JSON.stringify(T.mal)}`);
+  await pg.click('#filas tr.det .fi-mas-b'); await pg.waitForTimeout(80);
+  T = await tocarFuentes(pg);
+  control(`${et}: … también los de «Más datos», abierto`, (await leerFicha(pg)).masAbierto && T.n >= 8 && !T.mal.length, `${T.n} · ${JSON.stringify(T.mal)}`);
+  await pg.click('#filas tr.det .fi-mas-b'); await pg.waitForTimeout(80);
+  control(`${et}: el Registro, una etiqueta al lado del resultado: «Sin cruzar» (el Padrón está cargado), sin rojo`, f.reg && f.reg.est === 'Sin cruzar' && f.reg.chip === 'Registro: Sin cruzar' && f.reg.boton && !f.reg.abierto && f.reg.lado === (ancha ? 'al lado' : f.reg.lado) && !f.reg.rojo, JSON.stringify(f.reg));
+  P = await tocarPlg(pg, '.reg-chip');
+  control(`${et}: … que al tocarla muestra su fuente`, P.ve && P.t === 'Fuente: Padrón del Registro.', JSON.stringify(P));
+  control(`${et}: «Lo que sigue» al pie, chico, con una sola acción y su botón con borde: el PDF de la N° 152`, f.alPie
+    && f.sigue === (admin ? 'Lo que sigue: conseguir el PDF de la resolución N° 152' : 'Falta el PDF de la resolución N° 152')
+    && f.sigueNota === 'La planilla no registra resolución; el inventario tiene la N° 152.' && (admin ? JSON.stringify(f.botones) === JSON.stringify([{ t: 'Subir el PDF', sec: true }]) : !f.botones.length), `${f.sigue} / ${f.sigueNota} / ${JSON.stringify(f.botones)}`);
+  // Sin movimiento (la prueba pide «reduce»): la ficha no entra con animación y lo plegado no tiene transición.
+  const MOV = await pg.evaluate(() => { const fi = document.querySelector('#filas tr.det .ficha'), pl = document.querySelector('#filas tr.det .plg');
+    return { anim: getComputedStyle(fi).animationName, trans: getComputedStyle(pl).transitionDuration, alto: getComputedStyle(fi).transitionDuration }; });
+  control(`${et}: con «menos movimiento» pedido, la ficha no se anima y lo plegado abre sin transición`, MOV.anim === 'none' && /^0s(, 0s)*$/.test(MOV.trans) && /^0s(, 0s)*$/.test(MOV.alto), JSON.stringify(MOV));
+  await pg.click('#filas tr.det .fi-i'); await pg.waitForTimeout(80);
+  await pg.click('#filas tr.det .df >> nth=0'); await pg.waitForTimeout(80);
   if (!oscuro || ancha) await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' }));
-  await foto(pg, o, `ficha_inventario_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`);
+  await foto(pg, o, `ficha_estimado_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`);
   control(`${et}: la ficha no se corre de costado`, (await corrido(pg)) <= 0);
-  // Nada de la ficha se sale de su caja (los datos largos se parten).
-  const sale = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det td'); const b = d.getBoundingClientRect();
+  // Nada de la ficha se sale de su caja (los datos largos se parten), con lo plegado abierto.
+  const sale = () => pg.evaluate(() => { const d = document.querySelector('#filas tr.det td'); const b = d.getBoundingClientRect();
     return [...d.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > b.right + 1 || r.left < b.left - 1); }).map(e => e.className || e.tagName).slice(0, 5); });
-  control(`${et}: nada de la ficha se sale de su recuadro`, !sale.length, JSON.stringify(sale));
+  let S = await sale();
+  control(`${et}: nada de la ficha se sale de su recuadro`, !S.length, JSON.stringify(S));
 
   f = await ficha(pg, exp(4));
-  control(`${et}: «Dónde queda» de una leída: el domicilio, el barrio, la manzana y el lote, la localidad y el departamento, de la resolución`,
-    /^BELGRANO 450 · B° ALBERDI · Mz 75, Lote 3 · Villa Maria · Departamento General San Mart/.test(dato(f, 'Dónde queda').v) && dato(f, 'Dónde queda').fuentes.join() === 'resolución, págs. 3 a 5', JSON.stringify(dato(f, 'Dónde queda')));
-  control(`${et}: una leída en el borde: «Elegible, en el borde» en dorado, lleno, «leído», «A 7 meses del corte» y la resolución con sus páginas como fuente`,
+  control(`${et}: «Inmueble» de una leída: el domicilio, el barrio, la manzana y el lote, la localidad y el departamento, de la resolución`,
+    /^BELGRANO 450 · B° ALBERDI · Mz 75, Lote 3 · Villa Maria · Departamento General San Mart/.test(dato(f, 'Inmueble').v) && dato(f, 'Inmueble').fuentes.join() === 'resolución, págs. 3 a 5', JSON.stringify(dato(f, 'Inmueble')));
+  control(`${et}: una leída en el borde: «Elegible, en el borde» en dorado, lleno, «leído»; en el ⓘ, «A 7 meses del corte» y la resolución con sus páginas como fuente`,
     f.res === 'Elegible, en el borde' && /\brc-b\b/.test(f.caja) && /\brc-leido\b/.test(f.caja) && f.cert === 'leído' && f.fecha === 'Posee desde 06/2005 · corte 01/01/2006'
-      && f.nota === 'A 7 meses del corte' && f.notaFuente.join() === 'resolución, págs. 3 a 5' && /tomo_inventado\.pdf/.test(f.notaTitulo), `${f.res} · ${f.caja} · ${f.fecha} · ${f.nota} · ${f.notaFuente} · ${f.notaTitulo}`);
+      && f.nota === 'A 7 meses del corte.' && f.notaFuente.join() === 'resolución, págs. 3 a 5' && /tomo_inventado\.pdf/.test(f.notaDet) && /solo la antigüedad de la posesión$/.test(f.i.texto), `${f.res} · ${f.caja} · ${f.fecha} · ${f.nota} · ${f.notaFuente} · ${f.notaDet}`);
+  control(`${et}: … su línea de tiempo: la posesión (06/2005, según la resolución), el corte y la resolución que ordena la inscripción`,
+    JSON.stringify(f.tl.map(x => [x.cls, x.f, x.t, x.fuente])) === JSON.stringify([['ev-pos', '2005', 'Empieza la posesión · 06/2005 · según la resolución', 'resolución, págs. 3 a 5'],
+      ['ev-corte', '2006', 'Corte del criterio · 01/01/2006', ''], ['ev-res', '2020', 'Resolución N° 304 · ordena la inscripción', 'resolución, págs. 3 a 5']]), JSON.stringify(f.tl));
   control(`${et}: … su resolución y su cuenta, con la resolución como fuente`, dato(f, 'Resolución').v === 'N° 304 del 14/08/2020 · ordena la inscripción' && dato(f, 'Resolución').fuentes.join() === 'resolución, págs. 3 a 5'
     && dato(f, 'Cuenta').fuentes.join() === 'resolución, págs. 3 a 5', JSON.stringify([dato(f, 'Resolución'), dato(f, 'Cuenta')]));
-  control(`${et}: … en el Registro, «No figura en el Padrón», sin decir «no inscripta»: el cruce es por nombre`, f.reg.est === 'No figura en el Padrón' && f.reg.det === 'el cruce es por nombre: no prueba que no esté inscripta'
-    && f.reg.fuente.join() === 'Padrón del Registro' && !f.reg.rojo, JSON.stringify(f.reg));
-  control(`${et}: … y lo que sigue es controlarla contra el PDF, con su botón${admin ? ' (con borde: el lleno es «Guardar»)' : ''}`,
-    f.sigue === (admin ? 'Lo que sigue: controlarla contra el PDF' : 'Falta controlarla contra el documento') && f.botones.join() === 'Ver la resolución original' && f.control === admin, `${f.sigue} / ${f.botones.join()}`);
-  if (ancha && !oscuro) { await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_leida_${rol}_${ancho}`); }
+  control(`${et}: … en el Registro, «No figura», y al tocarlo, que el cruce es por nombre (no dice «no inscripta»), sin rojo`, f.reg.est === 'No figura'
+    && f.reg.det === 'El nombre no aparece en el Padrón; el cruce es por nombre: no prueba que no esté inscripta. Fuente: Padrón del Registro.' && !f.reg.rojo, JSON.stringify(f.reg));
+  control(`${et}: … lo que sigue, al pie, es controlarla contra el PDF, con su botón con borde (el lleno es «Guardar»)${admin ? '; el control, debajo' : ''}`,
+    f.sigue === (admin ? 'Lo que sigue: controlarla contra el PDF' : 'Falta controlarla contra el documento') && JSON.stringify(f.botones) === JSON.stringify([{ t: 'Ver la resolución original', sec: true }]) && f.control === admin && f.controlAlPie && f.alPie, `${f.sigue} / ${JSON.stringify(f.botones)}`);
+  if (ancha) {
+    // Con el teclado: Tab llega a la fuente de un dato y Enter la despliega; la etiqueta del Registro se abre con Espacio.
+    await pg.focus('#filas tr.det dl.ficha-datos button.df'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(80);
+    const k1 = await pg.$eval('#filas tr.det dl.ficha-datos button.df', e => e.getAttribute('aria-expanded'));
+    await pg.focus('#filas tr.det .reg-chip'); await pg.keyboard.press(' '); await pg.waitForTimeout(80);
+    const k2 = await pg.$eval('#filas tr.det .reg-chip', e => e.getAttribute('aria-expanded'));
+    control(`${et}: con el teclado, Enter despliega la fuente de un dato y Espacio el Registro`, k1 === 'true' && k2 === 'true', `${k1} · ${k2}`);
+    if (!oscuro) { await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_leida_borde_${rol}_${ancho}`); }
+  }
+  if (!ancha) { await pg.click('#filas tr.det .fi-i'); await pg.click('#filas tr.det .reg-chip'); await pg.waitForTimeout(80); await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_leida_borde_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`); }
+  S = await sale();
+  control(`${et}: la ficha de la leída tampoco se sale de su recuadro`, !S.length && (await corrido(pg)) <= 0, JSON.stringify(S));
   f = await ficha(pg, exp(5));
-  control(`${et}: una controlada: la tilde en la marca, «controlado», «Controlada a mano» en la resolución y «Sin pendientes»`,
+  control(`${et}: varios rogantes: todos en la franja del nombre`, f.nombre === 'Juan PÉREZ (INVENTADO) y Ana María del Carmen ROMERO (INVENTADA)', f.nombre);
+  control(`${et}: una controlada: la tilde en la marca, «controlado», «controlada a mano» en la resolución y «Sin pendientes»`,
     /\brc-controlado\b/.test(f.caja) && f.marca === '✓' && f.cert === 'controlado' && /· controlada a mano$/.test(dato(f, 'Resolución').v) && f.sigue === 'Sin pendientes' && /\bls-nada\b/.test(f.sigueCls), `${f.caja} · ${f.marca} · ${dato(f, 'Resolución').v} · ${f.sigue}`);
   control(`${et}: … la matrícula con su fuente, y el Registro: «Inscripta», con el diario y que el cruce es por nombre`, dato(f, 'Matrícula').v === '765432' && dato(f, 'Matrícula').fuentes.join() === 'resolución'
-    && f.reg.est === 'Inscripta' && f.reg.det === 'diario 9004 · cruce por nombre' && f.reg.fuente.join() === 'Padrón del Registro' && !f.reg.rojo, JSON.stringify([dato(f, 'Matrícula'), f.reg]));
-  if (!oscuro || ancha) { await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_controlada_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`); }
+    && f.reg.est === 'Inscripta' && f.reg.det === 'Diario 9004 · cruce por nombre. Fuente: Padrón del Registro.' && !f.reg.rojo, JSON.stringify([dato(f, 'Matrícula'), f.reg]));
+  control(`${et}: … su línea de tiempo termina con la inscripción (2021, diario 9004, del Padrón)`, f.tl.map(x => x.cls).join() === 'ev-pos,ev-corte,ev-res,ev-insc' && f.tl[0].t === 'Empieza la posesión · 03/1990 · según la resolución'
+    && JSON.stringify([f.tl[3].f, f.tl[3].t, f.tl[3].fuente]) === JSON.stringify(['2021', 'Inscripta · diario 9004', 'Padrón del Registro']), JSON.stringify(f.tl));
+  control(`${et}: … y en «Más datos», los rogantes con su DNI`, dato({ datos: f.mas }, 'Rogantes').v === 'PÉREZ, JUAN (INVENTADO) (DNI 99000001), ROMERO, ANA MARÍA DEL CARMEN (INVENTADA) (sin DNI)' && dato({ datos: f.mas }, 'Rogantes').fuentes.join() === 'resolución', JSON.stringify(f.mas));
+  if (!oscuro || ancha) { await pg.click('#filas tr.det .reg-chip'); await pg.waitForTimeout(80); await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_controlada_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`); }
   f = await ficha(pg, exp(9));
-  control(`${et}: el Registro de una provisoria: «Provisoria», con el diario`, f.reg.est === 'Provisoria' && f.reg.det === 'diario 9005 · cruce por nombre' && !f.reg.rojo, JSON.stringify(f.reg));
+  control(`${et}: el Registro de una provisoria: «Provisoria», con el diario`, f.reg.est === 'Provisoria' && f.reg.det === 'Diario 9005 · cruce por nombre. Fuente: Padrón del Registro.' && !f.reg.rojo, JSON.stringify(f.reg));
   f = await ficha(pg, exp(3));
-  control(`${et}: el Registro de una ambigua: «Ambigua», por qué y las candidatas; la resolución que registra la planilla, sin leer`, f.reg.est === 'Ambigua' && f.reg.det === 'el nombre aparece más de una vez · diario 9002 (inscripta), diario 9003 (provisoria)'
-    && !f.reg.rojo && dato(f, 'Resolución').v === 'N° 203 del 04/05/2015 · sin leer' && dato(f, 'Resolución').fuentes.join() === 'planilla SIA', JSON.stringify([f.reg, dato(f, 'Resolución')]));
+  control(`${et}: el Registro de una ambigua: «Ambigua», por qué y las candidatas; la resolución que registra la planilla, sin leer, también en la línea de tiempo`,
+    f.reg.est === 'Ambigua' && f.reg.det === 'El nombre aparece más de una vez · diario 9002 (inscripta), diario 9003 (provisoria). Fuente: Padrón del Registro.' && !f.reg.rojo
+      && dato(f, 'Resolución').v === 'N° 203 del 04/05/2015 · sin leer' && dato(f, 'Resolución').fuentes.join() === 'planilla SIA'
+      && f.tl.some(x => x.cls === 'ev-res' && x.f === '2015' && x.t === 'Resolución N° 203 · sin leer' && x.fuente === 'planilla SIA'), JSON.stringify([f.reg, dato(f, 'Resolución'), f.tl]));
   f = await ficha(pg, exp(6));
   control(`${et}: el PDF sin leer: «Sin fecha», hueco, «PDF sin leer» y lo que sigue es leerla`, f.res === 'Sin fecha' && /\brc-sinLeer\b/.test(f.caja) && f.cert === 'PDF sin leer' && f.sigue === (admin ? 'Lo que sigue: leer la resolución' : 'Falta leer la resolución')
-    && f.nota === 'el texto del PDF no alcanzó', `${f.res} · ${f.caja} · ${f.sigue} · ${f.nota}`);
+    && f.nota === 'El texto del PDF no alcanzó.', `${f.res} · ${f.caja} · ${f.sigue} · ${f.nota}`);
+  control(`${et}: … y la línea de tiempo lo dice en un renglón: sin fecha de posesión`, f.tl[0].cls === 'ev-sin' && f.tl[0].t === 'Sin fecha de posesión · el texto del PDF no alcanzó' && f.tl.map(x => x.cls).join() === 'ev-sin,ev-corte,ev-res', JSON.stringify(f.tl));
+  if (!oscuro || ancha) { await pg.click('#filas tr.det .fi-i'); await pg.waitForTimeout(80); await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_sin_fecha_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`); }
   f = await ficha(pg, exp(2));
   control(`${et}: sin resolución en la planilla ni en el inventario: «Nada por ahora», sin botón`, f.sigue === 'Nada por ahora: todavía no hay resolución' && !f.botones.length && dato(f, 'Resolución').v === 'todavía no hay', f.sigue);
-  control(`${et}: … y el Registro dice que no hay nada que inscribir, aunque el nombre figure (puede ser un homónimo)`, f.reg.est === 'Sin resolución' && /nada que inscribir; el nombre figura en el Padrón \(puede ser un homónimo\)/.test(f.reg.det) && f.reg.fuente.join() === 'planilla SIA', JSON.stringify(f.reg));
+  control(`${et}: … y el Registro dice que no hay nada que inscribir, aunque el nombre figure (puede ser un homónimo); sin la inscripción en la línea de tiempo`,
+    f.reg.est === 'Sin resolución' && f.reg.det === 'Nada que inscribir; el nombre figura en el Padrón (puede ser un homónimo). Fuente: planilla SIA.' && !f.reg.rojo && !f.tl.some(x => x.cls === 'ev-insc'), JSON.stringify(f.reg));
   f = await ficha(pg, exp(7));
-  control(`${et}: un archivado: «Trámite archivado», hueco, «no se cuenta» y no se evalúa`, f.res === 'Trámite archivado' && /\brc-x\b/.test(f.caja) && f.nota === 'no se evalúa' && f.notaFuente.join() === 'planilla SIA' && !f.aclara, `${f.res} · ${f.nota}`);
-  control(`${et}: … y en el Registro, «No se cuenta» (no «no figura»)`, f.reg.est === 'No se cuenta' && f.reg.det === 'trámite archivado' && !f.reg.rojo, JSON.stringify(f.reg));
+  control(`${et}: un archivado: «Trámite archivado», hueco, «no se cuenta» al lado (el ⓘ) y no se evalúa`, f.res === 'Trámite archivado' && /\brc-x\b/.test(f.caja) && /no se cuenta$/.test(f.i.texto) && f.nota === 'No se evalúa.' && f.notaFuente.join() === 'planilla SIA'
+    && f.aclara === 'La planilla de trámites lo registra como trámite archivado: no se cuenta como elegible ni como no elegible.', `${f.res} · ${f.i.texto} · ${f.nota} · ${f.aclara}`);
+  control(`${et}: … en el Registro, «no se cuenta» (no «no figura»), y en la línea de tiempo, sin el corte`, f.reg.est === 'no se cuenta' && f.reg.det === 'Trámite archivado. Fuente: planilla SIA.' && !f.reg.rojo
+    && f.tl.map(x => x.cls).join() === 'ev-pos ev-est,ev-tram', JSON.stringify([f.reg, f.tl]));
   // Ninguna ficha dice "aplicable", "posesión acreditada" ni da lo estimado por firme.
   const textos = await pg.evaluate(() => document.getElementById('filas').textContent);
   control(`${et}: la ficha no dice «aplicable» ni «posesión acreditada»`, !/(?<!no )aplicable|posesión acreditada/i.test(textos));
@@ -421,6 +526,35 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   await pg.context().close();
 }
 
+/**
+ * Con movimiento (lo común): la ficha entra de a poco (opacidad y 6 px) y se abre sin salto, y lo plegado abre y cierra
+ * suave: a mitad de camino tiene un alto intermedio. Mide en el navegador, con los tiempos del CSS (.2 s y .26 s).
+ */
+async function movimiento(nav) {
+  const pg = await abrir(nav, { rol: 'admin', D: datos(registros()), ancho: 1360, oscuro: false, movimiento: true });
+  await pg.fill('#buscar', exp(4)); await pg.waitForTimeout(450);
+  const M = await pg.evaluate(async () => {
+    const espera = ms => new Promise(res => setTimeout(res, ms));
+    document.querySelector('#filas tr.fila').click();
+    const fi = document.querySelector('#filas tr.det .ficha'), cs = getComputedStyle(fi);
+    const r = { anim: cs.animationName, dur: cs.animationDuration, interp: CSS.supports('interpolate-size', 'allow-keywords') };
+    await espera(80); r.medio = fi.getBoundingClientRect().height;
+    await espera(450); r.final = fi.getBoundingClientRect().height;
+    const b = document.querySelector('#filas tr.det .fi-i'), c = document.getElementById(b.getAttribute('aria-controls'));
+    b.click(); await espera(110); r.abreMedio = c.getBoundingClientRect().height;
+    await espera(400); r.abierto = c.getBoundingClientRect().height; r.trans = getComputedStyle(c).transitionDuration;
+    b.click(); await espera(110); r.cierraMedio = c.getBoundingClientRect().height; r.cierraVis = getComputedStyle(c).visibility;
+    await espera(400); r.cerrado = c.getBoundingClientRect().height; r.cerradoVis = getComputedStyle(c).visibility;
+    return r;
+  });
+  control('con movimiento: la ficha entra de a poco (opacidad y 6 px, .2 s)', M.anim === 'fichaEntra' && M.dur === '0.2s', JSON.stringify(M));
+  control('con movimiento: la ficha se abre sin salto (a mitad de camino tiene un alto intermedio)', M.interp && M.medio > 0 && M.medio < M.final - 20, `${M.medio} de ${M.final}`);
+  control('con movimiento: el ⓘ abre suave y cierra suave (.26 s), y cerrado no se ve', /^0\.26s/.test(M.trans) && M.abreMedio > 0 && M.abreMedio < M.abierto - 5 && M.cierraMedio > 0 && M.cierraMedio < M.abierto && M.cierraVis === 'visible'
+    && M.cerrado === 0 && M.cerradoVis === 'hidden', JSON.stringify(M));
+  control('con movimiento: sin errores de JavaScript', !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
+  await pg.context().close();
+}
+
 (async () => {
   const o = opciones();
   const pw = cargarPlaywright();
@@ -432,6 +566,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
       if (rol === 'veedor' && (ancho === 390 && oscuro)) continue;
       await recorrido(nav, o, { rol, ancho, oscuro });
     }
+    await movimiento(nav);
   } catch (e) { control('la prueba terminó sin un error inesperado', false, e.stack); }
   finally { await nav.close(); }
   const mal = resultados.filter(r => !r.ok);
