@@ -1146,6 +1146,27 @@ a.sp-parte:focus-visible{outline:2px solid var(--foco);outline-offset:1px}
 details.sp-como{font-size:13px;color:var(--texto2)}
 details.sp-como>summary{cursor:pointer;color:var(--acento);font-weight:600;width:max-content;max-width:100%}
 details.sp-como ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;line-height:1.45}
+/* Contra el disco: lo leído por texto en el disco, sin controlar, debajo del acierto de los PDF cargados. Dos cifras (la
+   muestra al azar y todo lo leído), los que cambian de lado del corte (abren la lista) y la diferencia en años, en
+   barras: a la izquierda la planilla da una posesión más vieja; en el medio, el mismo año; a la derecha, más nueva. */
+.sp-disco{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--linea);padding-top:16px}
+.sp-dh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:0;font-size:15px;font-weight:700}
+.sp-dh .ico{width:18px;height:18px;color:var(--acento)}
+.sp-dt{font-size:12.5px;font-weight:600;color:var(--texto2);border:1px dashed var(--linea2);border-radius:999px;padding:1px 8px}
+.sp-dcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sp-dc{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--linea);border-radius:var(--r3);min-width:0}
+.sp-dn{font-size:24px;font-weight:800;line-height:1.1;letter-spacing:-.01em;color:var(--texto)}
+.sp-dn.sp-todavia{font-size:14px;line-height:1.3;color:var(--texto2)}
+.sp-dc span{font-size:12.5px;line-height:1.4;color:var(--texto2)}
+.sp-dl{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:13.5px;line-height:1.5}
+.sp-dl .ico{width:18px;height:18px;flex:none;margin-top:1px;color:var(--texto2)}
+.sp-dif{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;align-items:end;height:92px}
+.sp-db{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;height:100%;min-width:0}
+.sp-db i{display:block;width:100%;min-height:2px;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--acento) 45%,transparent)}
+.sp-db.sp-igual i{background:var(--acento)}
+.sp-db b{font-size:11.5px;font-weight:700;color:var(--texto)}
+.sp-dx{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;font-size:10.5px;line-height:1.2;text-align:center;color:var(--texto2);border-top:1px solid var(--linea2);padding-top:4px}
+.sp-dlados{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--texto2)}
 .sp-cab{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px 12px}
 .sp-cab span{font-size:13px;color:var(--texto2)}
 ol.sp-pedir{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
@@ -1821,7 +1842,10 @@ details.con-cuidado .acciones{margin-top:12px}
       </section>
       <div class="sp-borde" id="siaBorde"></div>
       <div class="sp-fila">
-        <section class="sp-tarjeta" id="siaCreer" aria-labelledby="hCreer"><h2 id="hCreer">¿Cuánto acierta la planilla?</h2><div class="sp-creer" id="siaCreerCuerpo"></div></section>
+        <section class="sp-tarjeta" id="siaCreer" aria-labelledby="hCreer"><h2 id="hCreer">¿Cuánto acierta la planilla?</h2><div class="sp-creer" id="siaCreerCuerpo"></div>
+          <!-- Contra el disco: la resolución leída por texto en el disco de SIPO, sin controlar (solo el administrador en la web;
+               lo dibuja pintarPvd con lo que devuelve window.PIERRI_WEB.disco.planilla()). -->
+          <div class="sp-disco oculto" id="siaDisco" aria-labelledby="hDisco"></div></section>
         <section class="sp-tarjeta" id="siaPedir" aria-labelledby="hPedir"><div class="sp-cab"><h2 id="hPedir">Pedir los PDF</h2></div>
           <ol class="sp-pedir" id="siaPedirCuerpo"></ol>
           <div class="acciones"><button id="btnSIALista" class="ic" title="Un archivo que abre Excel, sin nombres ni DNI: para pedir los PDF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg><span>Bajar la lista</span></button></div>
@@ -1891,6 +1915,7 @@ details.con-cuidado .acciones{margin-top:12px}
           <div class="caja-f caja-res" id="masFiltros">
             <div class="grupo"><label for="fRes">Resolución</label><select id="fRes" title="Con resolución: leída, o registrada en la planilla de trámites o en el inventario. Sin resolución: no la registran ni la planilla ni el inventario"><option value="">Con o sin</option><option value="CON_RESOLUCION">Con resolución</option><option value="SIN_RESOLUCION">Sin resolución</option></select></div>
             <div class="grupo"><label for="fTram">Trámite</label><select id="fTram" title="Suspendido: por la planilla de trámites o por la resolución que lo suspende. Ninguno se cuenta"><option value="">Cualquiera</option><option value="SUSPENDIDO">Suspendido</option><option value="ANULADO_ARCHIVADO">Anulado o archivado</option></select></div>
+            <div class="grupo oculto" id="grupoPvd"><label for="fPvd">Planilla contra el disco</label><select id="fPvd" title="La resolución leída por texto en el disco, sin controlar, contra la estimación de la planilla, con el criterio configurado"><option value="">Cualquiera</option><option value="CAMBIA">Cambia el resultado</option><option value="PL_ELEGIBLE">La planilla, elegible; el disco, no</option><option value="PL_NO_ELEGIBLE">La planilla, no elegible; el disco, sí</option></select></div>
             <div class="grupo"><label for="fInsc">Registro</label><select id="fInsc"><option value="">Cualquiera</option><option value="INSCRIPTA">Inscripta</option><option value="TRABADA">Provisoria u observada</option><option value="NO_FIGURA_EN_PADRON">No figura en el Padrón</option><option value="AMBIGUO">Ambigua</option><option value="SIN_RESOLUCION">Sin resolución según la planilla</option><option value="SIN">Sin cruzar</option></select></div>
             <div class="anios-f"><div class="grupo"><label for="fAnioD">Resolución: desde</label><select id="fAnioD"><option value="">—</option></select></div>
             <div class="grupo"><label for="fAnioH">hasta</label><select id="fAnioH"><option value="">—</option></select></div></div>
@@ -3148,7 +3173,9 @@ function navReemplazar(v){
  * suma un «atrás»); los pasos siguen siendo los de NAV.
  */
 const DIR = { lista: false };   // la dirección se reescribe recién después de la primera pantalla (la inicial la lee ir())
-const DIR_SEL = [['dep', 'fDep'], ['loc', 'fLoc'], ['sec', 'fSec'], ['reg', 'fInsc'], ['desde', 'fAnioD'], ['hasta', 'fAnioH'], ['tram', 'fTram']];
+// La planilla contra el disco (ver pintarPvd): lo que devolvió pierri_web.js y, por expediente, de qué lado cambia.
+const PVD_T = { datos: null, mapa: new Map(), tarea: 0, cargado: false, espera: null };
+const DIR_SEL = [['dep', 'fDep'], ['loc', 'fLoc'], ['sec', 'fSec'], ['reg', 'fInsc'], ['desde', 'fAnioD'], ['hasta', 'fAnioH'], ['tram', 'fTram'], ['pvd', 'fPvd']];
 const DIR_ORDEN = ['expediente', 'rogante', 'posee_desde', 'clasif', 'localidad', 'manzana', 'fuente', 'cargado', 'paso'];
 /** La dirección de una pantalla: «#resumen», o «#expedientes?…» con los filtros puestos. */
 function hashDe(v){
@@ -3161,7 +3188,7 @@ function consultaFiltros(){
   for(const g of ['origen', 'lect', 'ctrl']) if(F[g]) q.set(g, F[g]);
   if(F.paso) q.set('paso', F.paso.slice(5));
   if(F.res) q.set('resol', F.res);
-  for(const [k, id] of DIR_SEL){ const e = $(id); if(e && e.value) q.set(k, e.value); }
+  for(const [k, id] of DIR_SEL){ const e = $(id); if(e && e.value && (id !== 'fPvd' || puedeDocsFicha())) q.set(k, e.value); }
   if($('fSinUbicar').checked) q.set('sinmapa', '1');
   if(orden.k !== 'localidad' || !orden.asc) q.set('orden', orden.k + (orden.asc ? '' : ',desc'));
   const t = q.toString().replace(/%2C/gi, ',');
@@ -3178,7 +3205,7 @@ function filtrosDeDireccion(t){
   // Cada lugar se busca entre las opciones que dejó el anterior (departamento › localidad › sección), también sin tildes
   // ni mayúsculas («RIO CUARTO» encuentra «RÍO CUARTO»). Lo que no está se pone igual (un enlace de antes de una carga).
   for(const [k, id] of DIR_SEL){ const x = q.get(k), s = $(id); if(!x || !s) continue;
-    const fijo = id === 'fInsc' || id === 'fTram';
+    const fijo = id === 'fInsc' || id === 'fTram' || id === 'fPvd';
     if(registros.length && !fijo) poblarFiltros();
     const op = [...s.options].find(o => o.value === x) || [...s.options].find(o => o.value && P.normalizarTexto(o.value) === P.normalizarTexto(x));
     if(op) s.value = op.value; else if(!fijo){ s.add(new Option(x, x)); s.value = x; } }   // el Registro y el Trámite tienen sus opciones fijas
@@ -4823,7 +4850,7 @@ const eligLista = (e = F.elig) => !e || e === 'TODOS' ? [] : String(e).split(','
 const unirElig = l => { const a = ORDEN_ELIG.filter(x => l.includes(x)); return a.length ? a.join(',') : 'TODOS'; };
 /** El nombre de lo elegido en Resultado, para el título de la lista y el panel: «elegibles o en el borde». t: [singular, plural] de cada uno. */
 const nombreElig = (t, e = F.elig) => { const l = eligLista(e).map(x => t[x]).filter(Boolean); return l.length ? [l.map(x => x[0]).join(' o '), l.map(x => x[1]).join(' o ')] : null; };
-const IDS_FILTRO = ['fDep','fLoc','fSec','fInsc','fAnioD','fAnioH','fTram'];
+const IDS_FILTRO = ['fDep','fLoc','fSec','fInsc','fAnioD','fAnioH','fTram','fPvd'];
 const CHIPS = '#filtros .chip[data-f]';
 function marcarChips(){
   document.querySelectorAll(CHIPS).forEach(x => { const f = x.dataset.f, g = GRUPO_DE[f];
@@ -4850,6 +4877,7 @@ function etiquetasPuestas(){
   if($('fSec').value) et.push(['fSec', 'Sección catastral: ' + sel('fSec')]);
   if($('fInsc').value) et.push(['fInsc', 'Registro: ' + sel('fInsc').toLowerCase()]);
   if($('fTram').value) et.push(['fTram', 'Trámite: ' + sel('fTram').toLowerCase()]);
+  if($('fPvd').value && puedeDocsFicha()) et.push(['fPvd', 'Planilla contra el disco: ' + sel('fPvd').toLowerCase()]);
   if($('fAnioD').value || $('fAnioH').value) et.push(['anios', 'Resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…')]);
   if($('fSinUbicar').checked) et.push(['fSinUbicar', 'No están en el mapa']);
   if(localidadSel) et.push(['loc', localidadSel]);
@@ -4877,7 +4905,7 @@ $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[da
   else if(q === 'fLoc'){ $('fLoc').value = ''; $('fSec').value = ''; }
   else if(q === 'anios'){ $('fAnioD').value = ''; $('fAnioH').value = ''; }
   else if(q === 'fSinUbicar') $('fSinUbicar').checked = false;
-  else if(q === 'fSec' || q === 'fInsc' || q === 'fTram') $(q).value = '';
+  else if(q === 'fSec' || q === 'fInsc' || q === 'fTram' || q === 'fPvd') $(q).value = '';
   else F[q] = null;
   marcarChips(); filtrar(); });
 function ponerFiltro(f){
@@ -4957,6 +4985,7 @@ let esperaBusqueda = null;
 $('buscar').addEventListener('input', () => { guardados = null; clearTimeout(esperaBusqueda); esperaBusqueda = setTimeout(() => { pagina = 0; pintarFiltrado(); }, 200); });
 /** Lo que hay elegido en los desplegables y el buscador, leído una sola vez por dibujo (no en cada una de las filas). */
 function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec: $('fSec').value, insc: $('fInsc').value, tram: $('fTram').value, sinUbic: $('fSinUbicar').checked,
+  pvd: puedeDocsFicha() ? $('fPvd').value : '',
   aD: Number($('fAnioD').value), aH: Number($('fAnioH').value), q: palabrasBusca($('buscar').value) }; }
 /**
  * Lo escrito en el buscador, en palabras: cada una tiene que estar, en cualquier orden y sin importar mayúsculas ni tildes
@@ -5011,6 +5040,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
   // Trámite: los suspendidos (para retomarlos), o los anulados o archivados.
   if(fv.tram && (fv.tram === 'SUSPENDIDO' ? !suspendido(d) : !cerrado(d) || suspendido(d))) return false;
   if(fv.insc && estadoInsc(d) !== fv.insc) return false;   // un trámite anulado o archivado ('CERRADO') no entra en ninguna
+  if(fv.pvd && !pasaPvd(d, fv.pvd)) return false;   // la planilla contra el disco: los que cambian de lado del corte
   const ar = Number(d.resolucion_anio);
   if(fv.aD && !(ar >= fv.aD)) return false;
   if(fv.aH && !(ar <= fv.aH)) return false;
@@ -5056,6 +5086,9 @@ function pintarFiltrado(){
   // "Resolución" (con o sin) es de la planilla: sin ella (el kit, el modo suelto) todo es una resolución, y no aparece.
   $('fRes').closest('.grupo').classList.toggle('oculto', !hayPlan && !F.res);
   $('fTram').closest('.grupo').classList.toggle('oculto', !hayCerrados && !$('fTram').value);
+  // «Planilla contra el disco»: solo el administrador en la web, con algo que cambia (o puesto).
+  $('grupoPvd').classList.toggle('oculto', !puedeDocsFicha() || !((PVD_T.datos && PVD_T.datos.cambian.length) || $('fPvd').value));
+  if(fv.pvd && !PVD_T.cargado) pedirPvd();
   pintarEtiquetas(); pintarAclaraExp();
   pintarTabla(); if(mapaVisible()) pintarMapa();
   dirActualizar();
@@ -7307,7 +7340,7 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-ubic
  */
 function abrirLista(filtros){ return conPaso(() => {
   guardados = null; vaciarFiltros();
-  for(const x of String(filtros).split('+')){ if(x.startsWith('INSC:')) $('fInsc').value = x.slice(5); else if(x.startsWith('TRAM:')) $('fTram').value = x.slice(5); else ponerFiltro(x); }
+  for(const x of String(filtros).split('+')){ if(x.startsWith('INSC:')) $('fInsc').value = x.slice(5); else if(x.startsWith('TRAM:')) $('fTram').value = x.slice(5); else if(x.startsWith('PVD:')) $('fPvd').value = x.slice(4); else ponerFiltro(x); }
   marcarChips(); pagina = 0; pintarFiltrado(); ir('expedientes');
 }); }
 /**
@@ -7392,6 +7425,7 @@ function pintarPlanilla(){
       <li>La muestra al azar es 1 de cada 200 expedientes, elegidos por una cuenta fija sobre su número${mu.expedientes ? `: en esta planilla son ${miles(mu.expedientes)}, y ${plural(mu.leidas || 0, 'tiene', 'tienen')} la resolución leída` : ''}.</li>
       <li>Hasta 30 comparadas se muestra «x de y», sin porcentaje.</li>
       ${dif != null ? `<li>Diferencia típica en el año de la posesión: ${plural(dif, 'año', 'años')}.</li>` : ''}</ul></details>`;
+  pintarPvd(); pedirPvd();
   // PEDIR LOS PDF: en un orden fijo, el mismo de la lista que se baja (paraPedir). El para qué sale de PARA_QUE.
   const g = paraPedir(), total = g.reduce((a, x) => a + x.length, 0);
   const paraQue = i => { const t = PARA_QUE[i].slice(PARA_QUE[i].indexOf(': ') + 2); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -7415,6 +7449,58 @@ function pintarPlanilla(){
       .concat(porInsc.SIN ? [parte('SIN', 'sin nombre para cruzar', 'sin nombre para cruzar')] : []).join(' · ')
     + `. El cruce es por nombre: antes de dar uno por no inscripto, falta confirmarlo.${puedeCargar() ? ' <a href="#" data-ir="cargar">Más en Cargar y cruzar</a>' : ''}`;
 }
+/*
+ * LA PLANILLA CONTRA EL DISCO (solo el administrador en la web, con la planilla y con lo mirado del disco): la resolución
+ * leída por texto en el disco de SIPO, sin controlar, contra la estimación de la planilla, con el criterio configurado
+ * (PierriSIA.compararConDisco, en pierri_web.js). Se pide al dibujar la Planilla y cada vez que el disco avisa que cambió
+ * (lo que trae del sistema, lo que se mira); no cambia ningún resultado. Los que cambian de lado del corte quedan acá, en
+ * la memoria de la página, para el filtro «Planilla contra el disco» de Expedientes (pvd= en la dirección: nunca los
+ * expedientes).
+ */
+async function pedirPvd(){
+  const pl = resumenSrv.planilla || {};
+  if(!puedeDocsFicha() || !discoWeb().planilla || !pl.cargada) return;
+  const yo = ++PVD_T.tarea; let x = null;
+  try{ x = await discoWeb().planilla(); }catch(e){ x = null; }
+  if(yo !== PVD_T.tarea) return;
+  const antes = JSON.stringify(PVD_T.datos);
+  PVD_T.cargado = true; PVD_T.datos = x; PVD_T.mapa = new Map(((x && x.cambian) || []).map(c => [c.expediente, c.de]));
+  if(antes === JSON.stringify(x)) return;
+  pintarPvd();
+  if($('fPvd').value || !$('grupoPvd').classList.contains('oculto') !== !!(x && x.cambian.length)) pintarFiltrado();
+}
+/** ¿El expediente cambia de lado del corte? v: CAMBIA (cualquiera de los dos), PL_ELEGIBLE o PL_NO_ELEGIBLE. */
+function pasaPvd(d, v){
+  const S = window.PierriSIA, de = S && PVD_T.mapa.get(S.canonExpediente(d.expediente));
+  return !!de && (v === 'CAMBIA' || (v === 'PL_ELEGIBLE' ? de === 'planilla_elegible' : de === 'planilla_no_elegible'));
+}
+// Lo que avisa el disco (lo traído del sistema, lo mirado): se vuelve a contar, como mucho cada 3 segundos.
+window.addEventListener('pierri-disco', () => {
+  if(!PVD_T.cargado || PVD_T.espera || (vistaActual() !== 'planilla' && !$('fPvd').value)) return;
+  PVD_T.espera = setTimeout(() => { PVD_T.espera = null; pedirPvd(); }, 3000);
+});
+/** El bloque «Contra el disco», debajo del acierto de los PDF cargados: corto, solo cifras. */
+function pintarPvd(){
+  const caja = $('siaDisco'), x = PVD_T.datos;
+  if(!puedeDocsFicha() || !x || !(x.lecturas || x.sinGuardar)){ caja.classList.add('oculto'); caja.innerHTML = ''; return; }
+  const mu = x.muestra, to = x.todo, pocas = ' Todavía son pocas.';
+  // La misma regla que el acierto de arriba: hasta 30, «x de y»; desde 31, el porcentaje.
+  const cifra = (M, rot, sub) => `<div class="sp-dc"><b class="sp-dn${M.comparadas ? '' : ' sp-todavia'}">${M.comparadas > 30 ? `${Math.round(M.coinciden / M.comparadas * 100)} %` : M.comparadas ? `${miles(M.coinciden)} de ${miles(M.comparadas)}` : 'Todavía no se puede medir'}</b>`
+    + `<span><b>${rot}</b>${M.comparadas > 30 ? ` · de ${miles(M.comparadas)}` : ''}. ${sub}</span></div>`;
+  const cambia = (k, uno, txt) => { const n = to.cambia[k]; return n ? `<a href="#" data-pvd="${uno}" title="Ver cuáles son en Expedientes"><b>${miles(n)}</b> ${txt}</a>` : `<b>0</b> ${txt}`; };
+  const max = Math.max(1, ...to.tramos.map(t => t.n)), signo = n => n > 0 ? '+' + miles(n) : n < 0 ? '−' + miles(-n) : '0';
+  const corto = t => t.t === 'igual año' ? '0' : t.t === 'más de 10' ? '>10' : t.t.replace(' a ', '–');
+  caja.innerHTML = `<h3 class="sp-dh" id="hDisco">${ico('resol')}Contra el disco <span class="sp-dt">leído por texto, sin controlar</span></h3>
+    <div class="sp-dcs">${cifra(mu, 'en la muestra al azar', mu.comparadas ? (mu.comparadas < 30 ? pocas.trim() : 'Es la que vale.') : `Ninguno de sus expedientes tiene la resolución leída en el disco.`)}${cifra(to, 'en todo lo mirado', 'No es al azar.')}</div>
+    ${to.comparadas ? `<p class="sp-dl">${ico('corte')}<span>Cambian de lado del corte: ${cambia('planilla_elegible', 'PL_ELEGIBLE', 'la planilla decía elegible y la resolución no')} · ${cambia('planilla_no_elegible', 'PL_NO_ELEGIBLE', 'decía no elegible y la resolución sí')}.</span></p>
+    <div class="sp-dif" role="img" aria-label="Diferencia en años, la planilla menos la resolución, en todo lo mirado: ${to.tramos.map(t => `${t.lado === 'igual' ? 'el mismo año' : (t.lado === 'vieja' ? 'planilla más vieja, ' : 'planilla más nueva, ') + t.t}: ${miles(t.n)}`).join('; ')}">${to.tramos.map(t => `<div class="sp-db${t.lado === 'igual' ? ' sp-igual' : ''}"><b>${t.n ? miles(t.n) : ''}</b><i style="height:${Math.round(t.n / max * 64)}px"></i></div>`).join('')}</div>
+    <div class="sp-dx" aria-hidden="true">${to.tramos.map(t => `<span>${corto(t)}</span>`).join('')}</div>
+    <div class="sp-dlados" aria-hidden="true"><span>‹ La planilla, más vieja</span><span>Más nueva ›</span></div>
+    <p class="sp-nota">Diferencia en años (la planilla menos la resolución): mediana ${signo(to.mediana)}.${x.margen > 0 && to.borde.comparadas ? ` En el borde coincide en ${miles(to.borde.coinciden)} de ${miles(to.borde.comparadas)}.` : ''}</p>` : ''}
+    ${x.sinGuardar ? `<p class="sp-nota">${plural(x.sinGuardar, 'resolución mirada', 'resoluciones miradas')} antes de guardar la fecha: «Seguir», en el disco, ${x.sinGuardar === 1 ? 'la vuelve' : 'las vuelve'} a mirar.</p>` : ''}`;
+  caja.classList.remove('oculto');
+}
+$('siaDisco').addEventListener('click', e => { const a = e.target.closest('[data-pvd]'); if(!a) return; e.preventDefault(); abrirLista('PVD:' + a.dataset.pvd); });
 // «Lo que todavía puede cambiar» (#siaBorde) viene del Resumen: en la web, con la planilla, vive acá.
 ['siaReparto','siaPadronCuerpo','siaBorde'].forEach(id => $(id).addEventListener('click', e => { const t = e.target.closest('[data-lista]'), b = e.target.closest('[data-ir]');
   if(t){ e.preventDefault(); abrirLista(t.dataset.lista); } else if(b){ e.preventDefault(); irPaso(b.dataset.ir); } }));

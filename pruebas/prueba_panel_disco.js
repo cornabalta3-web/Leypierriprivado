@@ -740,9 +740,14 @@ async function main() {
         equipo: {}, planilla: PLANILLA_PAGINA, listado: LISTADO });
       const secciones = t => { const out = {}; let k = null; for (const l of t.split('\n')) { const m = l.match(/^(\d+)\. /); if (m) k = +m[1]; if (k != null && k >= 2) (out[k] = out[k] || []).push(l); } return out; };
       const sP = secciones(T), sN = secciones(enNode);
-      const distintas = Object.keys(sN).filter(k => JSON.stringify(sN[k]) !== JSON.stringify(sP[k]));
-      control('el resumen sale igual de lo guardado que de lo devuelto por cada proceso (puntos 2 a 13)', !distintas.length && Object.keys(sP).length >= 12,
+      // (El 16, la planilla contra el disco, lo cuenta la página con la planilla entera y el criterio: acá, solo cuántas.)
+      const distintas = Object.keys(sN).filter(k => k !== '16' && JSON.stringify(sN[k]) !== JSON.stringify(sP[k]));
+      control('el resumen sale igual de lo guardado que de lo devuelto por cada proceso (puntos 2 a 15)', !distintas.length && Object.keys(sP).length >= 12,
         distintas.length ? `distintos: ${distintas.join(', ')} · ${distintas.slice(0, 1).map(k => JSON.stringify(sP[k]) + ' ≠ ' + JSON.stringify(sN[k])).join('')}` : '');
+      const pl16 = D.posesionesLeidas(regs);
+      control('el punto 16 cuenta las resoluciones leídas enteras con la fecha que guarda disco-6, y pasa el control', (sP[16] || [])[1] === (sN[16] || [])[1]
+        && (sP[16] || [])[1] === `- Resoluciones leídas enteras por texto que evalúan la posesión, con la fecha leída: ${D.miles(pl16.lecturas.length)}` && !pl16.sinGuardar && /coincide el resultado en/.test((sP[16] || []).join(' ')),
+        JSON.stringify((sP[16] || []).slice(1, 4)));
       // Los problemas: exactamente los PDF que el manifiesto da por no abribles, en castellano llano.
       const textos = { danado: 'está dañado', truncado: 'está dañado', con_clave: 'tiene contraseña', vacio: 'está vacío', no_pdf: 'no es un PDF' };
       const malos = pdfMan.filter(a => a.apertura !== 'ok');
