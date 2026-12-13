@@ -3107,6 +3107,8 @@ function ir(v){
   // Lo que no es un paso de la persona reemplaza la entrada (la pantalla inicial, un desvío); un paso la agrega (conPaso).
   if(!NAV.enPaso && !NAV.aplicando) navReemplazar(v);
   if(v !== 'expedientes' && !$('visor').classList.contains('oculto')) cerrarVisor();   // el PDF va con la ficha
+  // La Planilla, al entrar: la cuenta contra el disco puede haber cambiado mientras se miraba otra pantalla.
+  if(v === 'planilla' && typeof pedirPvd === 'function') pedirPvd();
   // Sin conexión (abierto suelto, sin internet) Leaflet no carga: el mapa lo dice y la lista sigue andando.
   if(v === 'mapa' && !window.L){ pendienteMapa = null; $('subMapa').textContent = 'El mapa no cargó: necesita conexión a internet. La lista anda igual.'; }
   else if(v === 'mapa'){ if(!mapa) iniciarMapa(); setTimeout(() => { mapa.invalidateSize(); pintarMapa(); }, 60); }
