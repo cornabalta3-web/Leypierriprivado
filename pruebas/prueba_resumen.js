@@ -1415,19 +1415,22 @@ async function main() {
       const D = datos({ conPlanilla: true });
       const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 });
       const vis = sel => pg.evaluate(sel => { const e = document.querySelector(sel); return !!(e && e.offsetParent && e.getBoundingClientRect().height); }, sel);
-      // La ficha de una leída sin controlar: el paso «Leída» hecho (lleno) y sin tilde (la tilde es de controlado).
+      // La ficha de una leída sin controlar: la marca llena y sin tilde (la tilde es de controlado), y la resolución como
+      // fuente de la fecha. Sin los pasos numerados.
       const unaLeida = D.registros.find(r => r.fuente === 'texto' && r.derivado.tipo_documento === 'RESOLUCION_INSCRIPCION' && !r.derivado.revision && !r.control_ia && !r.planilla_estimaba);
       await irA(pg, 'expedientes'); await pg.fill('#buscar', unaLeida.derivado.expediente); await pg.waitForTimeout(450);
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
-      const pasos = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.det .escalera .esc')].map(e => ({ cls: e.className, t: e.textContent, fondo: getComputedStyle(e.querySelector('.pf-n')).backgroundColor })));
-      const lei = pasos.find(e => /Leída/.test(e.t)), ctl = pasos[pasos.length - 1];
-      control('la ficha: el paso «Leída» va lleno y sin tilde; «Controlar» sin hacer, sin relleno', !!lei && /\blei\b/.test(lei.cls) && /\bhecho\b/.test(lei.cls) && !/✓/.test(lei.t) && lei.fondo !== 'rgba(0, 0, 0, 0)'
-        && /Controlar contra el PDF/.test(ctl.t) && ctl.fondo === 'rgba(0, 0, 0, 0)', JSON.stringify(pasos));
+      const caja = () => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'), m = d.querySelector('.res-caja .rc-marca');
+        return { cls: d.querySelector('.res-caja').className, marca: m.textContent, fondo: getComputedStyle(m).backgroundColor, cert: d.querySelector('.rc-cert').textContent,
+          fuente: [...d.querySelectorAll('.fecha-manda .de-fuente')].map(x => x.textContent).join(), pasos: d.querySelectorAll('.escalera').length }; });
+      const lei = await caja();
+      control('la ficha de una leída: la marca llena y sin tilde, «leído», y la resolución como fuente de la fecha; sin pasos numerados', /\brc-leido\b/.test(lei.cls) && !lei.marca && lei.fondo !== 'rgba(0, 0, 0, 0)'
+        && lei.cert === 'leído' && /^resolución/.test(lei.fuente) && !lei.pasos, JSON.stringify(lei));
       const unEst = D.registros.find(r => r.fuente === 'planilla' && !r.derivado.tramite_cerrado && !r.leida_aparte);
       await pg.fill('#buscar', unEst.derivado.expediente); await pg.waitForTimeout(450);
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
-      const pasosEst = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.det .escalera .esc')].map(e => e.textContent));
-      control('la ficha de un estimado: «Estimado con la planilla» sin tilde (la tilde es solo de controlado)', pasosEst[0] === '1Estimado con la planilla' && !pasosEst.some(t => /✓/.test(t)), pasosEst.join(' → '));
+      const est = await caja();
+      control('la ficha de un estimado: punteada, «estimado», sin tilde, y la planilla como fuente de la fecha', /\brc-estimado\b/.test(est.cls) && !est.marca && est.cert === 'estimado' && est.fuente === 'planilla SIA', JSON.stringify(est));
       await pg.fill('#buscar', ''); await pg.waitForTimeout(450);
       const enlaces = await pg.evaluate(() => [...document.querySelectorAll('#filas .ver-mapa')].map(a => a.textContent));
       control('la lista: lo que no está en el mapa lo dice así, nunca «sin ubicar»', enlaces.includes('no está en el mapa') && !enlaces.some(t => /sin ubicar/.test(t)), [...new Set(enlaces)].join(' | '));

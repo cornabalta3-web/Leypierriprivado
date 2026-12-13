@@ -267,11 +267,14 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     await pg.focus('#v-lista th[data-k="clasif"] .th-orden'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(300);
     control(`${et}: Enter sobre la cabecera «Resultado» ordena por ella`, await pg.evaluate(() => document.querySelector('#v-lista th[data-k="clasif"]').getAttribute('aria-sort') === 'ascending' && location.hash === '#expedientes?orden=clasif'), await hash(pg));
   }
-  // La ficha: el Registro en su línea.
+  // La ficha: el Registro al lado del resultado, con palabras llanas y su fuente, sin rojo.
   await pg.selectOption('#ordenPor', 'localidad:1'); await buscar(pg, exp(51));
   await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
-  const fr = await pg.evaluate(() => { const e = document.querySelector('#filas tr.det .ficha-reg'); return e ? { t: e.textContent, color: getComputedStyle(e).color } : null; });
-  control(`${et}: la ficha dice el Registro en su línea («Registro: no figura …»), sin rojo`, fr && /^Registro: no figura/.test(fr.t), JSON.stringify(fr));
+  const fr = await pg.evaluate(() => { const e = document.querySelector('#filas tr.det .reg-caja'); if (!e) return null;
+    const x = document.createElement('i'); x.style.color = 'var(--no-eleg)'; e.append(x); const rojo = getComputedStyle(x).color; x.remove();
+    return { t: e.textContent, color: getComputedStyle(e.querySelector('.rg-est')).color, rojo }; });
+  control(`${et}: la ficha dice el Registro al lado del resultado («Registro · No figura en el Padrón», con su fuente), sin rojo`,
+    fr && /^RegistroNo figura en el Padrón/.test(fr.t) && /Padrón del Registro/.test(fr.t) && fr.color !== fr.rojo, JSON.stringify(fr));
   await foto(pg, o, `ficha_registro_${sufijo}`);
   await limpiar(pg);
 

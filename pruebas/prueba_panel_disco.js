@@ -884,8 +884,8 @@ async function main() {
       // página» con la página que marcó el texto, pasar páginas, las respuestas (cifradas, y siguen al recargar) y el
       // recuento en el resumen, que pasa el control. A GitHub van solo al sistema (la rama «disco»), cifradas.
       const ghOjo = G.pedidos.length, redOjo = red.length, cOjo = G.commits.size, mainOjo = G.refs.get('main');
-      control('«Revisar a ojo» se ve con lo mirado, plegado, y dice que las páginas se ven solo acá, que las respuestas van cifradas al sistema y al resumen solo el recuento',
-        await pg.$eval('#discoOjo', e => !e.classList.contains('oculto') && !e.open && /solo en esta computadora/.test(e.textContent) && /respuestas se guardan cifradas en el sistema; al resumen va solo el recuento/.test(e.textContent)));
+      control('«Revisar a ojo» se ve con lo mirado, plegado, y dice que las páginas se ven solo acá, que las respuestas van cifradas y al resumen solo el recuento',
+        await pg.$eval('#discoOjo', e => !e.classList.contains('oculto') && !e.open && /solo en esta computadora/.test(e.textContent) && /respuestas se guardan cifradas; al resumen, solo el recuento/.test(e.textContent)));
       await abrirOjo(pg);
       const ojo1 = await pg.evaluate(() => window.PIERRI_WEB.disco.revision());
       const esperadaOjo = D.muestraRevision([...REG.values()], { planilla: PLANILLA_PAGINA, listado: LISTADO }, {});

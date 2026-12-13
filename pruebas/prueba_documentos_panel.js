@@ -321,7 +321,7 @@ async function main() {
         sinBoton: [...e.querySelectorAll(':scope tbody tr')].filter(tr => !tr.querySelector('[data-doc-ver]')).map(tr => tr.outerHTML.slice(0, 300)) }));
       if (fd.sinBoton.length) console.log('      filas sin «Ver la página»: ' + fd.sinBoton.join(' | '));
       control('en la ficha, el administrador ve los documentos del expediente, con la aclaración y los indicios propuestos',
-        /Documentos del expediente \(leídos por texto\)/.test(fd.texto) && /propuesta para revisar/.test(fd.texto) && /El resultado sigue siendo el de la estimación de la planilla/.test(fd.texto)
+        /Documentos del expediente \(leídos por texto\)/.test(fd.texto) && /Propuesta para revisar/.test(fd.texto) && /El resultado sigue siendo el de la estimación de la planilla/.test(fd.texto)
         && /El documento con la fecha más antigua/.test(fd.texto) && fd.filas >= (conDocs.documentos || []).length && fd.ver === fd.filas, `${fd.filas} filas · ${fd.ver} con «Ver la página»`);
       const v = (conDocs.documentos || [])[0];
       const boton = await pg.evaluateHandle(p => [...document.querySelectorAll('#filas tr.det details.ficha-docs [data-doc-ver]')].find(b => Number(b.dataset.n) === p - 1), v.pagina);
@@ -368,7 +368,7 @@ async function main() {
       await abrirFicha(pgB, conDocs.expediente);
       await esperar(pgB, () => !!document.querySelector('#filas tr.det details.ficha-docs table tbody tr'), null, 60000);
       const fdB = await pgB.$eval('#filas tr.det details.ficha-docs', e => ({ filas: e.querySelectorAll(':scope tbody tr').length, ver: e.querySelectorAll('[data-doc-ver]').length, texto: e.textContent }));
-      control('en la otra computadora la ficha muestra los mismos documentos, sin «Ver la página» y diciendo por qué', fdB.filas === fd.filas && fdB.ver === 0 && /el disco tiene que estar enchufado en esta computadora/.test(fdB.texto), `${fdB.filas} filas`);
+      control('en la otra computadora la ficha muestra los mismos documentos, sin «Ver la página» y diciendo por qué', fdB.filas === fd.filas && fdB.ver === 0 && /Sin el disco en esta computadora no se ven las páginas/.test(fdB.texto), `${fdB.filas} filas`);
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));
       if (o.capturas) { try { fs.mkdirSync(o.capturas, { recursive: true }); await pg.screenshot({ path: path.join(o.capturas, 'falla.png'), fullPage: true }); } catch (x) { /* sin captura */ } }

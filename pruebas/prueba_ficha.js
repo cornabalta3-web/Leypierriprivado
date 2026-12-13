@@ -14,9 +14,10 @@
  *     total que pasa (contado acá) y «Limpiar»; la × saca el filtro; los botones de Próximo paso que dan 0 no aparecen;
  *     lo plegado, en tres recuadros separados, sin títulos de pregunta;
  *   - la ficha: el resultado con su color y su marca de certeza (punteado estimado, lleno leído, tilde controlado), su
- *     etiqueta, «Posee desde … · corte …» y la distancia al corte (lejos del borde o en el borde); los pasos numerados;
- *     «Lo que sigue» con una sola acción según el próximo paso; «De dónde sale cada dato» con la etiqueta dorada cuando
- *     dos fuentes no coinciden;
+ *     etiqueta, «Posee desde … · corte …», la distancia al corte y la fuente de la fecha; la aclaración del criterio, una
+ *     vez; al lado, el Registro en palabras llanas para cada estado (inscripta, provisoria, ambigua, no figura, sin
+ *     resolución, no se cuenta), con su fuente y nunca en rojo; «Lo que sigue» con una sola acción; los datos a la vista,
+ *     cada uno con su fuente al lado y la etiqueta dorada cuando dos fuentes no coinciden; sin pasos ni nada plegado;
  *   - la regla del inventario contra la planilla: un estimado que la planilla da sin resolución y el inventario con una
  *     pasa a «Conseguir el PDF», entra en «Pedir los PDF» (el grupo 2, después del borde con la resolución escaneada), no
  *     cuenta como «Sin resolución», y la ficha avisa que una de las dos está mal; los pasos siguen sumando el total;
@@ -86,21 +87,24 @@ function registros() {
       geo: geo(RIO, 1, { calle: 'SAN MARTIN 123', catastro: { designacion: 'MZ 12 LT 5' } }) },
       r: { planilla: { fecha_ingreso: '2005-03-14', antiguedad: 2, estado: 'INCOMPLETO', con_resolucion: false }, inventario: { nro_resolucion: '152', estado_digitalizacion: 'Solo resolución', cuenta: '240500000011' } } }),
     // 2: sin resolución según la planilla y sin nada en el inventario.
-    estimado(2, { d: { resolucion_numero: null, resolucion_fecha: null, resolucion_anio: null } }),
-    // 3: estimado con resolución según la planilla.
-    estimado(3, {}),
+    //    El nombre figura inscripto en el Padrón, pero sin resolución no hay nada que inscribir (puede ser un homónimo).
+    estimado(2, { d: { resolucion_numero: null, resolucion_fecha: null, resolucion_anio: null, inscripcion: { estado: 'INSCRIPTA', diario: '9001' } } }),
+    // 3: estimado con resolución según la planilla; en el Padrón, ambigua (el nombre aparece dos veces).
+    estimado(3, { d: { inscripcion: { estado: 'AMBIGUO', candidatas: [{ diario: '9002', estado: 'INSCRIPTA' }, { diario: '9003', estado: 'PROVISORIA' }] } } }),
     // 4: leída, en el borde (siete meses antes del corte), sin controlar.
     // Dónde queda: el inmueble como lo describe la resolución (calle, número, barrio, manzana y lote; inventados).
-    leido(4, { d: { posee_desde: '2005-06-01', posee_desde_precision: 'mes', geo: geo(VM, 4, { calle: 'BELGRANO', numero: '450', barrio: 'ALBERDI', manzana: '75', lote: '3' }) } }),
-    // 5: leída y controlada a mano.
-    leido(5, { d: { revision: { revisado: true, revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' } } }),
+    //    En el Padrón no figura (el cruce es por nombre).
+    leido(4, { d: { posee_desde: '2005-06-01', posee_desde_precision: 'mes', geo: geo(VM, 4, { calle: 'BELGRANO', numero: '450', barrio: 'ALBERDI', manzana: '75', lote: '3' }), inscripcion: { estado: 'NO_FIGURA_EN_PADRON' } },
+      r: { tomo: { archivo: 'tomo_inventado.pdf', desde: 2, hasta: 4 } } }),
+    // 5: leída y controlada a mano; inscripta en el Padrón (diario 9004).
+    leido(5, { d: { revision: { revisado: true, revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' }, matriculas: ['765432'], inscripcion: { estado: 'INSCRIPTA', diario: '9004' } } }),
     // 6: el texto del PDF no alcanzó.
     Object.assign(leido(6, { d: { posee_desde: null, tipo_documento: null } }), { fuente: 'texto_incompleto' }),
     // 7: trámite archivado según la planilla.
-    estimado(7, { d: { tramite_cerrado: 'ARCHIVADO' }, r: { planilla: { fecha_ingreso: '2012-01-10', antiguedad: 22, estado: 'ARCHIVADO' } } }),
+    estimado(7, { d: { tramite_cerrado: 'ARCHIVADO', inscripcion: { estado: 'NO_FIGURA_EN_PADRON' } }, r: { planilla: { fecha_ingreso: '2012-01-10', antiguedad: 22, estado: 'ARCHIVADO' } } }),
     // 8 a 10: tres en la misma parcela (el globo con varios).
     estimado(8, { d: { geo: geo(RIO, 8, { lat: -33.11, lon: -64.33 }) } }),
-    leido(9, { d: { geo: geo(RIO, 9, { lat: -33.11, lon: -64.33 }), posee_desde: '2012-01-01' } }),
+    leido(9, { d: { geo: geo(RIO, 9, { lat: -33.11, lon: -64.33 }), posee_desde: '2012-01-01', inscripcion: { estado: 'PROVISORIA', diario: '9005' } } }),
     leido(10, { d: { geo: geo(RIO, 10, { lat: -33.11, lon: -64.33 }), revision: { revisado: true } } }),
   ];
   // Más, para que los botones tengan cantidades: estimados con y sin resolución, leídos elegibles y no elegibles.
@@ -175,19 +179,26 @@ async function ficha(pg, numero) {
   return pg.evaluate(() => {
     const d = document.querySelector('#filas tr.det'); if (!d) return null;
     const q = s => d.querySelector(s), t = s => (q(s) || {}).textContent || '';
-    const caja = q('.res-caja'), sabe = q('details.sabe');
-    return { exp: t('.fq-exp'), nombre: t('.ficha-quien h3'), donde: t('.ficha-quien .ficha-donde'), lugar: t('.ficha-quien .mini'), mapa: !!q('.ficha-top [data-ver-mapa]'),
-      caja: caja ? caja.className : '', res: t('.rc-res'), cert: t('.rc-cert'), marca: t('.rc-marca'), fecha: t('.fecha-manda .fm-fecha'), nota: t('.fecha-manda .mini'),
-      pasos: [...d.querySelectorAll('.escalera .esc')].map(e => ({ cls: e.className, t: e.querySelector('.pf-t').firstChild.textContent, n: e.querySelector('.pf-n').textContent,
-        lleno: getComputedStyle(e.querySelector('.pf-n')).backgroundColor !== 'rgba(0, 0, 0, 0)', borde: getComputedStyle(e.querySelector('.pf-n')).borderTopStyle })),
+    // El texto de un elemento sin sus fuentes ni sus etiquetas doradas (que se devuelven aparte).
+    const limpio = e => { if (!e) return ''; const c = e.cloneNode(true); c.querySelectorAll('.de-fuente, .tag-nc, .dice').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+    const fuentes = e => e ? [...e.querySelectorAll('.de-fuente')].map(x => x.textContent) : [];
+    const caja = q('.res-caja'), reg = q('.reg-caja'), dl = q('dl.ficha-datos');
+    // El rojo del sistema (no elegible y los errores): el Registro nunca va en rojo.
+    const rojos = ['--no-eleg', '--rojo'].map(v => { const x = document.createElement('i'); x.style.color = `var(${v})`; d.append(x); const c = getComputedStyle(x).color; x.remove(); return c; });
+    return { exp: t('.fq-exp'), nombre: t('.ficha-quien h3'), mapa: !!q('.ficha-top [data-ver-mapa]'), quien: limpio(q('.ficha-quien')),
+      caja: caja ? caja.className : '', res: t('.rc-res'), cert: t('.rc-cert'), marca: t('.rc-marca'), fecha: t('.fecha-manda .fm-fecha'), nota: limpio(q('.fecha-manda .mini')),
+      notaFuente: fuentes(q('.fecha-manda')), notaTitulo: (q('.fecha-manda .de-fuente') || {}).title || '', aclara: t('.rc-aclara'), cajaTitulo: caja ? caja.title : '',
+      reg: reg ? { est: t('.reg-caja .rg-est'), det: limpio(q('.reg-caja .rg-det')), fuente: fuentes(reg), cls: reg.className, rojo: rojos.includes(getComputedStyle(q('.reg-caja .rg-est')).color),
+        lado: (() => { const a = caja.getBoundingClientRect(), b = reg.getBoundingClientRect(); return b.left >= a.right - 1 ? 'al lado' : b.top >= a.bottom - 1 ? 'debajo' : 'encima'; })() } : null,
+      datos: dl ? [...dl.querySelectorAll('dt')].map(dt => { const dd = dt.nextElementSibling; return { dt: dt.textContent, v: limpio(dd), fuentes: fuentes(dd), tags: [...dd.querySelectorAll('.tag-nc')].map(x => x.textContent), dice: (dd.querySelector('.dice') || {}).textContent || '' }; }) : [],
+      escalera: !!q('.escalera'), plegado: [...d.querySelectorAll('details')].filter(x => !x.classList.contains('ficha-docs')).map(x => x.querySelector('summary').textContent),
       sigue: t('.lo-que-sigue .ls-txt b'), sigueNota: t('.lo-que-sigue .ls-txt .mini'), sigueCls: (q('.lo-que-sigue') || {}).className || '',
       botones: [...d.querySelectorAll('.lo-que-sigue .ficha-pdf > *')].map(b => b.textContent.trim()),
-      sabeAbierto: !!(sabe && sabe.open), sabeTitulo: sabe ? sabe.querySelector('summary').textContent : '',
-      filas: sabe ? [...sabe.querySelectorAll('dt')].map(x => x.textContent) : [],
-      dorado: sabe ? [...sabe.querySelectorAll('dd')].map((dd, i) => [sabe.querySelectorAll('dt')[i].textContent, [...dd.querySelectorAll('.tag-nc')].map(x => x.textContent)]).filter(x => x[1].length) : [],
       control: !!q('.revision') };
   });
 }
+/** El renglón de un dato de la ficha: { v, fuentes, tags } (o vacío, si no está). */
+const dato = (f, dt) => (f && f.datos.find(x => x.dt === dt)) || { v: '', fuentes: [], tags: [] };
 
 // ───────────────────────────── Los recorridos ─────────────────────────────
 async function recorrido(nav, o, { rol, ancho, oscuro }) {
@@ -259,40 +270,71 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   }
 
   // ── B. La ficha ──
+  // Arriba: quién es; el resultado con su fuente y, al lado, el Registro; «Lo que sigue»; los datos a la vista, cada uno
+  // con su fuente al lado. Sin pasos numerados ni «De dónde sale cada dato» plegado.
   let f = await ficha(pg, exp(1));
-  control(`${et}: la cabecera: el expediente chico, el nombre grande, dónde queda, el departamento con la cuenta y «Ver en el mapa»`, f && f.exp === 'Expediente ' + exp(1) && f.nombre === 'GÓMEZ, LUCÍA (INVENTADA)'
-    && f.donde === 'Dónde queda: SAN MARTIN 123 · Mz 12, Lote 5 · Río Cuarto' && f.lugar === 'Departamento Río Cuarto · cuenta 24-05-0000001/1' && f.mapa, f && `${f.exp} / ${f.nombre} / ${f.donde} / ${f.lugar}`);
+  control(`${et}: la cabecera: el expediente chico, el nombre grande y «Ver en el mapa» (dónde queda va con los datos)`, f && f.exp === 'Expediente ' + exp(1) && f.nombre === 'GÓMEZ, LUCÍA (INVENTADA)'
+    && f.quien === `Expediente ${exp(1)}GÓMEZ, LUCÍA (INVENTADA)` && f.mapa, f && f.quien);
   control(`${et}: el resultado de un estimado: «Elegible», punteado, con «estimado», posee desde (año aproximado) y el corte`, f.res === 'Elegible' && /\brc-e\b/.test(f.caja) && /\brc-estimado\b/.test(f.caja) && f.cert === 'estimado' && f.fecha === 'Posee desde 2003 (año aproximado) · corte 01/01/2006', `${f.res} · ${f.caja} · ${f.cert} · ${f.fecha}`);
-  control(`${et}: la distancia al corte y de dónde sale la fecha (sin darla por firme)`, f.nota === '3 años antes del corte: lejos del borde. Sale de la planilla (ingresó en 2005 declarando 2 años); la resolución puede fijar otra fecha.', f.nota);
-  control(`${et}: los pasos numerados: el estimado hecho (lleno), leer y controlar sin hacer (punteados)`, f.pasos.length === 3 && f.pasos[0].lleno && /hecho/.test(f.pasos[0].cls) && !f.pasos[1].lleno && f.pasos[1].borde === 'dashed' && !f.pasos[2].lleno
-    && f.pasos.map(p => p.t).join(' → ') === 'Estimado con la planilla → Leer la resolución → Controlar contra el PDF', JSON.stringify(f.pasos));
-  control(`${et}: «Lo que sigue» con una sola acción: el PDF de la N° 152, y el aviso de que planilla e inventario no coinciden`,
+  control(`${et}: debajo, la distancia al corte y la fuente («planilla SIA»), que en el cartel dice que la resolución puede fijar otra fecha`,
+    f.nota === '3 años antes del corte' && f.notaFuente.join() === 'planilla SIA' && /ingresó el 14\/03\/2005 declarando 2 años de posesión: la resolución puede fijar otra fecha/.test(f.notaTitulo), `${f.nota} · ${f.notaFuente} · ${f.notaTitulo}`);
+  control(`${et}: la aclaración del criterio va una vez, en una línea corta, y entera en el cartel del resultado`,
+    f.aclara === 'Solo la antigüedad de la posesión, según el criterio configurado.' && /requisito de antigüedad de la posesión según el criterio configurado/.test(f.cajaTitulo), f.aclara);
+  control(`${et}: sin los pasos numerados y sin nada plegado («De dónde sale cada dato» quedó a la vista, en los datos)`, !f.escalera && !f.plegado.length, JSON.stringify(f.plegado));
+  control(`${et}: «Lo que sigue» con una sola acción: el PDF de la N° 152, y que planilla e inventario no coinciden`,
     f.sigue === (admin ? 'Lo que sigue: conseguir el PDF de la resolución N° 152' : 'Falta el PDF de la resolución N° 152')
-      && f.sigueNota === 'La planilla dice que no hay resolución, pero el inventario tiene la N° 152: una de las dos está mal.' && (admin ? f.botones.join() === 'Subir el PDF' : !f.botones.length), `${f.sigue} / ${f.sigueNota} / ${f.botones.join()}`);
-  control(`${et}: «De dónde sale cada dato» abierto (no coinciden), una fila por fuente y la etiqueta dorada en las dos que se contradicen`,
-    f.sabeAbierto && f.sabeTitulo === 'De dónde sale cada dato' && f.filas.join() === 'Planilla,Resolución,Inventario,Catastro,Registro'
-      && JSON.stringify(f.dorado) === JSON.stringify([['Planilla', ['no coincide con el inventario']], ['Inventario', ['no coincide con la planilla']]]), `${f.filas.join()} · ${JSON.stringify(f.dorado)}`);
+      && f.sigueNota === 'La planilla no registra resolución; el inventario tiene la N° 152.' && (admin ? f.botones.join() === 'Subir el PDF' : !f.botones.length), `${f.sigue} / ${f.sigueNota} / ${f.botones.join()}`);
+  control(`${et}: los datos a la vista, cada uno con su fuente al lado: resolución (inventario), cuenta y trámite (planilla SIA), dónde queda (planilla SIA y Catastro), parcela (Catastro)`,
+    f.datos.map(x => x.dt).join() === 'Resolución,Cuenta,Dónde queda,Parcela,Trámite,Inventario'
+      && dato(f, 'Resolución').v === 'N° 152 escaneada · sin leer' && dato(f, 'Resolución').fuentes.join() === 'inventario'
+      && dato(f, 'Cuenta').v === '24-05-0000001/1' && dato(f, 'Cuenta').fuentes.join() === 'planilla SIA'
+      && dato(f, 'Dónde queda').v === 'SAN MARTIN 123 · Mz 12, Lote 5 · Río Cuarto · Departamento Río Cuarto' && dato(f, 'Dónde queda').fuentes.join() === 'planilla SIA,Catastro'
+      && /^RIO CUARTO · edificada/.test(dato(f, 'Parcela').v) && dato(f, 'Parcela').fuentes.join() === 'Catastro'
+      && dato(f, 'Trámite').v === 'ingresó el 14/03/2005, declaró 2 años · INCOMPLETO' && dato(f, 'Trámite').fuentes.join() === 'planilla SIA'
+      && dato(f, 'Inventario').v === 'Solo resolución · cuenta 240500000011' && dato(f, 'Inventario').fuentes.join() === 'inventario', JSON.stringify(f.datos));
+  control(`${et}: la etiqueta dorada, en la resolución que la planilla no registra y el inventario sí`, JSON.stringify(f.datos.filter(x => x.tags.length).map(x => [x.dt, x.tags])) === JSON.stringify([['Resolución', ['no coincide con la planilla']]]), JSON.stringify(f.datos.map(x => [x.dt, x.tags])));
+  control(`${et}: el Registro al lado del resultado: sin cruzar (el Padrón está cargado), con su fuente`, f.reg && f.reg.est === 'Sin cruzar' && f.reg.fuente.join() === 'Padrón del Registro' && f.reg.lado === (ancha ? 'al lado' : 'debajo') && !f.reg.rojo, JSON.stringify(f.reg));
   if (!oscuro || ancha) await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' }));
   await foto(pg, o, `ficha_inventario_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`);
   control(`${et}: la ficha no se corre de costado`, (await corrido(pg)) <= 0);
+  // Nada de la ficha se sale de su caja (los datos largos se parten).
+  const sale = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det td'); const b = d.getBoundingClientRect();
+    return [...d.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > b.right + 1 || r.left < b.left - 1); }).map(e => e.className || e.tagName).slice(0, 5); });
+  control(`${et}: nada de la ficha se sale de su recuadro`, !sale.length, JSON.stringify(sale));
 
   f = await ficha(pg, exp(4));
-  control(`${et}: «Dónde queda» de una leída: el domicilio, el barrio, la manzana y el lote de la resolución, y la localidad`, f.donde === 'Dónde queda: BELGRANO 450 · B° ALBERDI · Mz 75, Lote 3 · Villa Maria', f.donde);
-  control(`${et}: una leída en el borde: «Elegible, en el borde» en dorado, lleno, «leído», «a 7 meses del corte: en el borde»`,
+  control(`${et}: «Dónde queda» de una leída: el domicilio, el barrio, la manzana y el lote, la localidad y el departamento, de la resolución`,
+    /^BELGRANO 450 · B° ALBERDI · Mz 75, Lote 3 · Villa Maria · Departamento General San Mart/.test(dato(f, 'Dónde queda').v) && dato(f, 'Dónde queda').fuentes.join() === 'resolución, págs. 3 a 5', JSON.stringify(dato(f, 'Dónde queda')));
+  control(`${et}: una leída en el borde: «Elegible, en el borde» en dorado, lleno, «leído», «A 7 meses del corte» y la resolución con sus páginas como fuente`,
     f.res === 'Elegible, en el borde' && /\brc-b\b/.test(f.caja) && /\brc-leido\b/.test(f.caja) && f.cert === 'leído' && f.fecha === 'Posee desde 06/2005 · corte 01/01/2006'
-      && /^A 7 meses del corte: en el borde\. Sale de la Resolución N° 304 del 14\/08\/2020, leída automáticamente\.$/.test(f.nota), `${f.res} · ${f.caja} · ${f.fecha} · ${f.nota}`);
+      && f.nota === 'A 7 meses del corte' && f.notaFuente.join() === 'resolución, págs. 3 a 5' && /tomo_inventado\.pdf/.test(f.notaTitulo), `${f.res} · ${f.caja} · ${f.fecha} · ${f.nota} · ${f.notaFuente} · ${f.notaTitulo}`);
+  control(`${et}: … su resolución y su cuenta, con la resolución como fuente`, dato(f, 'Resolución').v === 'N° 304 del 14/08/2020 · ordena la inscripción' && dato(f, 'Resolución').fuentes.join() === 'resolución, págs. 3 a 5'
+    && dato(f, 'Cuenta').fuentes.join() === 'resolución, págs. 3 a 5', JSON.stringify([dato(f, 'Resolución'), dato(f, 'Cuenta')]));
+  control(`${et}: … en el Registro, «No figura en el Padrón», sin decir «no inscripta»: el cruce es por nombre`, f.reg.est === 'No figura en el Padrón' && f.reg.det === 'el cruce es por nombre: no prueba que no esté inscripta'
+    && f.reg.fuente.join() === 'Padrón del Registro' && !f.reg.rojo, JSON.stringify(f.reg));
   control(`${et}: … y lo que sigue es controlarla contra el PDF, con su botón${admin ? ' (con borde: el lleno es «Guardar»)' : ''}`,
     f.sigue === (admin ? 'Lo que sigue: controlarla contra el PDF' : 'Falta controlarla contra el documento') && f.botones.join() === 'Ver la resolución original' && f.control === admin, `${f.sigue} / ${f.botones.join()}`);
+  if (ancha && !oscuro) { await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_leida_${rol}_${ancho}`); }
   f = await ficha(pg, exp(5));
-  control(`${et}: una controlada (no figura en la planilla): la tilde en la marca, «controlado», leída y controlada hechas, y «Sin pendientes»`,
-    /\brc-controlado\b/.test(f.caja) && f.marca === '✓' && f.cert === 'controlado' && !f.pasos[0].lleno && f.pasos[1].lleno && f.pasos[2].lleno && f.pasos[2].n === '✓' && f.sigue === 'Sin pendientes' && /\bls-nada\b/.test(f.sigueCls), `${f.caja} · ${f.marca} · ${JSON.stringify(f.pasos.map(p => p.t))} · ${f.sigue}`);
-  if (ancha && !oscuro) { await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_controlada_${rol}_${ancho}`); }
+  control(`${et}: una controlada: la tilde en la marca, «controlado», «Controlada a mano» en la resolución y «Sin pendientes»`,
+    /\brc-controlado\b/.test(f.caja) && f.marca === '✓' && f.cert === 'controlado' && /· controlada a mano$/.test(dato(f, 'Resolución').v) && f.sigue === 'Sin pendientes' && /\bls-nada\b/.test(f.sigueCls), `${f.caja} · ${f.marca} · ${dato(f, 'Resolución').v} · ${f.sigue}`);
+  control(`${et}: … la matrícula con su fuente, y el Registro: «Inscripta», con el diario y que el cruce es por nombre`, dato(f, 'Matrícula').v === '765432' && dato(f, 'Matrícula').fuentes.join() === 'resolución'
+    && f.reg.est === 'Inscripta' && f.reg.det === 'diario 9004 · cruce por nombre' && f.reg.fuente.join() === 'Padrón del Registro' && !f.reg.rojo, JSON.stringify([dato(f, 'Matrícula'), f.reg]));
+  if (!oscuro || ancha) { await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_controlada_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`); }
+  f = await ficha(pg, exp(9));
+  control(`${et}: el Registro de una provisoria: «Provisoria», con el diario`, f.reg.est === 'Provisoria' && f.reg.det === 'diario 9005 · cruce por nombre' && !f.reg.rojo, JSON.stringify(f.reg));
+  f = await ficha(pg, exp(3));
+  control(`${et}: el Registro de una ambigua: «Ambigua», por qué y las candidatas; la resolución que registra la planilla, sin leer`, f.reg.est === 'Ambigua' && f.reg.det === 'el nombre aparece más de una vez · diario 9002 (inscripta), diario 9003 (provisoria)'
+    && !f.reg.rojo && dato(f, 'Resolución').v === 'N° 203 del 04/05/2015 · sin leer' && dato(f, 'Resolución').fuentes.join() === 'planilla SIA', JSON.stringify([f.reg, dato(f, 'Resolución')]));
   f = await ficha(pg, exp(6));
-  control(`${et}: el PDF sin leer: «Sin fecha», hueco, «PDF sin leer» y lo que sigue es leerla`, f.res === 'Sin fecha' && /\brc-sinLeer\b/.test(f.caja) && f.cert === 'PDF sin leer' && f.sigue === (admin ? 'Lo que sigue: leer la resolución' : 'Falta leer la resolución'), `${f.res} · ${f.caja} · ${f.sigue}`);
+  control(`${et}: el PDF sin leer: «Sin fecha», hueco, «PDF sin leer» y lo que sigue es leerla`, f.res === 'Sin fecha' && /\brc-sinLeer\b/.test(f.caja) && f.cert === 'PDF sin leer' && f.sigue === (admin ? 'Lo que sigue: leer la resolución' : 'Falta leer la resolución')
+    && f.nota === 'el texto del PDF no alcanzó', `${f.res} · ${f.caja} · ${f.sigue} · ${f.nota}`);
   f = await ficha(pg, exp(2));
-  control(`${et}: sin resolución en la planilla ni en el inventario: «Ninguno por ahora», sin botón`, f.sigue === 'Ninguno por ahora: según la planilla, todavía no hay resolución' && !f.botones.length, f.sigue);
+  control(`${et}: sin resolución en la planilla ni en el inventario: «Nada por ahora», sin botón`, f.sigue === 'Nada por ahora: todavía no hay resolución' && !f.botones.length && dato(f, 'Resolución').v === 'todavía no hay', f.sigue);
+  control(`${et}: … y el Registro dice que no hay nada que inscribir, aunque el nombre figure (puede ser un homónimo)`, f.reg.est === 'Sin resolución' && /nada que inscribir; el nombre figura en el Padrón \(puede ser un homónimo\)/.test(f.reg.det) && f.reg.fuente.join() === 'planilla SIA', JSON.stringify(f.reg));
   f = await ficha(pg, exp(7));
-  control(`${et}: un archivado: «Trámite archivado», hueco, «no se cuenta» y no se evalúa`, f.res === 'Trámite archivado' && /\brc-x\b/.test(f.caja) && /No se evalúa: trámite archivado según la planilla\./.test(f.nota), `${f.res} · ${f.nota}`);
+  control(`${et}: un archivado: «Trámite archivado», hueco, «no se cuenta» y no se evalúa`, f.res === 'Trámite archivado' && /\brc-x\b/.test(f.caja) && f.nota === 'no se evalúa' && f.notaFuente.join() === 'planilla SIA' && !f.aclara, `${f.res} · ${f.nota}`);
+  control(`${et}: … y en el Registro, «No se cuenta» (no «no figura»)`, f.reg.est === 'No se cuenta' && f.reg.det === 'trámite archivado' && !f.reg.rojo, JSON.stringify(f.reg));
   // Ninguna ficha dice "aplicable", "posesión acreditada" ni da lo estimado por firme.
   const textos = await pg.evaluate(() => document.getElementById('filas').textContent);
   control(`${et}: la ficha no dice «aplicable» ni «posesión acreditada»`, !/(?<!no )aplicable|posesión acreditada/i.test(textos));

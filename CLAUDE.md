@@ -14,6 +14,7 @@ El usuario es Balta, abogado de la Escribanía. No es programador de oficio: las
 - **Nada de normativa inventada.** Si una afirmación jurídica no está respaldada por el texto de la ley, no se escribe. Ante la duda, preguntar.
 - **La reglamentación de la Ley 8932 no está dictada.** No afirmar que algo del circuito puede hacerse sin ella.
 - **Sin dependencias nuevas** salvo necesidad real. El sistema corre con Node y tres librerías. Sin framework, sin compilación, sin servidor de base de datos.
+- **Pocas palabras, cada dato con su fuente.** Balta detesta los textos explicativos redundantes («También se pueden soltar los PDF sobre esta tarjeta», «ambiguas: confirmar a mano»): si un botón o un rótulo ya lo dice, la frase no va. Queda solo lo que evita un error real o lo que exige una regla (la aclaración del criterio, la marca de estimado, las de privacidad), y corto. Cada dato de la ficha lleva su fuente al lado («planilla SIA», «resolución, pág. 3», «Padrón del Registro», «Catastro», «inventario», «a mano», «IA»), a la vista y sin plegar.
 
 ## Cómo está armado
 
