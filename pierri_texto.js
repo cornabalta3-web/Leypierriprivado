@@ -211,13 +211,32 @@
 
   /** Localidad dentro de la zona del inmueble: ahí también vale "localidad" en minúscula ("… n° 620, localidad de San Carlos Minas"). */
   const RE_LOC_ZONA = new RegExp('(?:[Ll]ocalidad|LOCALIDAD)\\s*:?\\s*(?:de\\s+)?(' + LETRAS + ')' + FIN);
+  /*
+   * La que SUSPENDE el trámite: «1°.- SUSPÉNDASE el trámite del Expediente…» (el OCR la escribe sin tildes) o «…proceder a
+   * suspender el curso del trámite de inscripción posesoria…». Se mira la parte dispositiva (lo que sigue a RESUELVE; si el
+   * OCR no lo leyó, todo el texto): una que en los considerandos cuenta que otra suspendió el trámite y resuelve otra cosa no
+   * suspende nada. Tampoco la que deja sin efecto, levanta o reanuda una suspensión («… la Resolución que dispuso SUSPENDER
+   * el trámite»). Si ordena la inscripción, manda la inscripción, aunque la ventana sea más larga que la de arriba.
+   */
+  const RE_SUSPENDE = /\bSUSP[EÉ]ND(?:[AÁ]N?SE|ER)\b[\s\S]{0,80}?(?:tr[aá]mite|curso|actuaciones|procedimiento)/gi;
+  const RE_NO_SUSPENDE = /(?:sin\s+efecto|lev[aá]nt\w*|rean[uú]d\w*|que\s+(?:dispu|orden)\w*|por\s+la\s+(?:que|cual)|mediante\s+la\s+cual)[^.;]{0,120}$/i;
+  // (Abarca la que ordena la inscripción según el modo expediente de pierri_tomos.js: ORDENAR … Registro, R.P.P o «tome razón».)
+  const RE_ORDENA_LARGO = /\bORDENAR\b[\s\S]{0,1500}?(?:Registro\s+Personal\s+de\s+Poseedores|\bR\.?\s?P\.?\s?P\b|inscripci[oó]n[\s\S]{0,200}?Registro|\btom[ae]n?\s+raz[oó]n[\s\S]{0,80}?(?:\bRegistro\b|\bR\.?\s?P\.?\s?P\b))/i;
+  function suspendeTramite(t) {
+    const s = String(t || '');
+    if (RE_ORDENA_LARGO.test(s)) return false;
+    const i = s.search(/RESUELVE/i), zona = i >= 0 ? s.slice(i) : s;
+    for (const m of zona.matchAll(RE_SUSPENDE)) if (!RE_NO_SUSPENDE.test(zona.slice(Math.max(0, m.index - 160), m.index))) return true;
+    return false;
+  }
   function tipoDocumento(t) {
     // Una resolución puede ampliar o rectificar otra Y ADEMÁS ordenar la inscripción (art. 1 AMPLIAR,
     // art. 2 ORDENAR). Lo que define el tipo es si ordena inscribir, no cuál verbo aparece primero.
     if (/ORDENAR[\s\S]{0,400}?(Registro\s+Personal\s+de\s+Poseedores|inscripci[oó]n[\s\S]{0,160}?Registro)/i.test(t)) return 'RESOLUCION_INSCRIPCION';
     if (RE.cedula.test(t)) return 'CEDULA_NOTIFICACION';
-    // "APROBAR formalmente la presentación… EMPLÁCESE a acompañar el plano" · "SUSPÉNDASE el presente trámite":
-    // el expediente sigue abierto; todavía no hay orden de inscripción (0535-003027/2004, 0535-004647/2004).
+    if (suspendeTramite(t)) return 'RESOLUCION_SUSPENDE';
+    // "APROBAR formalmente la presentación… EMPLÁCESE a acompañar el plano": el expediente sigue abierto; todavía no hay
+    // orden de inscripción (0535-003027/2004, 0535-004647/2004). Un SUSPÉNDASE que no suspende el trámite, también.
     if (/\b(APROBAR\s+formalmente|EMPL[AÁ]CESE|SUSP[EÉ]NDASE|INT[IÍ]MESE|REQU[IÍ][EÉ]RASE)\b/i.test(t)) return 'RESOLUCION_TRAMITE';
     const m = t.match(RE.verbo);
     if (!m) return null;
@@ -363,10 +382,10 @@
     if (!e.dominio.afectados.some(a => a.matricula)) faltan.push('matricula');
 
     const INCONSISTENCIAS = ['expediente_distinto_al_archivo', 'antiguedad_inconsistente', 'fecha_referencia_fuera_de_rango', 'antiguedad_fuera_de_rango', 'cuenta_con_departamento_invalido'];
-    // Una desestimatoria o una cancelación no tiene por qué traer antigüedad ni cuenta: el trámite no prospera,
+    // Una desestimatoria, una cancelación o una que suspende el trámite no tiene por qué traer antigüedad ni cuenta: el trámite no prospera,
     // alcanza con expediente y tipo. Una rectificatoria o ampliatoria SÍ se evalúa —puede declarar la
     // antigüedad, como la 0535-004538/2004— así que se le exige lo mismo que a una de inscripción.
-    const noEvaluable = ['RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'CEDULA_NOTIFICACION', 'RESOLUCION_TRAMITE'].includes(e.tipo_documento);
+    const noEvaluable = ['RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'CEDULA_NOTIFICACION', 'RESOLUCION_TRAMITE', 'RESOLUCION_SUSPENDE'].includes(e.tipo_documento);
     const criticosFaltantes = faltan.filter(f => noEvaluable ? (f === 'expediente' || f === 'expediente_distinto_al_archivo') : (CRITICOS.includes(f) || f === 'tipo_documento' || INCONSISTENCIAS.includes(f)));
     e.calidad.legibilidad = criticosFaltantes.length ? 'mala' : (faltan.length ? 'regular' : 'buena');
     e.calidad.campos_dudosos = faltan;
@@ -374,5 +393,5 @@
     return { extraido: e, faltan, suficiente: criticosFaltantes.length === 0, cobertura: (totales.length - faltan.length) / totales.length };
   }
 
-  return { extraerDeTexto, antiguedad, antiguedadTodas, aNumero, CRITICOS };
+  return { extraerDeTexto, antiguedad, antiguedadTodas, aNumero, suspendeTramite, CRITICOS };
 });

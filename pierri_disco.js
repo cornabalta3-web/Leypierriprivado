@@ -26,6 +26,8 @@
  *                                            nombres de las columnas y cuántas filas tienen dato
  *   elegirMuestra(rutas, n)                  la muestra rápida: siempre los mismos expedientes para las mismas rutas
  *   yaMirado(registro, entrada)              al retomar: si el expediente ya tiene su registro con estas reglas
+ *   vigente(registro)                        si vale con estas reglas: las mismas, o unas anteriores que no lo cambian
+ *                                            (SIGUEN_VALIENDO: lo que no hace falta volver a mirar)
  *   mascaraNombre(ruta)                      la ruta con los dígitos tapados con # y las letras con a
  *   muestraRevision(registros, extra, resp)  la revisión a ojo: una muestra chica y fija de lo mirado, en grupos (la
  *                                            resolución y la declaración jurada encontradas o no), para mirar a ojo
@@ -49,7 +51,21 @@
    * La versión de las reglas del diagnóstico. Al retomar, un archivo con otra versión se vuelve a mirar. Hay que cambiarla
    * si cambia algo que mide este archivo o las reglas del modo expediente (pierri_tomos.js) o de lectura (pierri_texto.js).
    */
-  const VERSION_REGLAS = 'disco-4';
+  const VERSION_REGLAS = 'disco-5';
+  /*
+   * Lo mirado con reglas anteriores que las de ahora no cambian, y que por eso no se vuelve a mirar. De disco-4 a disco-5
+   * cambiaron solo dos cosas, y las dos son de la resolución encontrada: su tipo (pierri_texto.js: la que SUSPENDE el
+   * trámite deja de pasar por leída entera, y el registro guarda el tipo y si se leyó la fecha de posesión) y el corte (un
+   * emplazamiento o una providencia no arma la «dudosa» ni es candidata, pierri_tomos.js). Siguen valiendo:
+   *  - el expediente sin resolución encontrada: no tenía ninguna candidata, y sacar candidatas no le crea una; sus
+   *    marcas, sus cédulas y su declaración jurada no cambian (lo mismo lo que no se pudo abrir);
+   *  - el que tiene la que ordena la inscripción, sin ser «dudosa»: si ordena, manda la inscripción (nunca es la que
+   *    suspende), su corte y su lectura son los mismos, y para H vale que la ordene (ver hEvaluable).
+   * Se vuelven a mirar los demás con resolución encontrada: la que no ordena la inscripción, o la «dudosa».
+   */
+  const SIGUEN_VALIENDO = Object.freeze({ 'disco-4': reg => !reg.resolucion || (!!reg.resolucion.ordena && !reg.resolucion.dudosa) });
+  /** ¿El registro vale con las reglas de ahora? Las mismas, o unas anteriores que no lo cambian (SIGUEN_VALIENDO). */
+  const vigente = reg => !!reg && (reg.v === VERSION_REGLAS || (Object.prototype.hasOwnProperty.call(SIGUEN_VALIENDO, reg.v) && SIGUEN_VALIENDO[reg.v](reg)));
   // Umbrales a calibrar con el disco real [C]
   const EN_BLANCO_PROPORCION = 0.3;      // una página sin texto útil cuya imagen pesa menos que esto × la mediana del archivo
   const EN_BLANCO_MIN_PAGINAS = 4;       // con menos páginas con imagen, la mediana no dice nada
@@ -251,11 +267,11 @@
   /** Las páginas de un registro, como objetos (desde 0). [] si el archivo no se pudo abrir. Las reglas viejas, de 20 bytes. */
   const paginasDe = reg => (reg && reg.pp ? desempaquetarPaginas(deBase64(reg.pp), /^disco-[123]$/.test(String(reg.v)) ? 20 : BYTES_POR_PAGINA) : []);
   /**
-   * Al retomar: ¿este expediente ya tiene su registro? Sí, si coinciden la versión de las reglas y, de un PDF suelto, el
+   * Al retomar: ¿este expediente ya tiene su registro? Sí, si vale con estas reglas (vigente) y, de un PDF suelto, el
    * tamaño y la fecha de modificación; de una carpeta de páginas ({ firma }), la firma de sus nombres (sus archivos no se
    * miden al listar). Y si el diagnóstico no falló por un error de este código (eso se vuelve a mirar).
    */
-  const yaMirado = (reg, archivo) => !!(reg && archivo && reg.v === VERSION_REGLAS && reg.estado !== 'falla'
+  const yaMirado = (reg, archivo) => !!(reg && archivo && vigente(reg) && reg.estado !== 'falla'
     && (archivo.firma != null ? reg.firma === archivo.firma
       : reg.tamano === archivo.tamano && (reg.fechaMod == null ? archivo.fechaMod == null : reg.fechaMod === archivo.fechaMod)));
   /**
@@ -768,7 +784,10 @@
       const lect = X.extraerDeTexto(texto, null);
       const expLeido = lect.extraido.expediente ? S.canonExpediente(lect.extraido.expediente) : null;
       const r = { desde: u.desde, hasta: u.hasta, ordena: !!u.ordena, fin: contar(u.hasta + 1, n), k: contar(u.desde, n),
-        lectura: lect.suficiente && !(expLeido && reg.expediente && expLeido !== reg.expediente) ? 'completa' : 'incompleta' };
+        lectura: lect.suficiente && !(expLeido && reg.expediente && expLeido !== reg.expediente) ? 'completa' : 'incompleta',
+        // El tipo que leyó el texto, corto (SUSPENDE, DESESTIMA, INSCRIPCION…: el tipo_documento sin «RESOLUCION_») y si
+        // sacó una fecha de posesión: H, I y el punto 9 salen de acá, sin volver a mirar. Del texto no se guarda nada más.
+        tipo: tipoCorto(lect.extraido.tipo_documento), con_fecha: fechaLeida(lect.extraido.posesion) };
       if (expLeido && reg.expediente && expLeido !== reg.expediente) r.exp_distinto = true;
       if (corte.unidades.length > 1) r.candidatas = corte.unidades.length;
       // Armada con la foja de RESUELVE y la anterior: puede faltar la primera (el VISTO, con la fecha).
@@ -789,6 +808,11 @@
     const docs = corte.marcas.filter(m => m & M.DOC_FECHA).length;
     if (docs) reg.doc_fecha = docs;
   }
+  /** El tipo_documento de pierri_texto.js, corto: RESOLUCION_SUSPENDE → SUSPENDE, CEDULA_NOTIFICACION → CEDULA; null sin tipo. */
+  const tipoCorto = t => (t ? String(t).replace(/^RESOLUCION_/, '').replace(/^CEDULA_NOTIFICACION$/, 'CEDULA') : null);
+  /** ¿Las reglas sacaron una fecha de posesión? La misma condición que calcularPoseeDesde (pierri_core.js), sin cargarlo. */
+  const fechaValida = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || '')) && !Number.isNaN(Date.parse(f));
+  const fechaLeida = pos => !!pos && (fechaValida(pos.fecha_inicio_declarada) || (fechaValida(pos.fecha_referencia) && Number(pos.antiguedad_anios) > 0));
   /** Una fecha como aaaa-mm-dd sin ceros, para comparar las de la planilla con las leídas. */
   const sinCeros = f => { const p = partesFecha(f); return p ? `${p[2]}-${p[1]}-${p[0]}` : null; };
 
@@ -1417,6 +1441,14 @@
     const buscadas = grupos.filter(g => !['no_abre', 'sin_texto'].includes(g.situacion));
     const encontradas = grupos.filter(g => g.resolucion);
     linea(`- Buscadas (con algo de texto útil): ${miles(buscadas.length)} · encontradas: ${miles(encontradas.length)} · solo una cédula que la transcribe: ${miles(sit.get('solo_transcripcion') || 0)}`);
+    // De las encontradas, las que no evalúan la posesión, por el tipo que leyó el texto (no se cuentan como elegibles ni
+    // como no elegibles). Lo mirado con las reglas anteriores que sigue valiendo no guarda el tipo. (Sin la palabra del
+    // título del listado de SIPO: el control de prueba_diagnostico.js la busca.)
+    const tipoDe = t => encontradas.filter(g => g.resolucion.tipo === t).length;
+    const sinTipo = encontradas.filter(g => g.resolucion.tipo === undefined).length;
+    linea(`- De las encontradas, por el tipo que leyó el texto: suspenden ${miles(tipoDe('SUSPENDE'))} · desestiman ${miles(tipoDe('DESESTIMA'))}`
+      + ` · cancelan ${miles(tipoDe('CANCELA'))} · aprueban o emplazan ${miles(tipoDe('TRAMITE'))}`
+      + (sinTipo ? ` · sin el tipo (miradas con las reglas anteriores): ${miles(sinTipo)}` : ''));
     const conPl = encontradas.filter(g => g.resolucion.coincide != null);
     // Los mirados antes de cargar la planilla: el número y la fecha se buscan en el texto, que ya no está.
     const filaPl = g => (g.expediente && E.planilla && typeof E.planilla.get === 'function' ? E.planilla.get(g.expediente) : null) || {};
@@ -1477,7 +1509,7 @@
     if (resp && Object.values(resp).some(respuestaValida)) {
       titulo('14. Revisión a ojo (las páginas se miraron solo en la computadora del disco; acá van las respuestas contadas)');
       const mr = muestraDeGrupos(grupos, resp, E.documentos, E.Docs);
-      for (const l of lineasRevision(recuentoRevision(mr, resp), mr.anteriores)) linea(l);
+      for (const l of lineasRevision(recuentoRevision(mr, resp), mr.anteriores, mr.anterioresH)) linea(l);
     }
 
     // 15. Los documentos leídos por texto (pierri_documentos.js), solo si se leyó alguno. Solo cifras.
@@ -1544,7 +1576,7 @@
    * jurada, que son dos preguntas distintas. Del resultado sale solo el recuento, en el resumen (§6.4, punto 14).
    */
   // Cuántos casos por grupo: se cambian acá.
-  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15 };
+  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15, I: 10 };
   // tipo 'pagina': se pregunta por las páginas marcadas · 'expediente': se pregunta si está, y en qué página.
   const GRUPOS_REVISION = [
     { g: 'A', tema: 'resolucion', tipo: 'pagina', titulo: 'Resolución encontrada, y la planilla no la registra' },
@@ -1557,8 +1589,20 @@
     { g: 'G', tema: 'documento', tipo: 'pagina', titulo: 'Documento leído por texto: ¿el tipo y la fecha están bien?' },
     // La fecha de posesión que leyeron las reglas en la resolución leída entera por texto. La fecha no se guarda en el
     // registro: el panel la vuelve a leer del disco al abrir el caso (fechaPosesion) y la guarda con la respuesta.
+    // Solo las que evalúan la posesión (hEvaluable): la que suspende el trámite, desestima, cancela o es de trámite no la dice.
     { g: 'H', tema: 'fecha', tipo: 'pagina', titulo: 'La fecha de posesión que leyó el texto, en la resolución leída entera' },
+    // Las que el texto leyó como que suspenden el trámite: no se cuentan, y se pueden retomar.
+    { g: 'I', tema: 'suspension', tipo: 'pagina', titulo: 'Resolución de suspensión, según el texto' },
   ];
+  // Los tipos que no evalúan la posesión: los no evaluables de pierri_texto.js (no traen fecha que preguntar).
+  const TIPOS_SIN_POSESION = ['SUSPENDE', 'DESESTIMA', 'CANCELA', 'TRAMITE', 'CEDULA'];
+  /**
+   * ¿La resolución entra en H? Leída entera, que evalúa la posesión y con la fecha leída por las reglas. Lo mirado con
+   * disco-5 guarda el tipo y si sacó la fecha; lo de disco-4 que sigue valiendo (SIGUEN_VALIENDO) no los guarda: entra si
+   * ordena la inscripción, que nunca es una de las que no la evalúan.
+   */
+  const hEvaluable = r => !!r && r.lectura === 'completa'
+    && (r.tipo !== undefined ? !!r.tipo && !TIPOS_SIN_POSESION.includes(r.tipo) && !!r.con_fecha : !!r.ordena);
   const RESPUESTAS_REVISION = ['si', 'no', 'nose'];
   // «Sí, está en la página …»: de la declaración, a cuántas páginas del principio; de la resolución, cuántas hay después.
   const TRAMOS_PRINCIPIO = [[1, 6, '1 a 6'], [7, 12, '7 a 12'], [13, 36, '13 a 36'], [37, Infinity, '37 o más']];
@@ -1572,7 +1616,8 @@
     if (g.ddjj) out.push('D');
     if (g.ok && g.con_texto_util && !g.ddjj) out.push('E');
     if (gr === 'con_resolucion' && g.situacion === 'no_aparece_todo_con_texto') out.push('F');
-    if (r && r.lectura === 'completa') out.push('H');
+    if (hEvaluable(r)) out.push('H');
+    if (r && r.tipo === 'SUSPENDE') out.push('I');
     return out;
   }
   /**
@@ -1595,7 +1640,9 @@
    * sin la página: esa respuesta vale para el caso nuevo (c.alias) solo si la regla anterior marcaba la misma página
    * (ddjj_anterior); si marcaba otra, no se muestra como respuesta de ningún caso, no se borra y se cuenta aparte
    * (anteriores). E y los demás grupos preguntan por el expediente o por la resolución, que no cambiaron.
-   * @returns {{ casos: object[], grupos: object[], anteriores: { si, no, nose } }}   cada caso: { id, g, tema, tipo,
+   * H tomaba cualquier resolución leída entera; ahora, solo la que evalúa la posesión con la fecha leída (hEvaluable): la
+   * respuesta de un expediente que ya no es de H queda guardada y se cuenta aparte (anterioresH).
+   * @returns {{ casos: object[], grupos: object[], anteriores: { si, no, nose }, anterioresH: { si, no, nose } }}   cada caso: { id, g, tema, tipo,
    *   pregunta, expediente, rutas, paginas, total, desde, hasta, alias? } (las páginas, desde 0 y contadas en el expediente
    *   entero; rutas: los registros que lo forman, en orden, con sus páginas) · cada grupo: { g, tema, tipo, titulo, cupo,
    *   elegibles, casos }
@@ -1604,7 +1651,7 @@
     const resp = respuestas || {}, por = new Map(GRUPOS_REVISION.map(x => [x.g, []]));
     const Dc = Docs || (typeof self !== 'undefined' && self.PierriDocumentos) || null;
     const docsDe = new Map(Dc ? (documentos || []).filter(d => d && d.estado === 'ok').map(d => [d.ruta, d]) : []);
-    const anteriores = { si: 0, no: 0, nose: 0 };
+    const anteriores = { si: 0, no: 0, nose: 0 }, anterioresH = { si: 0, no: 0, nose: 0 };
     for (const g of grupos || []) {
       if (!g.ok) continue;
       const lista = gruposDeRevision(g);
@@ -1637,7 +1684,7 @@
       for (const k of lista) {
         const c = { id: k + '|' + clave, g: k, expediente: g.expediente || null, rutas: ok.map(r => r.ruta), paginas, total, desde: null, hasta: null, orden };
         const r = g.resolucion;
-        if ('ABCH'.includes(k)) { c.desde = antes[r.archivo] + r.desde; c.hasta = antes[r.archivo] + r.hasta; }
+        if ('ABCHI'.includes(k)) { c.desde = antes[r.archivo] + r.desde; c.hasta = antes[r.archivo] + r.hasta; }
         if (k === 'D') {
           c.desde = c.hasta = antes[g.ddjj.archivo] + g.ddjj.pagina;
           c.id = idViejo + '|' + c.desde;
@@ -1646,6 +1693,10 @@
         por.get(k).push(c);
       }
       if (viejo && !aliasUsado) anteriores[viejo.r]++;
+      // H con la regla anterior (tomaba cualquier resolución leída entera, también la que suspende el trámite): la respuesta
+      // de un expediente que ya no es de H no se borra y se cuenta aparte.
+      const viejoH = respuestaValida(resp['H|' + clave]) ? resp['H|' + clave] : null;
+      if (viejoH && !lista.includes('H')) anterioresH[viejoH.r]++;
     }
     const casos = [], salida = [];
     for (const def of GRUPOS_REVISION) {
@@ -1660,12 +1711,13 @@
         c.pregunta = def.tipo === 'expediente' ? (def.tema === 'ddjj' ? '¿Hay una declaración jurada en el expediente?' : '¿Está la resolución en el expediente?')
           : def.tema === 'documento' ? preguntaDocumento(c.doc)
           : def.tema === 'fecha' ? preguntaFecha(null)
+          : def.tema === 'suspension' ? (c.hasta > c.desde ? '¿Estas páginas son una resolución que suspende el trámite?' : '¿Esta página es una resolución que suspende el trámite?')
           : def.tema === 'ddjj' ? '¿Esta página es la declaración jurada?' : c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?';
         casos.push(c);
       }
       salida.push(Object.assign({}, def, { cupo, elegibles: lista.length, casos: elegidos.length }));
     }
-    return { casos, grupos: salida, anteriores };
+    return { casos, grupos: salida, anteriores, anterioresH };
   }
   /** La pregunta del grupo H, con la fecha que leyó el texto («12/03/1990», o el año solo) o, antes de leerla, sin ella. */
   const preguntaFecha = mostrar => (mostrar ? `¿La fecha de posesión que leyó, ${mostrar}, es la que dice la resolución?` : '¿La fecha de posesión que leyó es la que dice la resolución?');
@@ -1733,9 +1785,9 @@
   }
   /**
    * Los renglones del punto 14 del resumen. anteriores: las respuestas de D dadas con la regla anterior sobre una página
-   * que ya no es la marcada (muestraDeGrupos), en un renglón aparte.
+   * que ya no es la marcada (muestraDeGrupos), en un renglón aparte; anterioresH, las de H de expedientes que ya no son de H.
    */
-  function lineasRevision(recuento, anteriores) {
+  function lineasRevision(recuento, anteriores, anterioresH) {
     const out = recuento.map(x => {
       const si = x.tipo === 'expediente' ? 'sí, está' : 'sí', no = x.tipo === 'expediente' ? 'no está' : 'no';
       let l = `- ${x.g}. ${x.titulo}: ${miles(x.casos)} ${x.casos === 1 ? 'caso' : 'casos'} (de ${miles(x.elegibles)}) · ${si} ${miles(x.si)} · ${no} ${miles(x.no)} · no sé ${miles(x.nose)} · sin responder ${miles(x.falta)}`;
@@ -1748,6 +1800,8 @@
     });
     const a = anteriores || {}, na = (a.si || 0) + (a.no || 0) + (a.nose || 0);
     if (na) out.push(`- D, contestadas con la regla anterior (que tomaba también la resolución por la declaración) sobre una página que ya no es la marcada: ${miles(na)} · sí ${miles(a.si || 0)} · no ${miles(a.no || 0)} · no sé ${miles(a.nose || 0)}`);
+    const h = anterioresH || {}, nh = (h.si || 0) + (h.no || 0) + (h.nose || 0);
+    if (nh) out.push(`- H, contestadas con la regla anterior (que tomaba también las resoluciones que no evalúan la posesión, como la de suspensión) en expedientes que ya no son de H: ${miles(nh)} · sí ${miles(h.si || 0)} · no ${miles(h.no || 0)} · no sé ${miles(h.nose || 0)}`);
     return out;
   }
 
@@ -1793,7 +1847,7 @@
     modoResumen, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
     muestraRevision, muestraDeGrupos, recuentoRevision, lineasRevision, gruposDeRevision, preguntaDocumento, preguntaFecha, respuestaDe,
     ddjjDe, paginaDdjj, fechaPosesion,
-    fechaEnTexto, miles, dec, huellaDe, yaMirado,
+    fechaEnTexto, miles, dec, huellaDe, yaMirado, vigente, hEvaluable,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_REGLAS,
     EN_BLANCO_PROPORCION,

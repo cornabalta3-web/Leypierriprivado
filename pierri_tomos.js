@@ -290,6 +290,12 @@
    * constatación») no le gana a la final que desestima; si empatan, gana la última.
    */
   const puntajeExpediente = t => (ordenaInscripcion(t) ? 3 : /\b(?:ORDENAR|DESESTIMAR)\b/.test(t) || verbosDeArticulos(String(t || '')).length ? 2 : 1);
+  // PROVIDENCIA: un emplazamiento o una providencia («Ref. Expte. N° …», «Previo a emitir Dictamen, …», «Emplácese al
+  // rogante…», «previo a la prosecución del trámite») no es una resolución, aunque diga DESESTIMAR o NOTIFÍQUESE: no tiene
+  // RESUELVE, ni PROTOCOLÍCESE, ni el título «RESOLUCIÓN N°», y no ordena la inscripción. No arma la «dudosa» con la foja
+  // de RESUELVE que la sigue, y un bloque así no es candidato.
+  const RE_PROVIDENCIA = /^[\s\S]{0,200}?\bRef(?:erencia|\.)?\s*:?\s*Exp(?:ediente|te)\b|Previo\s+a\s+emitir\s+(?:el\s+)?Dictamen|\bEmpl[aá]cese\b|previo\s+a\s+la\s+prosecuci[oó]n/i;
+  const esProvidencia = t => { const s = String(t || ''); return !!s && !RE_DISPOSITIVA_FUERTE.test(s) && !tituloResolucion(s) && !ordenaInscripcion(s) && RE_PROVIDENCIA.test(s); };
   // FIN en el modo expediente: cierra un bloque abierto. Como RE_FIN, con los verbos en mayúsculas. Para armar un bloque
   // con una página suelta y la anterior hace falta más: RESUELVE: o PROTOCOLÍCESE (la primera foja de la resolución quedó
   // sin INICIO, por ejemplo porque el OCR no leyó el título).
@@ -439,6 +445,7 @@
       if (RE_DISPOSITIVA_FUERTE.test(t) && sueltas.length && sueltas[sueltas.length - 1] === p - 1) {
         let desde = p - 1;
         if (!txt[desde] && sueltas[sueltas.length - 2] === p - 2 && txt[p - 2]) desde = p - 2;
+        if (esProvidencia(txt[desde])) desde = p;   // la anterior es una providencia: la «dudosa» es la foja sola
         while (sueltas.length && sueltas[sueltas.length - 1] >= desde) sueltas.pop();
         abierta = { desde, hasta: p, expediente: expDe(t) || expDe(txt[desde]), dudosa: true };
         p = cerrarConCola(p);
@@ -451,7 +458,7 @@
     const cedulas = [], candidatas = [], cuerpo = [];
     for (const b of bloques) {
       if (b.cedula) cedulas.push({ desde: b.desde, hasta: b.hasta, expediente: b.expediente, transcribe: esDispositiva(texto(b)) });
-      else (esDispositiva(texto(b)) ? candidatas : cuerpo).push(b);
+      else (esDispositiva(texto(b)) && !esProvidencia(texto(b)) ? candidatas : cuerpo).push(b);
     }
     const paginasCuerpo = cuerpo.reduce((a, u) => a + (u.hasta - u.desde + 1), 0);
     const elegidas = candidatas.length ? unaPorExpediente(candidatas, texto, expArchivo, puntajeExpediente) : [];
@@ -613,7 +620,7 @@
     puntajeResolucion, esTomo, expedienteDelNombre, cortarTomo, mejorDe, unaPorExpediente,
     unidadesDe, leerTexto, registroBase, registroPorTexto, registroIncompleto,
     // Modo expediente (los PDF del disco)
-    MARCAS, nombresMarcas, marcasPagina, esTextoUtil, calidadTexto, esDispositiva, esCedula,
+    MARCAS, nombresMarcas, marcasPagina, esTextoUtil, calidadTexto, esDispositiva, esCedula, esProvidencia,
     TEXTO_UTIL_MIN_CARACTERES,
     TEXTO_UTIL_MIN_PROPORCION,
   };

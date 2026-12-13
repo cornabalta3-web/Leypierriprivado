@@ -365,7 +365,7 @@
     if (expArchivo && expediente && expediente !== expArchivo)
       motivos.unshift(`el documento es del expediente ${expediente}, pero el archivo se llama como el ${expArchivo}: puede estar mal archivado en el sistema de la Unidad`);
     if (e.tipo_documento === 'RESOLUCION_TRAMITE')
-      motivos.unshift('es una resolución de trámite (aprueba la presentación, emplaza a presentar el plano o suspende el trámite): todavía no ordena la inscripción');
+      motivos.unshift('es una resolución de trámite (aprueba la presentación o emplaza a presentar el plano): todavía no ordena la inscripción');
     if (e.tipo_documento === 'CEDULA_NOTIFICACION')
       motivos.unshift('es una cédula de notificación, no la resolución que ordena la inscripción; la ubicación que figura es el domicilio de la persona notificada');
     if (!legible) motivos.push(`legibilidad ${cal.legibilidad || 'sin dato'}`);
@@ -508,7 +508,7 @@
    * el expediente tiene una posesión reconocida con una fecha. Solo quedan fuera las que rechazan
    * o cancelan el trámite, donde no hay posesión que inscribir.
    */
-  const TIPOS_NO_EVALUABLES = ['RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'CEDULA_NOTIFICACION', 'RESOLUCION_TRAMITE'];
+  const TIPOS_NO_EVALUABLES = ['RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'CEDULA_NOTIFICACION', 'RESOLUCION_TRAMITE', 'RESOLUCION_SUSPENDE'];
   /** Nombre oficial del departamento a partir de lo escrito en la resolución ("Capital", "DPTO. CAPITAL", "Gral. San Martín"). */
   function depDesdeTexto(txt, tabla) {
     if (!txt) return null;
@@ -565,11 +565,21 @@
     if (!d.geo.dep_nombre) d.geo.dep_nombre = c[2];
     return true;
   }
+  /**
+   * Si el trámite no sigue: 'ANULADO' o 'ARCHIVADO' (la planilla), 'SUSPENDIDO' (la planilla, o la resolución que lo
+   * suspende) o null. No se cuenta como elegible ni como no elegible; si después hay una resolución que ordena la
+   * inscripción, manda esa (es otro registro: marcarRepetidos).
+   */
+  function estadoCerrado(d) {
+    if (!d) return null;
+    return d.tramite_cerrado || (d.tipo_documento === 'RESOLUCION_SUSPENDE' ? 'SUSPENDIDO' : null);
+  }
   function clasificar(d) {
     if (!d) return 'NO_APLICA';
     if (TIPOS_NO_EVALUABLES.includes(d.tipo_documento)) return 'NO_APLICA';
-    // Un trámite que la planilla de la UEST da por anulado o archivado (tramite_cerrado, pierri_sia.js) tampoco se
-    // evalúa: no es elegible ni no elegible. El Tablero lo nombra "Trámite anulado" o "Trámite archivado".
+    // Un trámite que la planilla de la UEST da por anulado, archivado o suspendido (tramite_cerrado, pierri_sia.js) tampoco
+    // se evalúa: no es elegible ni no elegible. El Tablero lo nombra "Trámite anulado", "Trámite archivado" o "Trámite
+    // suspendido" (este último, también por la resolución que lo suspende: RESOLUCION_SUSPENDE, arriba).
     if (d.tramite_cerrado) return 'NO_APLICA';
     const e = d.elegibilidad || {};
     // Sin tipo es que no se pudo leer: no se sabe qué ordena. No se la da por "no aplica": queda para revisar.
@@ -805,7 +815,7 @@ ${JSON.stringify(EJEMPLOS[2], null, 1)}`;
     calcularPoseeDesde, evaluarElegibilidad, decodificarCuenta,
     normalizarTexto, mismoNombre, validarCUIL, validarExpediente, validarDNI,
     senalVivienda, claveDomicilio, procesarRegistro, detectarClusters, resumenGeo,
-    decodificarNomenclatura, consultarCatastro, enriquecerConCatastro, importarEstadosInscripcion, ubicarPorLocalidad, normLocalidad, clasificar, aFilaPlanilla, aCSV, COLUMNAS_PLANILLA, CATASTRO_WFS,
+    decodificarNomenclatura, consultarCatastro, enriquecerConCatastro, importarEstadosInscripcion, ubicarPorLocalidad, normLocalidad, clasificar, estadoCerrado, aFilaPlanilla, aCSV, COLUMNAS_PLANILLA, CATASTRO_WFS,
     CAMPOS_CONTROL, compararLecturas, resumirComparaciones,
     ESQUEMA_VACIO, EJEMPLOS, EJEMPLO_SALIDA: EJEMPLOS[0], PROMPT_SISTEMA, PROMPT_USUARIO, parsearJSON,
   };

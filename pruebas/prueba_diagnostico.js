@@ -55,6 +55,9 @@ function registrosInventados(n) {
       clase: i % 9 === 0 ? 'SIN_TEXTO' : 'CON_TEXTO', pp: Buffer.from(D.empaquetarPaginas(pags)).toString('base64') };
     r.nombre = r.ruta.split('/').pop();
     if (i % 9 && i % 5 < 3) r.resolucion = { desde: paginas - 3, hasta: paginas - 2, ordena: true, fin: 1, k: 3, lectura: i % 11 ? 'completa' : 'incompleta', coincide: i % 13 !== 0 };
+    // El tipo que leyó el texto (disco-5): unas que suspenden el trámite y unas que desestiman, sin fecha de posesión.
+    if (r.resolucion) Object.assign(r.resolucion, i % 37 === 3 ? { tipo: 'SUSPENDE', ordena: false, con_fecha: false }
+      : i % 41 === 2 ? { tipo: 'DESESTIMA', ordena: false, con_fecha: false } : { tipo: 'INSCRIPCION', con_fecha: i % 43 !== 1 });
     // La declaración jurada en la página 2 (la marca); `ddjj`, como lo guardaban las reglas disco-4 (lo mirado antes).
     if (i % 9) r.ddjj = { pagina: 1, k: 2 };
     if (i % 4 === 0) r.doc_fecha = 2;
@@ -79,6 +82,9 @@ function control() {
   controlar(/Chrome 131 ·/.test(resumen) && !resumen.includes('6778'), 'del navegador, solo la versión mayor');
   controlar(!regs.some(r => resumen.includes(r.expediente) || resumen.includes(r.nombre) || resumen.includes(r.huella)), 'el resumen no lleva expedientes, nombres ni huellas');
   for (let k = 1; k <= 13; k++) controlar(resumen.includes(`\n${k}. `), `el resumen tiene el punto ${k}`);
+  const enc = regs.filter(r => r.resolucion && r.estado === 'ok'), deTipo = t => enc.filter(r => r.resolucion.tipo === t).length;
+  controlar(resumen.includes(`- De las encontradas, por el tipo que leyó el texto: suspenden ${D.miles(deTipo('SUSPENDE'))} · desestiman ${D.miles(deTipo('DESESTIMA'))} · cancelan 0 · aprueban o emplazan 0\n`) && deTipo('SUSPENDE') > 0,
+    'el punto 9 separa de las encontradas las que suspenden y las que desestiman, con su cifra');
   // Pocos archivos: ni las máscaras ni las familias se muestran.
   const chico = D.resumenDiagnostico(regs.slice(0, 40), {});
   controlar(/otros \(40\)/.test(chico) && !chico.includes('[hex 32]') && !/ABBYY \d/.test(chico), 'con menos de 50, las máscaras y las familias van a «otros»');
@@ -101,6 +107,13 @@ function control() {
   controlar(D.yaMirado(reg, { tamano: reg.tamano, fechaMod: undefined }) && !D.yaMirado(reg, { tamano: reg.tamano + 1 }) && !D.yaMirado(Object.assign({}, reg, { v: 'disco-0' }), reg)
     && !D.yaMirado(Object.assign({}, reg, { estado: 'falla' }), reg) && !D.yaMirado(Object.assign({}, reg, { fechaMod: 5 }), { tamano: reg.tamano, fechaMod: 6 }) && !D.yaMirado(null, reg),
     'al retomar: mismo tamaño, misma fecha y mismas reglas; lo que falló se vuelve a mirar');
+  // De disco-4, sigue valiendo lo que el cambio no toca: sin resolución, o con la que ordena la inscripción sin ser «dudosa».
+  const de4 = (r, res) => Object.assign({}, r, { v: 'disco-4', resolucion: res === undefined ? r.resolucion : res });
+  const sinTipo = x => { const o = Object.assign({}, x); delete o.tipo; delete o.con_fecha; return o; };
+  controlar(D.yaMirado(de4(reg, sinTipo(reg.resolucion)), reg) && D.yaMirado(de4(reg, null), reg) && D.vigente(de4(reg, null))
+    && !D.yaMirado(de4(reg, Object.assign(sinTipo(reg.resolucion), { ordena: false })), reg) && !D.yaMirado(de4(reg, Object.assign(sinTipo(reg.resolucion), { dudosa: true })), reg)
+    && !D.vigente(Object.assign({}, reg, { v: 'disco-3', resolucion: null })),
+    'de disco-4 se vuelve a mirar solo lo que tiene una resolución que no ordena la inscripción, o «dudosa»');
   controlar(D.miles(1492065) === '1.492.065' && D.miles(35007) === '35.007' && D.miles(999) === '999' && D.dec(131.42, 1) === '131,4' && D.dec(1234.5, 2) === '1.234,50', 'miles y decimales');
 }
 
@@ -130,7 +143,10 @@ function revisionAOjo() {
     && porG('D').every(c => D.ddjjDe(de(c)) && c.desde === D.ddjjDe(de(c)).pagina && c.id === `D|${c.expediente}|${c.desde}` && c.alias === undefined && c.pregunta === '¿Esta página es la declaración jurada?')
     && porG('E').every(c => !D.ddjjDe(de(c)) && c.desde == null && c.tipo === 'expediente' && c.pregunta === '¿Hay una declaración jurada en el expediente?')
     && porG('H').every(c => de(c).resolucion.lectura === 'completa' && c.desde === de(c).resolucion.desde && c.hasta === de(c).resolucion.hasta && c.tipo === 'pagina'
-      && c.pregunta === '¿La fecha de posesión que leyó es la que dice la resolución?')
+      && c.pregunta === '¿La fecha de posesión que leyó es la que dice la resolución?' && de(c).resolucion.tipo === 'INSCRIPCION' && de(c).resolucion.con_fecha)
+    && porG('I').every(c => de(c).resolucion.tipo === 'SUSPENDE' && c.desde === de(c).resolucion.desde && c.hasta === de(c).resolucion.hasta && c.tipo === 'pagina'
+      && c.pregunta === (c.hasta > c.desde ? '¿Estas páginas son una resolución que suspende el trámite?' : '¿Esta página es una resolución que suspende el trámite?'))
+    && regs.every(r => !r.resolucion || r.estado !== 'ok' || !D.gruposDeRevision({ resolucion: r.resolucion, planilla: null }).includes('H') || D.hEvaluable(r.resolucion))
     && porG('F').every(c => !de(c).resolucion && planilla.get(c.expediente).grupo === 'con_resolucion' && c.pregunta === '¿Está la resolución en el expediente?'),
     'revisión: cada caso cumple la condición de su grupo, con las páginas marcadas');
   controlar(porG('A').concat(porG('B')).every(c => c.pregunta === (c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?')),
@@ -682,6 +698,76 @@ async function mismoDiagnostico() {
  * página sigue valiendo, la de otra no se muestra como de ningún caso y se cuenta aparte. Y el grupo H: la fecha de
  * posesión que leen las reglas en la resolución, la página donde aparece, y al resumen solo el recuento.
  */
+/**
+ * La resolución que SUSPENDE el trámite (y el emplazamiento que la precede) no es una leída entera con fecha: va a I, no a
+ * H; el registro guarda el tipo y si se leyó la fecha; el punto 9 la separa de las encontradas; las respuestas de H de
+ * antes que ya no son de H se cuentan aparte, y de lo mirado con disco-4 se vuelve a mirar solo lo que puede cambiar.
+ * Expedientes inventados de 43 fojas, con el OCR sucio (sin tildes, «VlSTO», «N°0535»).
+ */
+async function suspensiones() {
+  const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
+    + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
+  const base = E => Array.from({ length: 43 }, (_, k) => `Expte. ${E} - foja ${k + 1} - ` + REL + REL);
+  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. ` + REL;
+  const suspende = E => 'Que el rogante no dio cumplimiento a lo requerido. Por ello, EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: 1°.- SUSPENDASE el tramite del Expediente '
+    + `N°${E}, sin perjuicio que el rogante pueda solicitar la continuidad del mismo previo a dar cumplimiento a lo establecido por los articulos 9 y 10 de la Ley N° 9.150, `
+    + 'en cuyo caso se ordenara la reanudacion de las actuaciones. 2°.- PROTOCOLICESE y archivese. RESOLUCION Nro. 4321 ' + REL;
+  const E = ['0535-400001/2005', '0535-400002/2005', '0535-400003/2005', '0535-400004/2005', '0535-400005/2005'];
+  const exps = E.map(base);
+  // 1: la suspensión de siempre (VISTO y RESUELVE en dos fojas).
+  exps[0][39] = visto(E[0]); exps[0][40] = suspende(E[0]);
+  // 2: el emplazamiento de Dictámenes y, en la foja siguiente, la parte dispositiva sin su primera foja: la «dudosa» no se
+  // arma con el emplazamiento.
+  exps[1][38] = `Ref. Expte. N° ${E[1]}.- Cordoba, 26 de Mayo de 2016. Previo a emitir Dictamen, ante lo observado por la Direccion de Catastro a fs. 13, `
+    + 'previo a la prosecucion del tramite, Emplacese al rogante para que dentro del plazo de 60 dias acompañe un plano de mensura, bajo apercibimiento de proceder al archivo de las actuaciones.- NOTIFIQUESE. ' + REL;
+  exps[1][39] = suspende(E[1]);
+  // 3: la otra redacción, sin RESUELVE legible: «proceder a suspender el curso del trámite».
+  exps[2][39] = visto(E[2]);
+  exps[2][40] = 'Que corresponde proceder a suspender el curso del tramite de inscripcion posesoria formulado por el Sr. INVENTADO, PEDRO, D.N.I. N° 99.999.999, sin perjuicio que el rogante '
+    + 'pueda solicitar la continuidad del mismo previo a dar cumplimiento a lo establecido por los articulos 9 y 10 de la Ley N° 9.150, en cuyo caso se podra reanudar el curso ordinario de las actuaciones. PROTOCOLICESE. ' + REL;
+  // 4: la que ordena la inscripción y cuenta que antes se suspendió el trámite: manda la inscripción.
+  exps[3][39] = visto(E[3]) + ' Que por Resolucion N° 12 se dispuso SUSPENDER el tramite, y el rogante cumplio lo requerido. Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015.';
+  exps[3][40] = `EL PRESIDENTE RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores del inmueble empadronado en la cuenta N° 1101-1234567/8, expediente N° ${E[3]}. `
+    + 'ARTICULO 2°.- PROTOCOLICESE. ' + REL;
+  // 5: la que deja sin efecto la que había suspendido el trámite: no suspende nada.
+  exps[4][39] = visto(E[4]);
+  exps[4][40] = 'EL PRESIDENTE RESUELVE: ARTICULO 1°.- DEJAR SIN EFECTO la Resolucion N° 12 que dispuso SUSPENDER el tramite del expediente. ARTICULO 2°.- PROTOCOLICESE. ' + REL;
+  const bytes = Buffer.from('%PDF-1.4\n% inventado\n');
+  const regs = [];
+  for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes, ruta: `documento_${E[i].replace('/', '-')}_ab.pdf` }, { pdfjsLib: pdfjsFalso(exps[i]), PDFLib: null, T, X, S }));
+  const [r1, r2, r3, r4, r5] = regs.map(r => r.resolucion || {});
+  controlar(r1.desde === 39 && r1.tipo === 'SUSPENDE' && r1.con_fecha === false && r1.lectura === 'completa' && !r1.ordena,
+    `la suspensión: el registro guarda el tipo y que no hay fecha (${JSON.stringify(r1)})`);
+  controlar(r2.desde === 39 && r2.hasta === 39 && r2.dudosa === true && r2.tipo === 'SUSPENDE', `el emplazamiento no se toma por la primera foja de la resolución (${JSON.stringify(r2)})`);
+  controlar(r3.tipo === 'SUSPENDE' && r4.tipo === 'INSCRIPCION' && r4.con_fecha === true && r4.ordena && r4.lectura === 'completa' && r5.tipo === 'CANCELA',
+    `«proceder a suspender» suspende; si ordena la inscripción manda la inscripción; la que deja sin efecto la suspensión no suspende (${[r3, r4, r5].map(r => r.tipo).join(', ')})`);
+  controlar(!/SUSPEND|RESOLUCI|INVENTADO/.test(JSON.stringify(regs).replace(/"tipo":"SUSPENDE"/g, '')), 'el registro no lleva el texto (solo el tipo, corto)');
+  const grupos = D.porExpediente(regs), gDe = e => grupos.find(g => g.expediente === e);
+  controlar(E.slice(0, 3).every(e => D.gruposDeRevision(gDe(e)).includes('I') && !D.gruposDeRevision(gDe(e)).includes('H'))
+    && D.gruposDeRevision(gDe(E[3])).includes('H') && !D.gruposDeRevision(gDe(E[3])).includes('I') && !D.gruposDeRevision(gDe(E[4])).some(x => x === 'H' || x === 'I'),
+    'las que suspenden van a I y no a H; H, solo la que evalúa la posesión con la fecha leída');
+  // Las respuestas de H de antes: la de la suspensión ya no es de H, queda guardada y se cuenta aparte.
+  const resp = { ['H|' + E[0]]: { r: 'no', f: '1990-01-01' }, ['H|' + E[4]]: { r: 'no' }, ['H|' + E[3]]: { r: 'si', f: '1990-07-18' } };
+  const mu = D.muestraRevision(regs, {}, resp), casos = g => mu.casos.filter(c => c.g === g);
+  controlar(igual(casos('I').map(c => c.expediente), E.slice(0, 3)) && igual(casos('H').map(c => c.expediente), [E[3]]) && igual(mu.anterioresH, { si: 0, no: 2, nose: 0 })
+    && D.respuestaDe(resp, casos('H')[0]).r === 'si', `I con las tres suspensiones; las respuestas de H que ya no son de H, aparte (${JSON.stringify(mu.anterioresH)})`);
+  const res = D.resumenDiagnostico(regs, { modo: 'todo', revision: resp }), p14 = res.slice(res.indexOf('\n14. '));
+  controlar(D.controlResumen(res).ok && /- De las encontradas, por el tipo que leyó el texto: suspenden 3 · desestiman 0 · cancelan 1 · aprueban o emplazan 0/.test(res)
+    && /- H\. La fecha de posesión que leyó el texto, en la resolución leída entera: 1 caso \(de 1\) · sí 1 · no 0/.test(p14)
+    && /- I\. Resolución de suspensión, según el texto: 3 casos \(de 3\) · sí 0 · no 0 · no sé 0 · sin responder 3/.test(p14)
+    && /- H, contestadas con la regla anterior \(que tomaba también las resoluciones que no evalúan la posesión, como la de suspensión\) en expedientes que ya no son de H: 2 · sí 0 · no 2 · no sé 0/.test(p14),
+    'el resumen: el punto 9 con las suspensiones aparte, I y las de H de antes en el 14, y pasa el control');
+  // Lo mirado con disco-4: se vuelven a mirar las que no ordenan la inscripción y la «dudosa»; la que ordena, no.
+  const de4 = r => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-4'; if (o.resolucion) { delete o.resolucion.tipo; delete o.resolucion.con_fecha; } return o; };
+  const viejos = regs.map(de4), x = r => ({ tamano: r.tamano, fechaMod: r.fechaMod });
+  controlar(viejos.map((r, i) => D.yaMirado(r, x(regs[i]))).join() === 'false,false,false,true,false',
+    'de disco-4, solo vuelven a mirarse las que no ordenan la inscripción o son «dudosas»');
+  // Hasta volver a mirarlas, la suspensión de disco-4 no está en H (no ordena) y la de inscripción sí.
+  const gv = D.porExpediente(viejos);
+  controlar(!D.gruposDeRevision(gv.find(g => g.expediente === E[0])).includes('H') && D.gruposDeRevision(gv.find(g => g.expediente === E[3])).includes('H'),
+    'lo de disco-4: H por la que ordena la inscripción, hasta volver a mirar');
+}
+
 async function declaracionJurada() {
   const fs = require('fs'), os = require('os'), path = require('path');
   const G = require('./generar_expedientes.js');
@@ -725,10 +811,11 @@ async function declaracionJurada() {
     controlar(D.ddjjDe(regC) && D.ddjjDe(regC).pagina + 1 === fc.ddjj.pagina && vieja(regC) + 1 === fc.resolucion.desde,
       `el corto en caras: la declaración fuera de la resolución (${JSON.stringify(D.ddjjDe(regC))}, se esperaba ${fc.ddjj.pagina})`);
     // Lo mirado antes: las reglas disco-4 guardaban `ddjj` con la regla anterior. No se vuelve a mirar y da lo de ahora.
-    const deAntes = (x, conDdjj) => { const r = JSON.parse(JSON.stringify(x.reg)); const p = vieja(r); if (conDdjj && p >= 0) r.ddjj = { pagina: p, k: p + 1 }; return r; };
+    const deAntes = (x, conDdjj) => { const r = JSON.parse(JSON.stringify(x.reg)); const p = vieja(r); if (conDdjj && p >= 0) r.ddjj = { pagina: p, k: p + 1 };
+      r.v = 'disco-4'; if (r.resolucion) { delete r.resolucion.tipo; delete r.resolucion.con_fecha; } return r; };
     const oc = deAntes(rc, true), os_ = deAntes(rs, true), of = deAntes(rf, true);
-    controlar(oc.v === 'disco-4' && D.yaMirado(oc, { tamano: rc.bytes.length }) && D.ddjjDe(oc).pagina === D.ddjjDe(rc.reg).pagina && D.ddjjDe(os_) === null,
-      'un registro de antes: no se vuelve a mirar (las reglas siguen en disco-4) y la declaración sale corregida de lo guardado');
+    controlar(oc.v === 'disco-4' && oc.resolucion.ordena && D.yaMirado(oc, { tamano: rc.bytes.length }) && D.ddjjDe(oc).pagina === D.ddjjDe(rc.reg).pagina && D.ddjjDe(os_) === null,
+      'un registro de antes (disco-4, con la que ordena la inscripción): no se vuelve a mirar y la declaración sale corregida de lo guardado');
     const grupos = D.porExpediente([oc, os_, of]), gDe = a => grupos.find(g => g.expediente === a.expediente);
     controlar(gDe(corta).ddjj.pagina + 1 === corta.ddjj.pagina && gDe(corta).ddjj_anterior.pagina + 1 === corta.resolucion.desde && !gDe(sinDj).ddjj
       && D.gruposDeRevision(gDe(corta)).includes('D') && D.gruposDeRevision(gDe(sinDj)).includes('E') && !D.gruposDeRevision(gDe(sinDj)).includes('D'),
@@ -782,6 +869,7 @@ async function declaracionJurada() {
   control();
   revisionAOjo();
   await declaracionJurada();
+  await suspensiones();
   nombresEntrega();
   await mismoDiagnostico();
   listado();

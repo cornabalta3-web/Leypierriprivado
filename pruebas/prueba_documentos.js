@@ -161,7 +161,7 @@ controlar(Docs.yaLeido(regDocs, regDiag), 'al día con las mismas reglas y lo mi
 controlar(!Docs.yaLeido(regDocs, Object.assign({}, regDiag, { huella: 'otra' })) && !Docs.yaLeido(Object.assign({}, regDocs, { v: 'docs-0' }), regDiag)
   && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'falla' }), regDiag) && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'lectura' }), regDiag),
   'se vuelve a leer si el diagnóstico miró otra cosa, si cambian estas reglas o si falló');
-controlar(D.VERSION_REGLAS === 'disco-4', 'el diagnóstico sigue con sus reglas (disco-4): esta pasada no obliga a volver a mirar el disco');
+controlar(D.VERSION_REGLAS === 'disco-5', 'el diagnóstico sigue con sus reglas (disco-5): esta pasada no obliga a volver a mirar el disco');
 
 // ── 7. El resumen de indicios de un expediente (propuesto) ──
 const ind = Docs.indiciosDe(leido.docs, { limite: '2006-01-01', posee: '2001-01-01', poseeDe: 'la estimación' });
