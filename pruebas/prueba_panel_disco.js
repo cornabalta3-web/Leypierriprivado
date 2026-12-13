@@ -1085,10 +1085,10 @@ async function main() {
         const t8 = Date.now();
         await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
         await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listando', null, 30000).catch(() => {});
-        await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 70000).catch(() => {});
+        await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 95000).catch(() => {});
         const f8 = await foto(pg), aviso8 = await aviso(pg), s8 = Math.round((Date.now() - t8) / 1000);
-        control(`si el disco se cuelga ${cual}, a los 20 s se corta con el aviso`, f8.estado === 'listo' && /^Se cortó la lectura de la carpeta: ¿se desconectó el disco\?/.test(aviso8)
-          && f8.archivos === DISCO.length + 2 && s8 < 70, `${f8.estado} · ${s8} s · ${aviso8 || 'sin aviso'}`);
+        control(`si el disco se cuelga ${cual}, se corta con el aviso (una subcarpeta se vuelve a pedir hasta 3 veces)`, f8.estado === 'listo' && /^Se cortó la lectura de la carpeta: ¿se desconectó el disco\?/.test(aviso8)
+          && f8.archivos === DISCO.length + 2 && s8 < 95, `${f8.estado} · ${s8} s · ${aviso8 || 'sin aviso'}`);
         await pg.evaluate(g => { window[g] = false; }, gancho);
       }
       control('la LLD se creó una sola vez en toda la prueba', G.mensajes.filter(m => m === 'Llave del disco').length === 1 && [...G.commits.values()].filter(x => x.message === 'Llave del disco').length === 1);
