@@ -83,7 +83,7 @@
   const TANDA_BYTES = 60 * 1024 * 1024;
   const TANDA_ARCHIVOS = 250;
   const LECTURA_MAXIMA = 1500 * 1024;        // una lectura cifrada que pasa este tamaño se cierra y se empieza otra
-  const TIPOS = ['RESOLUCION_INSCRIPCION', 'RESOLUCION_RECTIFICA', 'RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'RESOLUCION_TRAMITE', 'CEDULA_NOTIFICACION'];
+  const TIPOS = ['RESOLUCION_INSCRIPCION', 'RESOLUCION_RECTIFICA', 'RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'RESOLUCION_TRAMITE', 'RESOLUCION_SUSPENDE', 'CEDULA_NOTIFICACION'];
 
   function repoDesdeDireccion() {
     const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
@@ -894,10 +894,10 @@
       // Lo que dice la planilla del trámite de una resolución leída, para su ficha ("Lo que se sabe de este expediente").
       r.en_planilla = { fecha_ingreso: f.fecha_ingreso || null, antiguedad: f.antiguedad == null ? null : f.antiguedad, estado: f.estado || null, etapa: f.etapa || null };
       // Manda la lectura si fija la posesión (con tipo, o sin tipo pero con fecha: si no, contaría dos veces), o si la
-      // resolución desestima o cancela: el trámite no prosperó. Una de trámite o una sin leer del todo no dicen la
-      // posesión: queda la estimación, que avisa que ese PDF ya está cargado, y la lectura no cuenta entre las evaluables.
+      // resolución desestima, cancela o suspende el trámite: no prosperó, o no sigue. Una de trámite o una sin leer del todo
+      // no dicen la posesión: queda la estimación, que avisa que ese PDF ya está cargado, y la lectura no cuenta entre las evaluables.
       const t = r.derivado.tipo_documento, k = P.clasificar(r.derivado);
-      if ((k !== 'NO_APLICA' && (t || k !== 'REVISAR')) || t === 'RESOLUCION_DESESTIMA' || t === 'RESOLUCION_CANCELA') leidas.add(e);
+      if ((k !== 'NO_APLICA' && (t || k !== 'REVISAR')) || t === 'RESOLUCION_DESESTIMA' || t === 'RESOLUCION_CANCELA' || t === 'RESOLUCION_SUSPENDE') leidas.add(e);
       else { r.derivado.sigue_estimada = true; if (!aparte.has(e)) aparte.set(e, { hash: r.hash, tipo: t || null }); }
     }
     for (const r of todos) if (r.derivado && r.derivado.sigue_estimada && leidas.has(SIA.canonExpediente(r.derivado.expediente))) delete r.derivado.sigue_estimada;
@@ -2008,11 +2008,13 @@
     let hechos = 0;
     if (objetivo) for (const x of objetivo) if (window.PierriDisco.yaMirado(DISCO.registros.get(x.ruta), x)) hechos++;
     const lista = [];
-    let problemas = 0, paginas = 0;
+    let problemas = 0, paginas = 0, reglasViejas = 0;
     const medidos = [];
     for (const r of DISCO.registros.values()) {
       if (r.estado === 'ok') {
         paginas += r.paginas || 0;
+        // Mirado con reglas anteriores que lo cambian (PierriDisco.vigente): «Seguir» lo vuelve a mirar.
+        if (!window.PierriDisco.vigente(r)) reglasViejas++;
         if (r.ms && r.ms.total > 0) medidos.push(r);
         // Una carpeta de páginas con algún archivo que no se pudo abrir: se miró sin esas páginas, y se avisa.
         if (r.archivos_mal) {
@@ -2052,7 +2054,7 @@
       // archivos y pdfs: lo listado (también lo de las carpetas de páginas); expedientes: lo que se mira.
       archivos: cuenta ? cuenta.archivos : null, pdfs: cuenta ? cuenta.pdfs : null, expedientes: pdfs ? pdfs.length : null,
       enCarpetas: a.carpetas && a.carpetas.unidades ? a.carpetas.unidades.length : 0,
-      total: objetivo ? objetivo.length : null, hechos, faltaMs, mirados: DISCO.registros.size, paginas,
+      total: objetivo ? objetivo.length : null, hechos, faltaMs, mirados: DISCO.registros.size, paginas, reglasViejas,
       // Lo que lleva en promedio cada expediente ya mirado, con los procesos con que se midió (procesosMedidos): con eso el
       // panel dice cuánto lleva todo el disco.
       msArchivo: tp.cuantos >= 20 ? tp.ms / tp.procesos : null, procesosMedidos: tp.procesos, alAzar,
@@ -3429,7 +3431,7 @@
   function fotoRevision() {
     const m = REV.muestra, resp = respuestasRevision(), PD = window.PierriDisco;
     return { grupos: m.grupos, casos: m.casos.map(c => Object.assign({}, c, { respuesta: PD.respuestaDe(resp, c) })), recuento: PD.recuentoRevision(m, resp),
-      respuestas: Object.keys(resp).length, anteriores: m.anteriores || null };
+      respuestas: Object.keys(resp).length, anteriores: m.anteriores || null, anterioresH: m.anterioresH || null };
   }
   /** La muestra de la revisión (la misma mientras no cambie lo mirado, la planilla o el listado), con las respuestas. */
   async function revisionDisco() {

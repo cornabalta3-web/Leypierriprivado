@@ -809,7 +809,7 @@ const servidor = http.createServer(async (req, res) => {
       const r = JSON.parse(fila.json);
       const fecha = String(c.posee_desde || '').trim();
       if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return json(res, { error: 'la fecha corregida debe ser AAAA-MM-DD' }, 400);
-      const TIPOS = ['RESOLUCION_INSCRIPCION', 'RESOLUCION_RECTIFICA', 'RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'RESOLUCION_TRAMITE', 'CEDULA_NOTIFICACION'];
+      const TIPOS = ['RESOLUCION_INSCRIPCION', 'RESOLUCION_RECTIFICA', 'RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'RESOLUCION_TRAMITE', 'RESOLUCION_SUSPENDE', 'CEDULA_NOTIFICACION'];
       const tipo = TIPOS.includes(String(c.tipo_documento)) ? String(c.tipo_documento) : null;
       // Firma quien ingresó (sin usuarios, nadie). "Con dudas" queda sin controlar, con la observación.
       r.revision = { revisado: !!c.revisado, revisor: sesion ? String(sesion.nombre || sesion.usuario || '').slice(0, 80) || null : null,

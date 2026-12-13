@@ -12,7 +12,7 @@
  * y nada sale de la computadora salvo el guardado cifrado en el GitHub falso.
  *
  * Qué controla:
- *   - el diagnóstico de siempre corre igual y no cambia de reglas (disco-4);
+ *   - el diagnóstico de siempre corre igual y no cambia de reglas (disco-5);
  *   - el recuadro «Los documentos de cada expediente, leídos por texto» aparece con algo mirado; «Leer los documentos»
  *     corre, se pausa y sigue sin repetir ningún expediente; al proceso le llegan solo los archivos con páginas de texto
  *     (nunca los dorsos en blanco, nunca lo que no es PDF), y a la IA nada;

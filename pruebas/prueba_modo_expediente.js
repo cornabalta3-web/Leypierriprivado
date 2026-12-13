@@ -69,6 +69,48 @@ function reglas() {
   controlar(T.cortarTomo(pags, '0535-123456/2020').unidades.length === 6, 'sin la opción, cortarTomo hace lo de siempre');
   controlar(T.cortarTomo(pags, '0535-123456/2020', { modo: 'expediente' }).unidades.length === 0, 'en modo expediente, sin resolución no hay unidades');
   casosDeLaRevision();
+  suspensiones();
+}
+/**
+ * La resolución que SUSPENDE el trámite y el emplazamiento (12/12): textos inventados, con el OCR sucio (sin tildes,
+ * «tramite», «N°0535», «Expte.»). El tipo de pierri_texto.js y el corte del modo expediente.
+ */
+function suspensiones() {
+  const tipo = t => X.extraerDeTexto(t).extraido.tipo_documento, E = '0535-099999/2005';
+  const fin = '2°.- PROTOCOLICESE y archivese. RESOLUCION Nro. 999';
+  const resto = ', sin perjuicio que el rogante pueda solicitar la continuidad del mismo previo a dar cumplimiento a lo establecido por los articulos 9 y 10 de la Ley N° 9.150, en cuyo caso se ordenara la reanudacion de las actuaciones. ';
+  const susp = [
+    [`RESOLUCION Nro. 999 VISTO: El expediente N° ${E}. EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: 1°.- SUSPENDASE el tramite del Expediente N°${E}${resto}${fin}`, 'sin tildes, «N°0535»'],
+    [`VISTO: El Expte. N° ${E}. RESUELVE: Artículo 1°.- SUSPÉNDASE el trámite del Expte. N° ${E}. Artículo 2°.- Protocolícese.`, 'con tildes y «Expte.»'],
+    [`VISTO: El expediente N° ${E}. RESUELVE: ARTICULO 1°.- SUSPENDER el presente tramite${resto}ARTICULO 2°.- PROTOCOLICESE.`, 'SUSPENDER el presente trámite'],
+    [`VISTO: El expediente N° ${E}. Y CONSIDERANDO: Que corresponde proceder a suspender el curso del trámite de inscripción posesoria formulado por el Sr. INVENTADO, PEDRO, D.N.I. N° 99.999.999, sin perjuicio que el rogante pueda solicitar la continuidad del mismo previo a dar cumplimiento a lo establecido por los artículos 9 y 10 de la Ley N° 9.150, en cuyo caso se podrá reanudar el curso ordinario de las actuaciones.`, '«proceder a suspender el curso del trámite», sin RESUELVE'],
+  ];
+  for (const [t, que] of susp) controlar(tipo(t) === 'RESOLUCION_SUSPENDE' && X.extraerDeTexto(t).suficiente, `suspende el trámite: ${que} (${tipo(t)})`);
+  const otros = [
+    [`VISTO: El expediente N° ${E}. CONSIDERANDO: Que por Resolución N° 12 se dispuso SUSPENDER el trámite. RESUELVE: ARTÍCULO 1°.- ORDENAR la inscripción en el Registro Personal de Poseedores. PROTOCOLÍCESE.`, 'RESOLUCION_INSCRIPCION', 'la que ordena la inscripción y cita una suspensión es de inscripción'],
+    [`VISTO: El expediente N° ${E}. CONSIDERANDO: Que se dispuso SUSPENDER el trámite y el rogante no cumplió. RESUELVE: ARTÍCULO 1°.- DESESTIMAR la solicitud. ARTÍCULO 2°.- PROTOCOLÍCESE.`, 'RESOLUCION_DESESTIMA', 'la suspensión en los considerandos no manda: desestima'],
+    [`VISTO: El expediente N° ${E}. RESUELVE: ARTÍCULO 1°.- DEJAR SIN EFECTO la Resolución N° 12 que dispuso SUSPENDER el trámite del expediente. ARTÍCULO 2°.- PROTOCOLÍCESE.`, 'RESOLUCION_CANCELA', 'la que deja sin efecto la suspensión no suspende'],
+    [`VISTO: El expediente N° ${E}. RESUELVE: ARTÍCULO 1°.- LEVANTESE la medida y SUSPENDASE el plazo. ARTÍCULO 2°.- PROTOCOLÍCESE.`, 'RESOLUCION_TRAMITE', 'suspender un plazo no es suspender el trámite'],
+    [`CEDULA DE NOTIFICACION Expte. N° ${E}. Hago saber a Ud. que se dicto: SUSPENDASE el tramite del Expediente.`, 'CEDULA_NOTIFICACION', 'la cédula que la notifica sigue siendo cédula'],
+    [`Ref. Expte. N° ${E}.- Cordoba, 26 de Mayo de 2016. Previo a emitir Dictamen, ante lo observado por la Direccion de Catastro a fs. 13, previo a la prosecucion del tramite, Emplacese al rogante para que dentro del plazo de 60 dias acompañe un plano de mensura, bajo apercibimiento de proceder al archivo de las actuaciones.- NOTIFIQUESE.`, 'RESOLUCION_TRAMITE', 'el emplazamiento no suspende'],
+  ];
+  for (const [t, esperado, que] of otros) controlar(tipo(t) === esperado, `${que} (${tipo(t)})`);
+  // El emplazamiento es una providencia: no arma la «dudosa» con la foja de RESUELVE que sigue, ni es candidata.
+  const R = 'Relleno de un expediente inventado con palabras comunes que se repiten para que la foja tenga texto util. ';
+  const rel = k => R.repeat(k), fojas = n => Array.from({ length: n }, (_, i) => `Foja ${i}. Expte. N° ${E}. Informe del area tecnica sobre el estado del tramite. ` + rel(3));
+  const empl = `Ref. Expte. N° ${E}.- Cordoba, 26 de Mayo de 2016. Previo a emitir Dictamen, ante lo observado por la Direccion de Catastro a fs. 13 ${rel(1)} previo a la prosecucion del tramite, Emplacese al rogante para que dentro del plazo de 60 dias acompañe un plano de mensura ${rel(1)} bajo apercibimiento de DESESTIMAR el pedido.- NOTIFIQUESE.`;
+  const dispositiva = `Que el rogante no dio cumplimiento. ${rel(1)} Por ello, EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: 1°.- SUSPENDASE el tramite del Expediente N°${E}${resto}${fin}`;
+  controlar(T.esProvidencia(empl) && !T.esProvidencia(dispositiva) && !T.esProvidencia(`RESOLUCIÓN N° 1 VISTO: El expediente N° ${E}. RESUELVE: EMPLÁCESE al rogante. PROTOCOLÍCESE.`),
+    'providencia: el emplazamiento sí; la parte dispositiva y la resolución que emplaza, no');
+  let p = fojas(20); p[12] = empl; p[13] = dispositiva;
+  let c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(igual(desde1(c.unidades), [[14, 14]]) && c.unidades[0].dudosa === true, `la «dudosa» no se arma con el emplazamiento de la foja anterior (${JSON.stringify(desde1(c.unidades))})`);
+  p = fojas(20); p[12] = empl;
+  c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(c.unidades.length === 0 && c.tramite.length === 0, `un emplazamiento que dice DESESTIMAR no es una resolución (${JSON.stringify(desde1(c.unidades))})`);
+  p = fojas(20); p[12] = 'VISTO: El expediente de referencia. ' + empl;
+  c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(c.unidades.length === 0, `tampoco con un VISTO arriba (${JSON.stringify(desde1(c.unidades))})`);
 }
 /**
  * Lo que encontró la revisión del 06/12: páginas de un expediente sin resolución que se volvían una, y resoluciones que

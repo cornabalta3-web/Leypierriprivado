@@ -1680,9 +1680,10 @@ details.con-cuidado .acciones{margin-top:12px}
             <label class="casilla" for="fSinUbicar"><input type="checkbox" id="fSinUbicar"> Solo los que no están en el mapa</label>
           </div>
           <div class="caja-f caja-paso"><span class="rotulo" id="rotPaso">Próximo paso</span>
-            <div class="acciones" id="chipsPaso" role="group" aria-labelledby="rotPaso"><button class="chip" data-f="PASO_PDF">Conseguir el PDF</button><button class="chip" data-f="PASO_LEER">Leer</button><button class="chip" data-f="PASO_CONTROLAR">Controlar</button><button class="chip" data-f="PASO_PADRON">Confirmar en el Padrón</button><button class="chip" data-f="PASO_SIN_RES">Sin resolución</button><button class="chip" data-f="PASO_CERRADO" title="la planilla de trámites da el trámite por anulado o archivado: no se cuenta">Anulado o archivado</button><button class="chip" data-f="PASO_NADA">Sin pendientes</button></div></div>
+            <div class="acciones" id="chipsPaso" role="group" aria-labelledby="rotPaso"><button class="chip" data-f="PASO_PDF">Conseguir el PDF</button><button class="chip" data-f="PASO_LEER">Leer</button><button class="chip" data-f="PASO_CONTROLAR">Controlar</button><button class="chip" data-f="PASO_PADRON">Confirmar en el Padrón</button><button class="chip" data-f="PASO_SIN_RES">Sin resolución</button><button class="chip" data-f="PASO_CERRADO" title="trámite anulado, archivado o suspendido: no se cuenta">Anulado o archivado</button><button class="chip" data-f="PASO_NADA">Sin pendientes</button></div></div>
           <div class="caja-f caja-res" id="masFiltros">
             <div class="grupo"><label for="fRes">Resolución</label><select id="fRes" title="Con resolución: leída, o registrada en la planilla de trámites o en el inventario. Sin resolución: no la registran ni la planilla ni el inventario"><option value="">Con o sin</option><option value="CON_RESOLUCION">Con resolución</option><option value="SIN_RESOLUCION">Sin resolución</option></select></div>
+            <div class="grupo"><label for="fTram">Trámite</label><select id="fTram" title="Suspendido: por la planilla de trámites o por la resolución que lo suspende. Ninguno se cuenta"><option value="">Cualquiera</option><option value="SUSPENDIDO">Suspendido</option><option value="ANULADO_ARCHIVADO">Anulado o archivado</option></select></div>
             <div class="grupo"><label for="fInsc">Registro</label><select id="fInsc"><option value="">Cualquiera</option><option value="INSCRIPTA">Inscripta</option><option value="TRABADA">Provisoria u observada</option><option value="NO_FIGURA_EN_PADRON">No figura en el Padrón</option><option value="AMBIGUO">Ambigua</option><option value="SIN_RESOLUCION">Sin resolución según la planilla</option><option value="SIN">Sin cruzar</option></select></div>
             <div class="anios-f"><div class="grupo"><label for="fAnioD">Resolución: desde</label><select id="fAnioD"><option value="">—</option></select></div>
             <div class="grupo"><label for="fAnioH">hasta</label><select id="fAnioH"><option value="">—</option></select></div></div>
@@ -1721,7 +1722,7 @@ details.con-cuidado .acciones{margin-top:12px}
       <div class="dos mapa-dos">
         <div class="panel" id="panelMapa"><div class="cuerpo">
           <div id="mapa"></div>
-          <div class="leyenda rs-ley-mapa mg-prov" id="leyendaMapa"><span class="rs-c-e"><i class="rs-pto" aria-hidden="true"></i>Elegible</span><span class="rs-c-n"><i class="rs-pto" aria-hidden="true"></i>No elegible</span><span class="rs-c-s"><i class="rs-pto" aria-hidden="true"></i>Sin fecha</span><span title="trámite anulado o archivado, o resolución que no ordena la inscripción"><i class="rs-pto rs-m-x" aria-hidden="true"></i>No se cuenta</span><span class="leyenda-forma" title="La marca del punto dice la certeza: punteado = estimado con la planilla, hueco = PDF sin leer, lleno = leído, con aro = controlado"><i class="rs-pto rs-m-est" aria-hidden="true"></i>estimado <span class="ley-sinleer oculto"><i class="rs-pto rs-m-sinleer" aria-hidden="true"></i>sin leer </span><i class="rs-pto rs-m-lei" aria-hidden="true"></i>leído <i class="rs-pto rs-m-ctrl" aria-hidden="true"></i>controlado</span><span id="leyBurbMG" class="oculto"><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: sin parcela, en el punto de su localidad</span><span id="leyendaDep"></span></div>
+          <div class="leyenda rs-ley-mapa mg-prov" id="leyendaMapa"><span class="rs-c-e"><i class="rs-pto" aria-hidden="true"></i>Elegible</span><span class="rs-c-n"><i class="rs-pto" aria-hidden="true"></i>No elegible</span><span class="rs-c-s"><i class="rs-pto" aria-hidden="true"></i>Sin fecha</span><span title="trámite anulado, archivado o suspendido, o resolución que no ordena la inscripción"><i class="rs-pto rs-m-x" aria-hidden="true"></i>No se cuenta</span><span class="leyenda-forma" title="La marca del punto dice la certeza: punteado = estimado con la planilla, hueco = PDF sin leer, lleno = leído, con aro = controlado"><i class="rs-pto rs-m-est" aria-hidden="true"></i>estimado <span class="ley-sinleer oculto"><i class="rs-pto rs-m-sinleer" aria-hidden="true"></i>sin leer </span><i class="rs-pto rs-m-lei" aria-hidden="true"></i>leído <i class="rs-pto rs-m-ctrl" aria-hidden="true"></i>controlado</span><span id="leyBurbMG" class="oculto"><i class="rs-burb-ley" aria-hidden="true"></i>burbuja: sin parcela, en el punto de su localidad</span><span id="leyendaDep"></span></div>
         </div></div>
         <div class="panel panel-lugar"><div class="cabp"><h2 id="hPorLugar">Por lugar</h2><div class="acciones" id="agrupar2"><button class="chip" data-g="departamento">Dpto.</button><button class="chip on" data-g="localidad">Localidad</button><button class="chip" data-g="seccion">Sección</button></div></div>
           <div class="cuerpo ranking" id="ranking2"></div>
@@ -2158,7 +2159,7 @@ details.con-cuidado .acciones{margin-top:12px}
     if (expArchivo && expediente && expediente !== expArchivo)
       motivos.unshift(`el documento es del expediente ${expediente}, pero el archivo se llama como el ${expArchivo}: puede estar mal archivado en el sistema de la Unidad`);
     if (e.tipo_documento === 'RESOLUCION_TRAMITE')
-      motivos.unshift('es una resolución de trámite (aprueba la presentación, emplaza a presentar el plano o suspende el trámite): todavía no ordena la inscripción');
+      motivos.unshift('es una resolución de trámite (aprueba la presentación o emplaza a presentar el plano): todavía no ordena la inscripción');
     if (e.tipo_documento === 'CEDULA_NOTIFICACION')
       motivos.unshift('es una cédula de notificación, no la resolución que ordena la inscripción; la ubicación que figura es el domicilio de la persona notificada');
     if (!legible) motivos.push(`legibilidad ${cal.legibilidad || 'sin dato'}`);
@@ -2301,7 +2302,7 @@ details.con-cuidado .acciones{margin-top:12px}
    * el expediente tiene una posesión reconocida con una fecha. Solo quedan fuera las que rechazan
    * o cancelan el trámite, donde no hay posesión que inscribir.
    */
-  const TIPOS_NO_EVALUABLES = ['RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'CEDULA_NOTIFICACION', 'RESOLUCION_TRAMITE'];
+  const TIPOS_NO_EVALUABLES = ['RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'CEDULA_NOTIFICACION', 'RESOLUCION_TRAMITE', 'RESOLUCION_SUSPENDE'];
   /** Nombre oficial del departamento a partir de lo escrito en la resolución ("Capital", "DPTO. CAPITAL", "Gral. San Martín"). */
   function depDesdeTexto(txt, tabla) {
     if (!txt) return null;
@@ -2358,11 +2359,21 @@ details.con-cuidado .acciones{margin-top:12px}
     if (!d.geo.dep_nombre) d.geo.dep_nombre = c[2];
     return true;
   }
+  /**
+   * Si el trámite no sigue: 'ANULADO' o 'ARCHIVADO' (la planilla), 'SUSPENDIDO' (la planilla, o la resolución que lo
+   * suspende) o null. No se cuenta como elegible ni como no elegible; si después hay una resolución que ordena la
+   * inscripción, manda esa (es otro registro: marcarRepetidos).
+   */
+  function estadoCerrado(d) {
+    if (!d) return null;
+    return d.tramite_cerrado || (d.tipo_documento === 'RESOLUCION_SUSPENDE' ? 'SUSPENDIDO' : null);
+  }
   function clasificar(d) {
     if (!d) return 'NO_APLICA';
     if (TIPOS_NO_EVALUABLES.includes(d.tipo_documento)) return 'NO_APLICA';
-    // Un trámite que la planilla de la UEST da por anulado o archivado (tramite_cerrado, pierri_sia.js) tampoco se
-    // evalúa: no es elegible ni no elegible. El Tablero lo nombra "Trámite anulado" o "Trámite archivado".
+    // Un trámite que la planilla de la UEST da por anulado, archivado o suspendido (tramite_cerrado, pierri_sia.js) tampoco
+    // se evalúa: no es elegible ni no elegible. El Tablero lo nombra "Trámite anulado", "Trámite archivado" o "Trámite
+    // suspendido" (este último, también por la resolución que lo suspende: RESOLUCION_SUSPENDE, arriba).
     if (d.tramite_cerrado) return 'NO_APLICA';
     const e = d.elegibilidad || {};
     // Sin tipo es que no se pudo leer: no se sabe qué ordena. No se la da por "no aplica": queda para revisar.
@@ -2598,7 +2609,7 @@ ${JSON.stringify(EJEMPLOS[2], null, 1)}`;
     calcularPoseeDesde, evaluarElegibilidad, decodificarCuenta,
     normalizarTexto, mismoNombre, validarCUIL, validarExpediente, validarDNI,
     senalVivienda, claveDomicilio, procesarRegistro, detectarClusters, resumenGeo,
-    decodificarNomenclatura, consultarCatastro, enriquecerConCatastro, importarEstadosInscripcion, ubicarPorLocalidad, normLocalidad, clasificar, aFilaPlanilla, aCSV, COLUMNAS_PLANILLA, CATASTRO_WFS,
+    decodificarNomenclatura, consultarCatastro, enriquecerConCatastro, importarEstadosInscripcion, ubicarPorLocalidad, normLocalidad, clasificar, estadoCerrado, aFilaPlanilla, aCSV, COLUMNAS_PLANILLA, CATASTRO_WFS,
     CAMPOS_CONTROL, compararLecturas, resumirComparaciones,
     ESQUEMA_VACIO, EJEMPLOS, EJEMPLO_SALIDA: EJEMPLOS[0], PROMPT_SISTEMA, PROMPT_USUARIO, parsearJSON,
   };
@@ -2906,7 +2917,7 @@ function navReemplazar(v){
  * suma un «atrás»); los pasos siguen siendo los de NAV.
  */
 const DIR = { lista: false };   // la dirección se reescribe recién después de la primera pantalla (la inicial la lee ir())
-const DIR_SEL = [['dep', 'fDep'], ['loc', 'fLoc'], ['sec', 'fSec'], ['reg', 'fInsc'], ['desde', 'fAnioD'], ['hasta', 'fAnioH']];
+const DIR_SEL = [['dep', 'fDep'], ['loc', 'fLoc'], ['sec', 'fSec'], ['reg', 'fInsc'], ['desde', 'fAnioD'], ['hasta', 'fAnioH'], ['tram', 'fTram']];
 const DIR_ORDEN = ['expediente', 'rogante', 'posee_desde', 'clasif', 'localidad', 'manzana', 'fuente', 'cargado', 'paso'];
 /** La dirección de una pantalla: «#resumen», o «#expedientes?…» con los filtros puestos. */
 function hashDe(v){
@@ -2936,9 +2947,10 @@ function filtrosDeDireccion(t){
   // Cada lugar se busca entre las opciones que dejó el anterior (departamento › localidad › sección), también sin tildes
   // ni mayúsculas («RIO CUARTO» encuentra «RÍO CUARTO»). Lo que no está se pone igual (un enlace de antes de una carga).
   for(const [k, id] of DIR_SEL){ const x = q.get(k), s = $(id); if(!x || !s) continue;
-    if(registros.length && id !== 'fInsc') poblarFiltros();
+    const fijo = id === 'fInsc' || id === 'fTram';
+    if(registros.length && !fijo) poblarFiltros();
     const op = [...s.options].find(o => o.value === x) || [...s.options].find(o => o.value && P.normalizarTexto(o.value) === P.normalizarTexto(x));
-    if(op) s.value = op.value; else if(id !== 'fInsc'){ s.add(new Option(x, x)); s.value = x; } }   // el Registro tiene sus opciones fijas
+    if(op) s.value = op.value; else if(!fijo){ s.add(new Option(x, x)); s.value = x; } }   // el Registro y el Trámite tienen sus opciones fijas
   $('fSinUbicar').checked = q.get('sinmapa') === '1';
   const [ok, od] = String(q.get('orden') || '').split(','); if(DIR_ORDEN.includes(ok)) orden = { k: ok, asc: od !== 'desc' };
   marcarChips(); pagina = 0;
@@ -3602,7 +3614,9 @@ function pintarDisco(f){
     // «12.430 expedientes mirados de 35.007 · 534.000 páginas · faltan unas 2 h»
     html = `<span class="da-n"><b>${miles(f.hechos)}</b> de ${miles(f.total)}</span>` + (f.modo === 'muestra' ? '<span class="da-que"> de la muestra rápida</span>' : '')
       + (f.paginas ? `<span class="da-pag"><span class="da-sep"> · </span>${miles(f.paginas)} ${f.paginas === 1 ? 'página' : 'páginas'}</span>` : '')
-      + (falta ? `<span class="da-falta"><span class="da-sep"> · </span>${esc(falta)}</span>` : '');
+      + (falta ? `<span class="da-falta"><span class="da-sep"> · </span>${esc(falta)}</span>` : '')
+      // Lo mirado con reglas anteriores que las nuevas cambian (solo esos se vuelven a mirar, con «Seguir»).
+      + (!corre && f.reglasViejas ? `<span class="da-falta"><span class="da-sep"> · </span>${miles(f.reglasViejas)} para volver a mirar con las reglas nuevas</span>` : '');
   }
   $('discoEstado').innerHTML = html;
   $('discoRot').textContent = f.total == null ? (f.carpeta ? 'Expedientes mirados' : 'Primero, elegí la carpeta del disco (paso 1)') : f.modo === 'muestra' ? 'Expedientes mirados de la muestra rápida' : 'Expedientes mirados de todo el disco';
@@ -3812,9 +3826,11 @@ function pintarOjo(){
   const grupos = d.grupos.filter(g => g.casos > 0);
   const total = d.casos.length, hechos = d.casos.filter(c => c.respuesta).length;
   const ant = d.anteriores ? (d.anteriores.si || 0) + (d.anteriores.no || 0) + (d.anteriores.nose || 0) : 0;
+  const antH = d.anterioresH ? (d.anterioresH.si || 0) + (d.anterioresH.no || 0) + (d.anterioresH.nose || 0) : 0;
   $('ojoAyuda').textContent = (total ? `${miles(total)} casos, siempre los mismos (${miles(hechos)} contestados).`
     : 'Todavía no hay casos: ningún expediente mirado tiene texto.')
-    + (ant ? ` La declaración jurada ya no se busca en las páginas de la resolución: ${miles(ant)} ${ant === 1 ? 'respuesta' : 'respuestas'} de D sobre una página que ya no es la marcada quedan guardadas y se cuentan aparte en el resumen.` : '');
+    + (ant ? ` La declaración jurada ya no se busca en las páginas de la resolución: ${miles(ant)} ${ant === 1 ? 'respuesta' : 'respuestas'} de D sobre una página que ya no es la marcada quedan guardadas y se cuentan aparte en el resumen.` : '')
+    + (antH ? ` H ya no pregunta por las resoluciones que no evalúan la posesión (como la que suspende el trámite): ${miles(antH)} ${antH === 1 ? 'respuesta queda guardada y se cuenta' : 'respuestas quedan guardadas y se cuentan'} aparte en el resumen.` : '');
   $('ojoGrupos').innerHTML = grupos.map(gr => `<section class="ojo-grupo" data-ojo-g="${esc(gr.g)}"><div class="ojo-gcab"><span class="ojo-letra" aria-hidden="true">${esc(gr.g)}</span><div><h3>${esc(gr.titulo)}</h3><span class="mini" data-ojo-gsub>${esc(cabOjo(gr))}</span></div></div>`
     + `<ul class="ojo-casos">${d.casos.filter(c => c.g === gr.g).map(c => `<li class="ojo-caso${OJO.abierto === c.id ? ' abierto' : ''}" data-ojo-id="${esc(c.id)}">${filaOjo(c)}</li>`).join('')}</ul></section>`).join('');
   if(OJO.abierto){ const c = casoOjo(OJO.abierto); if(c) armarVisorOjo(c); else cerrarCasoOjo(); }
@@ -4357,12 +4373,22 @@ const sec = d => { const c = d.geo && d.geo.catastro; return c && c.seccion ? `$
 const SIN_SECCION = 'Sin sección en Catastro';
 const claveGrupo = d => agrupacion === 'departamento' ? dep(d) : agrupacion === 'seccion' ? (sec(d) || SIN_SECCION) : loc(d);
 /**
- * Un trámite que la planilla de la UEST da por anulado o archivado (pierri_sia.js lo marca en d.tramite_cerrado): se ve en
- * Expedientes como "Trámite anulado" o "Trámite archivado", pero no se cuenta (ni elegible, ni no elegible, ni evaluable).
+ * Un trámite que la planilla de la UEST da por anulado, archivado o suspendido (pierri_sia.js lo marca en d.tramite_cerrado),
+ * o que una resolución leída suspende (RESOLUCION_SUSPENDE): se ve en Expedientes como "Trámite anulado", "Trámite
+ * archivado" o "Trámite suspendido", pero no se cuenta (ni elegible, ni no elegible, ni evaluable). P.estadoCerrado.
  */
-const CERRADO_NOMBRE = { ANULADO: 'Trámite anulado', ARCHIVADO: 'Trámite archivado' };
-const cerrado = d => !!(d && d.tramite_cerrado);
-const nombreCerrado = d => CERRADO_NOMBRE[d.tramite_cerrado] || 'Trámite anulado o archivado';
+const CERRADO_NOMBRE = { ANULADO: 'Trámite anulado', ARCHIVADO: 'Trámite archivado', SUSPENDIDO: 'Trámite suspendido' };
+const cerrado = d => !!P.estadoCerrado(d);
+const suspendido = d => P.estadoCerrado(d) === 'SUSPENDIDO';
+const nombreCerrado = d => CERRADO_NOMBRE[P.estadoCerrado(d)] || 'Trámite anulado o archivado';
+/** De dónde sale: la planilla lo registra así, o la resolución leída suspende el trámite. */
+const porQueCerrado = d => d.tipo_documento === 'PLANILLA_UEST' ? `la planilla de trámites lo registra como ${nombreCerrado(d).toLowerCase()}` : 'la resolución suspende el trámite';
+/** «anulado», «archivado» o «suspendido», para las frases («trámite suspendido»). */
+const palabraCerrado = d => nombreCerrado(d).replace(/^Trámite /, '');
+/** ¿Hay algún suspendido? Se actualiza en pintarFiltrado; con alguno, las frases de lo que no se cuenta lo nombran. */
+let HAY_SUSP = false;
+/** «anulado o archivado» / «anulados o archivados», o con suspendidos «anulado, archivado o suspendido» / «…suspendidos». */
+const palCerr = n => n === 1 ? (HAY_SUSP ? 'anulado, archivado o suspendido' : 'anulado o archivado') : (HAY_SUSP ? 'anulados, archivados o suspendidos' : 'anulados o archivados');
 /** Lo que ordena la inscripción o la estima la planilla de la UEST: entra en los desplegables de Lugar (con lo que cuenta el Resumen). */
 const evaluable = d => !cerrado(d) && (d.tipo_documento === 'RESOLUCION_INSCRIPCION' || d.tipo_documento === 'PLANILLA_UEST');
 const deLaPlanilla = r => r.fuente === 'planilla';
@@ -4430,8 +4456,9 @@ const CAMPO_IA = { posee_desde: 'desde cuándo posee', cuenta: 'la cuenta', expe
  *   'PADRON'     controlada, con el cruce con el Padrón ambiguo: hay que confirmarlo a mano.
  *   'SIN_RES'    estimado que según la planilla todavía no tiene resolución, y el inventario tampoco registra ninguna: no
  *                hay PDF que pedir. No es una tarea.
- *   'CERRADO'    estimado cuyo trámite la planilla da por anulado o archivado: no se cuenta y no es una tarea (va antes
- *                que todo lo de la planilla: tampoco se pide su PDF ni se lee el que esté cargado).
+ *   'CERRADO'    estimado cuyo trámite la planilla da por anulado, archivado o suspendido: no se cuenta y no es una tarea
+ *                (va antes que todo lo de la planilla: tampoco se pide su PDF ni se lee el que esté cargado). También la
+ *                resolución leída que suspende el trámite.
  *   'NADA'       sin pendientes. También lo que no ordena la inscripción (cédulas, de trámite, desestimatorias).
  * Una lectura que no reemplaza a la estimación de su expediente (r.derivado.sigue_estimada: de trámite o sin leer) no
  * tiene paso propio: devuelve null, y el paso lo lleva la estimación, que enlaza a ese documento.
@@ -4440,6 +4467,7 @@ const CAMPO_IA = { posee_desde: 'desde cuándo posee', cuenta: 'la cuenta', expe
 function proximoPaso(r){
   if(deLaPlanilla(r)) return cerrado(r.derivado) ? 'CERRADO' : r.leida_aparte && !r.leida_aparte.tipo ? 'LEER' : sinResolucion(r) ? 'SIN_RES' : 'PDF';
   if(r.derivado.sigue_estimada) return null;
+  if(cerrado(r.derivado)) return 'CERRADO';
   const d = r.derivado, c = cl(d), controlada = certeza(r) === 'controlado';
   if(!controlada && r.fuente === 'texto_incompleto') return 'LEER';
   if(c === 'NO_APLICA') return 'NADA';
@@ -4550,7 +4578,7 @@ const eligLista = (e = F.elig) => !e || e === 'TODOS' ? [] : String(e).split(','
 const unirElig = l => { const a = ORDEN_ELIG.filter(x => l.includes(x)); return a.length ? a.join(',') : 'TODOS'; };
 /** El nombre de lo elegido en Resultado, para el título de la lista y el panel: «elegibles o en el borde». t: [singular, plural] de cada uno. */
 const nombreElig = (t, e = F.elig) => { const l = eligLista(e).map(x => t[x]).filter(Boolean); return l.length ? [l.map(x => x[0]).join(' o '), l.map(x => x[1]).join(' o ')] : null; };
-const IDS_FILTRO = ['fDep','fLoc','fSec','fInsc','fAnioD','fAnioH'];
+const IDS_FILTRO = ['fDep','fLoc','fSec','fInsc','fAnioD','fAnioH','fTram'];
 const CHIPS = '#filtros .chip[data-f]';
 function marcarChips(){
   document.querySelectorAll(CHIPS).forEach(x => { const f = x.dataset.f, g = GRUPO_DE[f];
@@ -4576,6 +4604,7 @@ function etiquetasPuestas(){
   if($('fLoc').value) et.push(['fLoc', 'Localidad: ' + sel('fLoc')]);
   if($('fSec').value) et.push(['fSec', 'Sección catastral: ' + sel('fSec')]);
   if($('fInsc').value) et.push(['fInsc', 'Registro: ' + sel('fInsc').toLowerCase()]);
+  if($('fTram').value) et.push(['fTram', 'Trámite: ' + sel('fTram').toLowerCase()]);
   if($('fAnioD').value || $('fAnioH').value) et.push(['anios', 'Resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…')]);
   if($('fSinUbicar').checked) et.push(['fSinUbicar', 'No están en el mapa']);
   if(localidadSel) et.push(['loc', localidadSel]);
@@ -4592,7 +4621,7 @@ function pintarEtiquetas(){
   // «Filtros» dice cuántos hay puestos adentro (lo que se elige en el recuadro plegado).
   const n = et.filter(([g]) => !['elig', 'origen', 'lect', 'ctrl', 'loc', 'grupo'].includes(g)).length;
   $('nFiltros').textContent = n ? String(n) : ''; $('nFiltros').classList.toggle('oculto', !n);
-  $('btnFiltros').title = n ? `${n === 1 ? 'Hay 1 filtro puesto' : `Hay ${n} filtros puestos`} acá adentro` : 'Lugar, próximo paso, resolución, Registro y año';
+  $('btnFiltros').title = n ? `${n === 1 ? 'Hay 1 filtro puesto' : `Hay ${n} filtros puestos`} acá adentro` : 'Lugar, próximo paso, resolución, trámite, Registro y año';
 }
 $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[data-quitar]'); if(!b) return; const q = b.dataset.quitar;
   // Sacar el departamento saca también la localidad y la sección (como al elegir un lugar en "Por lugar").
@@ -4603,7 +4632,7 @@ $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[da
   else if(q === 'fLoc'){ $('fLoc').value = ''; $('fSec').value = ''; }
   else if(q === 'anios'){ $('fAnioD').value = ''; $('fAnioH').value = ''; }
   else if(q === 'fSinUbicar') $('fSinUbicar').checked = false;
-  else if(q === 'fSec' || q === 'fInsc') $(q).value = '';
+  else if(q === 'fSec' || q === 'fInsc' || q === 'fTram') $(q).value = '';
   else F[q] = null;
   marcarChips(); filtrar(); });
 function ponerFiltro(f){
@@ -4682,7 +4711,7 @@ function poblarFiltros(){
 let esperaBusqueda = null;
 $('buscar').addEventListener('input', () => { guardados = null; clearTimeout(esperaBusqueda); esperaBusqueda = setTimeout(() => { pagina = 0; pintarFiltrado(); }, 200); });
 /** Lo que hay elegido en los desplegables y el buscador, leído una sola vez por dibujo (no en cada una de las filas). */
-function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec: $('fSec').value, insc: $('fInsc').value, sinUbic: $('fSinUbicar').checked,
+function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec: $('fSec').value, insc: $('fInsc').value, tram: $('fTram').value, sinUbic: $('fSinUbicar').checked,
   aD: Number($('fAnioD').value), aH: Number($('fAnioH').value), q: palabrasBusca($('buscar').value) }; }
 /**
  * Lo escrito en el buscador, en palabras: cada una tiene que estar, en cualquier orden y sin importar mayúsculas ni tildes
@@ -4734,6 +4763,8 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
   if(fv.dep && dep(d) !== fv.dep) return false;
   if(fv.loc && loc(d) !== fv.loc) return false;
   if(fv.sec && sec(d) !== fv.sec) return false;
+  // Trámite: los suspendidos (para retomarlos), o los anulados o archivados.
+  if(fv.tram && (fv.tram === 'SUSPENDIDO' ? !suspendido(d) : !cerrado(d) || suspendido(d))) return false;
   if(fv.insc && estadoInsc(d) !== fv.insc) return false;   // un trámite anulado o archivado ('CERRADO') no entra en ninguna
   const ar = Number(d.resolucion_anio);
   if(fv.aD && !(ar >= fv.aD)) return false;
@@ -4752,7 +4783,7 @@ function limpiarFiltros(){ guardados = null; vaciarFiltros(); pagina = 0; pintar
 /** Lo que dice cada botón de Próximo paso: corto, y sin tono de orden para quien solo consulta. */
 const CHIP_PASO = { PDF: ['Conseguir el PDF', 'Falta el PDF'], LEER: ['Leer', 'Falta leer'], CONTROLAR: ['Controlar', 'Falta controlar contra el documento'],
   PADRON: ['Confirmar en el Padrón', 'Falta confirmar en el Padrón'], SIN_RES: ['Sin resolución', 'Sin resolución'], CERRADO: ['Anulado o archivado', 'Anulado o archivado'], NADA: ['Sin pendientes', 'Sin pendientes'] };
-const pasoCorto = p => p ? CHIP_PASO[p][puedeCargar() ? 0 : 1] : 'Va con la estimación';
+const pasoCorto = p => p ? (p === 'CERRADO' ? palCerr(1).replace(/^./, x => x.toUpperCase()) : CHIP_PASO[p][puedeCargar() ? 0 : 1]) : 'Va con la estimación';
 let cuentaPasos = {};
 /**
  * Lo que depende de los filtros: la barra, la lista y el mapa (si se ve). Es lo único que se vuelve a dibujar al tocar un
@@ -4770,14 +4801,16 @@ function pintarFiltrado(){
     if(okPaso) for(const k of RES) if(pasaResultado(k, c, d)) cuentaRes[k]++;
     if(okRes && okPaso) vista.push(r); }
   document.querySelectorAll('#filtros .chips-res .chip .n').forEach(n => { n.textContent = miles(cuentaRes[n.parentElement.dataset.f] || 0); });
-  const hayPlan = registros.some(deLaPlanilla), hayCerrados = hayPlan && registros.some(r => cerrado(r.derivado));
+  const hayPlan = registros.some(deLaPlanilla), hayCerrados = registros.some(r => cerrado(r.derivado));
+  HAY_SUSP = hayCerrados && registros.some(r => suspendido(r.derivado));
   document.querySelectorAll('#chipsPaso .chip').forEach(b => { const p = b.dataset.f.slice(5);
     b.innerHTML = `${esc(pasoCorto(p))}<span class="n">${miles(cuentaPasos[p])}</span>`;
     // Los que dan 0 no aparecen (salvo el que está puesto). Sin la planilla (en el kit y en el modo suelto) tampoco
-    // "Conseguir el PDF", "Sin resolución" ni "Anulado o archivado".
+    // "Conseguir el PDF" ni "Sin resolución"; "Anulado o archivado", solo si hay alguno (sin planilla, los suspendidos).
     b.classList.toggle('oculto', F.paso !== 'PASO_' + p && (!cuentaPasos[p] || (PASOS_PLANILLA.includes(p) && !(p === 'CERRADO' ? hayCerrados : hayPlan)))); });
   // "Resolución" (con o sin) es de la planilla: sin ella (el kit, el modo suelto) todo es una resolución, y no aparece.
   $('fRes').closest('.grupo').classList.toggle('oculto', !hayPlan && !F.res);
+  $('fTram').closest('.grupo').classList.toggle('oculto', !hayCerrados && !$('fTram').value);
   pintarEtiquetas(); pintarAclaraExp();
   pintarTabla(); if(mapaVisible()) pintarMapa();
   dirActualizar();
@@ -4843,7 +4876,7 @@ function fechaPosesion(d){
 }
 /** El tipo de documento en palabras (por dentro el sistema guarda códigos como RESOLUCION_INSCRIPCION). */
 const TIPO_NOMBRE = { RESOLUCION_INSCRIPCION: 'ordena la inscripción', RESOLUCION_RECTIFICA: 'rectifica o amplía', RESOLUCION_DESESTIMA: 'desestima', RESOLUCION_CANCELA: 'cancela',
-  RESOLUCION_TRAMITE: 'de trámite', CEDULA_NOTIFICACION: 'cédula de notificación', NO_ES_RESOLUCION: 'no es una resolución', PLANILLA_UEST: 'estimada con la planilla de trámites' };
+  RESOLUCION_TRAMITE: 'de trámite', RESOLUCION_SUSPENDE: 'suspende el trámite', CEDULA_NOTIFICACION: 'cédula de notificación', NO_ES_RESOLUCION: 'no es una resolución', PLANILLA_UEST: 'estimada con la planilla de trámites' };
 /** Los perfiles como se llaman en pantalla (por dentro: veedor, editor, admin). */
 const PERFIL = { veedor: 'Consulta', editor: 'Revisión', admin: 'Administración' };
 /** La auditoría en castellano: cada acción con su nombre, los perfiles como en pantalla y las fechas dd/mm/aaaa. */
@@ -4930,8 +4963,8 @@ const hayPlanilla = () => !!(resumenSrv.planilla && resumenSrv.planilla.cargada)
 const PADRON_CORTO = { INSCRIPTA: 'inscripta', PROVISORIA: 'provisoria', OBSERVADA: 'observada', NO_FIGURA_EN_PADRON: 'no figura', AMBIGUO: 'ambigua', SIN_NOMBRE_PARA_CRUZAR: 'sin nombre para cruzar' };
 function padronTexto(d, corto){
   const i = d.inscripcion;
-  // Un trámite anulado o archivado no se cuenta: su cruce no pide nada (ni confirmar un "no figura").
-  if(cerrado(d) && (i || hayPadron())) return corto ? `no se cuenta (${nombreCerrado(d).toLowerCase()})` : `no se cuenta: según la planilla, el trámite está ${d.tramite_cerrado === 'ANULADO' ? 'anulado' : 'archivado'}`;
+  // Un trámite anulado, archivado o suspendido no se cuenta: su cruce no pide nada (ni confirmar un "no figura").
+  if(cerrado(d) && (i || hayPadron())) return corto ? `no se cuenta (${nombreCerrado(d).toLowerCase()})` : `no se cuenta: según la ${d.tipo_documento === 'PLANILLA_UEST' ? 'planilla' : 'resolución'}, el trámite está ${palabraCerrado(d)}`;
   if(!i) return hayPadron() ? 'sin cruzar' : 'no cargado';
   const e = i.estado, base = PADRON_CORTO[e] || String(e || '').replace(/_/g, ' ').toLowerCase();
   if(e === 'NO_FIGURA_EN_PADRON') return base + (sinResolucionPlanilla(d) ? (corto ? ' (sin resolución)' : ' (la planilla no registra resolución)') : corto ? '' : ' (el cruce es por nombre: falta confirmarlo)');
@@ -5017,7 +5050,7 @@ function datosFicha(r){
   const filas = [], mas = [];
   // La resolución: la leída, o la que registra la planilla (o el inventario), sin leer.
   if(est && r.leida_aparte) filas.push(fila('Resolución', `el PDF cargado ${r.leida_aparte.tipo === 'RESOLUCION_TRAMITE' ? 'es de trámite' : r.leida_aparte.tipo === 'CEDULA_NOTIFICACION' ? 'es una cédula' : 'no se pudo leer'}: vale la estimación · <a href="#" data-abrir="${esc(r.leida_aparte.hash)}">Ver ese documento</a>`, null, 'no-hay'));
-  else if(est && cerrado(d)) filas.push(fila('Resolución', `no se pide: trámite ${d.tramite_cerrado === 'ANULADO' ? 'anulado' : 'archivado'}`, PL, 'no-hay'));
+  else if(est && cerrado(d)) filas.push(fila('Resolución', `no se pide: trámite ${palabraCerrado(d)}`, PL, 'no-hay'));
   else if(est){
     const nro = [d.resolucion_numero && 'N° ' + d.resolucion_numero, d.resolucion_fecha && 'del ' + isoATexto(d.resolucion_fecha)].filter(Boolean).join(' ');
     if(nro) filas.push(fila('Resolución', esc(nro + ' · sin leer'), PL, '', v && rojo(v.resolucion_coincide) ? noCoincide('el inventario') : ''));
@@ -5195,14 +5228,16 @@ function contarResumen(){
   // Cada resultado partido por certeza y, aparte, el PDF que todavía no se pudo leer (el texto no alcanzó): certeza() lo da
   // por leído, pero no lo está (el pie lo cuenta «para leer» y la ficha dice «Leído: falta»).
   const vacio3 = () => ({ controlado: 0, leido: 0, estimado: 0, sinLeer: 0 });
-  const o = { T: { ELEGIBLE: vacio3(), NO_ELEGIBLE: vacio3(), SIN_DATO: vacio3() }, noAplica: 0, cerrados: 0, leidas: 0, total: 0, nPlan: 0,
+  const o = { T: { ELEGIBLE: vacio3(), NO_ELEGIBLE: vacio3(), SIN_DATO: vacio3() }, noAplica: 0, cerrados: 0, suspendidos: 0, leidas: 0, total: 0, nPlan: 0,
     borde: { eleg: 0, no: 0, est: 0, lei: 0, sinLeer: 0, ctrl: 0 }, pasos: {}, deps: new Map(), fuera: new Map(), sinDep: 0, RL: [], DP: [] };
   PASOS.forEach(p => o.pasos[p] = 0);
   for(const r of registros){
     const d = r.derivado, est = deLaPlanilla(r);
     // Resolución leída: no un PDF que todavía no se pudo leer, ni una cédula (que no es una resolución).
     const res = !est && r.fuente !== 'texto_incompleto' && (!d.tipo_documento || String(d.tipo_documento).startsWith('RESOLUCION'));
-    if(est){ o.DP.push(d); o.nPlan++; if(cerrado(d)) o.cerrados++; } else { o.RL.push(d); if(res) o.leidas++; }
+    // Los que no se cuentan, aparte: anulados o archivados (la planilla) y suspendidos (la planilla o la resolución).
+    if(cerrado(d)){ if(suspendido(d)) o.suspendidos++; else o.cerrados++; }
+    if(est){ o.DP.push(d); o.nPlan++; } else { o.RL.push(d); if(res) o.leidas++; }
     if(!d.sigue_estimada) o.total++;
     const p = proximoPaso(r); if(p) o.pasos[p]++;
     const g = grupoResultado(d);
@@ -5210,7 +5245,7 @@ function contarResumen(){
     // documentos que van con la estimación de su expediente (ese expediente sí se cuenta, por la estimación).
     if(!g || g === 'NO_APLICA'){ const kf = dep(d), f = o.fuera.get(kf) || o.fuera.set(kf, { n: 0, doc: 0 }).get(kf); f.n++; if(d.sigue_estimada) f.doc++; }
     if(!g) continue;
-    if(g === 'NO_APLICA'){ if(res && !d.sigue_estimada) o.noAplica++; continue; }   // la que va con la estimación de su expediente no: ese expediente se cuenta
+    if(g === 'NO_APLICA'){ if(res && !d.sigue_estimada && !cerrado(d)) o.noAplica++; continue; }   // la que va con la estimación de su expediente no: ese expediente se cuenta
     // La marca es una sola en la barra, en el borde y en los puntos del mapa: el PDF sin leer va aparte de lo leído.
     const ce = marcaDe(r); o.T[g][ce]++;
     const eleg = g === 'ELEGIBLE';
@@ -5234,9 +5269,11 @@ function pintarMetricas(){
   $('resumenVacio').classList.toggle('oculto', !vacio); $('resumenCuerpo').classList.toggle('oculto', vacio); $('resAcciones').classList.toggle('oculto', vacio);
   pintarEscenario(o.RL, o.DP, N, vacio);
   // La bajada, en una línea: cuántos expedientes (todos, como la Planilla y el mapa; de esos, cuántos anulados o archivados
-  // no se cuentan), cuántas resoluciones leídas y el criterio. Sin planilla no hay anulados ni archivados.
+  // y cuántos suspendidos no se cuentan), cuántas resoluciones leídas y el criterio. Sin planilla no hay anulados ni
+  // archivados (suspendidos sí: por la resolución que suspende el trámite).
+  const noCuentan = [o.cerrados && plural(o.cerrados, 'anulado o archivado', 'anulados o archivados'), o.suspendidos && plural(o.suspendidos, 'suspendido', 'suspendidos')].filter(Boolean);
   $('avisoCorte').textContent = vacio ? '' : [!SERVIDOR && origenNombre ? 'archivo ' + origenNombre : null,
-    plural(o.total, 'expediente', 'expedientes') + (o.cerrados ? ` (${plural(o.cerrados, 'anulado o archivado no se cuenta', 'anulados o archivados no se cuentan')})` : ''),
+    plural(o.total, 'expediente', 'expedientes') + (noCuentan.length ? ` (${noCuentan.join(' y ')} no se ${o.cerrados + o.suspendidos === 1 ? 'cuenta' : 'cuentan'})` : ''),
     plural(o.leidas, 'resolución leída', 'resoluciones leídas'),
     cfg.regla === 'CORTE_FIJO' ? `corte: posesión anterior al ${isoATexto(cfg.fechaCorte)}` : 'criterio: diez años de posesión al día de hoy'].filter(Boolean).join(' · ');
   // Sin nada cargado, el Resumen dice por dónde empezar en vez de mostrar ceros (un solo botón principal).
@@ -5971,8 +6008,9 @@ window.PierriMapaResumen = {
  */
 function fraseFuera(f){
   const nf = f.n - f.doc;
-  return `${miles(f.n)} que no se ${f.n === 1 ? 'cuenta' : 'cuentan'}: ` + (!f.doc ? (f.n === 1 ? 'anulado, archivado o que no ordena la inscripción' : 'anulados, archivados o que no ordenan la inscripción')
-    : [nf && plural(nf, 'anulado, archivado o que no ordena la inscripción', 'anulados, archivados o que no ordenan la inscripción'), plural(f.doc, 'documento que va', 'documentos que van') + ' con la estimación de su expediente'].filter(Boolean).join(' y '));
+  const q = HAY_SUSP ? ['anulado, archivado, suspendido o que no ordena la inscripción', 'anulados, archivados, suspendidos o que no ordenan la inscripción'] : ['anulado, archivado o que no ordena la inscripción', 'anulados, archivados o que no ordenan la inscripción'];
+  return `${miles(f.n)} que no se ${f.n === 1 ? 'cuenta' : 'cuentan'}: ` + (!f.doc ? (f.n === 1 ? q[0] : q[1])
+    : [nf && plural(nf, q[0], q[1]), plural(f.doc, 'documento que va', 'documentos que van') + ' con la estimación de su expediente'].filter(Boolean).join(' y '));
 }
 /**
  * POR DEPARTAMENTO: los 8 con más elegibles (5 en el teléfono), cada uno con su barra 100 % (lleno: leído; rayado:
@@ -6104,7 +6142,7 @@ function pintarUltimos(){
  * Con d: un trámite que la planilla da por anulado o archivado dice eso, punteado (sale de la planilla), y "no se cuenta".
  */
 function tagDe(c, est, ctrl, d, sinLeer){
-  if(d && cerrado(d)) return `<span class="tag r-fuera tag-est" title="la planilla de trámites lo registra como ${esc(nombreCerrado(d).toLowerCase())}: no se cuenta como elegible ni como no elegible">${esc(nombreCerrado(d))}</span> <span class="mini">no se cuenta</span>`;
+  if(d && cerrado(d)) return `<span class="tag r-fuera${d.tipo_documento === 'PLANILLA_UEST' ? ' tag-est' : ''}" title="${esc(porQueCerrado(d))}: no se cuenta como elegible ni como no elegible">${esc(nombreCerrado(d))}</span> <span class="mini">no se cuenta</span>`;
   // Celeste elegible · rojo no elegible · gris sin fecha · dorado en el borde · gris claro hueco lo que no se cuenta.
   const [col, texto] = c === 'ELEGIBLE' ? ['r-eleg', 'Elegible'] : c === 'ELEGIBLE_BORDE' ? ['r-borde', 'Elegible, en el borde'] : c === 'NO_ELEGIBLE_BORDE' ? ['r-borde', 'No elegible, en el borde']
     : c === 'NO_ELEGIBLE' ? ['r-no', 'No elegible'] : c === 'NO_APLICA' ? ['r-fuera', 'No aplica'] : ['r-sin', 'Sin fecha'];
@@ -6448,7 +6486,7 @@ function cabFicha(r){
  */
 function cajaResultado(r){
   const d = r.derivado, [fam, k, texto, cert] = resultadoMarca(r), x = fam === 'x', id = plgId(), reg = registroFicha(r);
-  const aclara = x ? (cerrado(d) ? `La planilla de trámites lo registra como ${nombreCerrado(d).toLowerCase()}: no se cuenta como elegible ni como no elegible.` : 'La resolución no ordena la inscripción: no se cuenta como elegible ni como no elegible.') : queEsElegible();
+  const aclara = x ? (cerrado(d) ? `${porQueCerrado(d).replace(/^./, c => c.toUpperCase())}: no se cuenta como elegible ni como no elegible.` : 'La resolución no ordena la inscripción: no se cuenta como elegible ni como no elegible.') : queEsElegible();
   return `<div class="res-caja rc-${fam} rc-${k}">
     <div class="linea-res"><i class="rc-marca" aria-hidden="true">${k === 'controlado' ? '✓' : ''}</i><b class="rc-res">${esc(texto)}</b><span class="rc-cert">${cert}</span>${plgBoton(id, 'fi-i', `<i class="fi-i-c" aria-hidden="true">i</i><span class="fi-i-t">${x ? 'no se cuenta' : 'solo la antigüedad de la posesión'}</span>`, 'El detalle del resultado y el criterio')}${reg.boton}</div>
     ${plgCaja(id, 'fi-det', `<p class="fecha-manda">${fechaQueManda(r)}</p><p class="rc-aclara">${esc(aclara)}</p>`)}${reg.caja}
@@ -6463,7 +6501,7 @@ function registroFicha(r){
   const d = r.derivado, i = d.inscripcion, e = i && i.estado, sinRes = sinResolucionPlanilla(d);
   const PR = fuenteTag('Padrón del Registro'), PL = fuenteTag('planilla SIA');
   let t, det = '', src = PR, cls = '';
-  if(cerrado(d)){ t = 'no se cuenta'; det = `trámite ${d.tramite_cerrado === 'ANULADO' ? 'anulado' : 'archivado'}`; src = PL; cls = 'rg-nada'; }
+  if(cerrado(d)){ t = 'no se cuenta'; det = `trámite ${palabraCerrado(d)}`; src = d.tipo_documento === 'PLANILLA_UEST' ? PL : fuenteResolucion(r); cls = 'rg-nada'; }
   else if(!i){ t = hayPadron() ? 'Sin cruzar' : 'Padrón sin cargar'; src = hayPadron() ? PR : null; cls = 'rg-nada'; }
   else if(sinRes){ t = 'Sin resolución'; det = 'nada que inscribir' + (e === 'INSCRIPTA' || e === 'PROVISORIA' || e === 'OBSERVADA' || e === 'AMBIGUO' ? '; el nombre figura en el Padrón (puede ser un homónimo)' : ''); src = PL; cls = 'rg-nada'; }
   else if(e === 'INSCRIPTA' || e === 'PROVISORIA' || e === 'OBSERVADA'){ t = { INSCRIPTA: 'Inscripta', PROVISORIA: 'Provisoria', OBSERVADA: 'Observada' }[e]; det = trozosReg([i.diario && 'diario ' + i.diario, 'cruce por nombre']); cls = e === 'INSCRIPTA' ? 'rg-si' : 'rg-tr'; }
@@ -6584,7 +6622,7 @@ function loQueSigue(r, controla){
   } else if(p === 'PADRON'){
     t = hace ? 'Lo que sigue: confirmar en el Padrón a mano' : 'Falta confirmar en el Padrón'; boton = ir('padron', 'Ir al Padrón');
   } else if(p === 'SIN_RES'){ t = 'Nada por ahora: todavía no hay resolución'; cls = 'ls-nada'; }
-  else if(p === 'CERRADO'){ t = `Nada: el trámite está ${d.tramite_cerrado === 'ANULADO' ? 'anulado' : 'archivado'}`; cls = 'ls-nada'; }
+  else if(p === 'CERRADO'){ t = `Nada: el trámite está ${palabraCerrado(d)}`; cls = 'ls-nada'; if(!est) boton = pdf.btn; }
   else if(p === 'NADA'){ t = 'Sin pendientes'; cls = 'ls-nada'; boton = pdf.btn; }
   else { t = 'Va con la estimación de su expediente'; nota = 'Este PDF no dice desde cuándo posee.'; cls = 'ls-nada'; boton = pdf.btn; }
   if(!boton && pdf.nota && !est && p !== 'SIN_RES' && p !== 'CERRADO') nota = (nota ? nota + ' ' : '') + pdf.nota;
@@ -6765,24 +6803,24 @@ function pintarPlanilla(){
   $('siaSub').innerHTML = `<b>${esc(pl.archivo || 'sin nombre')}</b> (SIA)${pl.cargado_en ? `, cargada el ${esc(fechaHora(pl.cargado_en))}` : ''} · ${plural(pl.expedientes, 'expediente', 'expedientes')} · ${criterio}`;
   // LA CIFRA QUE MANDA: las elegibles estimadas, sobre lo estimado que se cuenta (sin los anulados o archivados).
   $('siaCifra').innerHTML = (n.ant ? `<a href="#" class="sp-n" data-lista="ELEGIBLE+ESTIMADA" title="${ver}">${miles(n.ant)}</a>` : `<span class="sp-n">${miles(n.ant)}</span>`)
-    + `<span class="sp-de" title="Todo lo de la planilla que no tiene la resolución leída, sin los anulados o archivados (van aparte)">de ${miles(ev)} ${ev === 1 ? 'estimado' : 'estimados'}${ev ? ` · ${Math.round(n.ant / ev * 100)} %` : ''}</span>`;
+    + `<span class="sp-de" title="Todo lo de la planilla que no tiene la resolución leída, sin los ${palCerr(2)} (van aparte)">de ${miles(ev)} ${ev === 1 ? 'estimado' : 'estimados'}${ev ? ` · ${Math.round(n.ant / ev * 100)} %` : ''}</span>`;
   // LA BARRA: no se toca (lo que se toca son las tarjetas); lo estimado rayado y, aparte, lo que no se cuenta y lo leído.
   const nombre = (k, uno, varios) => k === 1 ? uno : varios;
   const tramo = (k, cls, txt) => k ? `<i class="sp-t ${cls}" style="flex:${k} 1 0" title="${miles(k)} ${txt}"></i>` : '';
   const est = n.antCon + n.antSin + n.pos + n.sin, aparte = n.cerr + leidas;
-  const txtCerr = nombre(n.cerr, 'trámite anulado o archivado: no se cuenta', 'trámites anulados o archivados: no se cuentan');
+  const txtCerr = nombre(n.cerr, `trámite ${palCerr(1)}: no se cuenta`, `trámites ${palCerr(2)}: no se cuentan`);
   $('siaBarra').innerHTML = (est ? `<span class="sp-g" style="flex:${est} 1 0">${PARTES_PLANILLA.map(([k, , cls, uno, varios]) => tramo(n[k], cls, nombre(n[k], uno, varios))).join('')}</span>` : '')
     + (aparte ? `<span class="sp-g" style="flex:${aparte} 1 0">${tramo(n.cerr, 'sp-fuera', txtCerr)}${tramo(leidas, 'sp-lei', 'con la resolución leída: manda la lectura')}</span>` : '');
   $('siaBarra').setAttribute('aria-label', `${plural(est + aparte, 'expediente', 'expedientes')} de la planilla. Estimados: `
     + PARTES_PLANILLA.map(([k, , , uno, varios]) => `${miles(n[k])} ${nombre(n[k], uno, varios)}`).join(', ')
-    + `. Aparte: ${miles(n.cerr)} ${nombre(n.cerr, 'anulado o archivado, que no se cuenta', 'anulados o archivados, que no se cuentan')}, y ${miles(leidas)} con la resolución leída.`);
+    + `. Aparte: ${miles(n.cerr)} ${palCerr(n.cerr)}, que no se ${n.cerr === 1 ? 'cuenta' : 'cuentan'}, y ${miles(leidas)} con la resolución leída.`);
   // LAS CUATRO PARTES: cada una abre su lista; en 0, sin enlace.
   $('siaLeyenda').innerHTML = PARTES_PLANILLA.map(([k, lista, cls, uno, varios, corta, larga]) => {
     const x = n[k], bajada = k === 'pos' ? (n.posB ? `${miles(n.posB)} en el borde.` : '') : corta;
     const html = `<span class="sp-pn"><i class="sp-mu ${cls}" aria-hidden="true"></i>${miles(x)}</span><span class="sp-pt">${nombre(x, uno, varios)}</span>${bajada ? `<span class="sp-px">${bajada}</span>` : ''}`;
     return x ? `<a href="#" class="sp-parte" data-lista="${lista}" title="${larga ? larga + ' ' : ''}${ver}.">${html}</a>` : `<div class="sp-parte"${larga ? ` title="${larga}"` : ''}>${html}</div>`;
   }).join('');
-  const ap = [n.cerr ? `<a href="#" class="sp-ap" data-lista="PASO_CERRADO" title="${ver}"><i class="sp-mu sp-fuera" aria-hidden="true"></i><span><b>${miles(n.cerr)}</b> ${txtCerr}</span></a>` : '',
+  const ap = [n.cerr ? `<a href="#" class="sp-ap" data-lista="PASO_CERRADO+ESTIMADA" title="${ver}"><i class="sp-mu sp-fuera" aria-hidden="true"></i><span><b>${miles(n.cerr)}</b> ${txtCerr}</span></a>` : '',
     leidas ? `<a href="#" class="sp-ap" data-lista="LEIDA_PLANILLA" title="${ver}"><i class="sp-mu sp-lei" aria-hidden="true"></i><span><b>${miles(leidas)}</b> con la resolución leída: manda la lectura</span></a>` : ''].filter(Boolean);
   $('siaAparte').innerHTML = ap.length ? '<span class="sp-ap-rot">Aparte</span>' + ap.join('') : '';
   $('siaAparte').classList.toggle('oculto', !ap.length);
@@ -6819,7 +6857,7 @@ function pintarPlanilla(){
     <p class="sp-nota">${n.sinConsultar ? `${plural(n.sinConsultar, 'tiene', 'tienen')} cuenta y todavía no se ${n.sinConsultar === 1 ? 'consultó' : 'consultaron'} en Catastro.` : 'Todas las cuentas ya se consultaron en Catastro.'}${n.noEncontro ? ` Catastro no encontró la parcela de ${miles(n.noEncontro)}: se vuelven a probar pasados 30 días.` : ''}</p>`;
   // EL REGISTRO: se cuenta solo lo que tiene resolución según la planilla (un trámite sin resolución no tiene nada que
   // inscribir), sin los anulados o archivados. El cruce es por nombre.
-  const conRes = `Con resolución según la planilla${n.cerr ? ', sin los anulados o archivados' : ''}: <b>${miles(n.conRes)}</b>.`;
+  const conRes = `Con resolución según la planilla${n.cerr ? `, sin los ${palCerr(2)}` : ''}: <b>${miles(n.conRes)}</b>.`;
   if(!padron){ $('siaPadronCuerpo').innerHTML = `${conRes} Sin el Padrón del Registro no se sabe cuáles figuran inscriptos.${puedeCargar() ? ' <a href="#" data-ir="padron">Ir a cargar el Padrón</a>' : ''}`; return; }
   const parte = (e, uno, varios) => { const k = porInsc[e] || 0; return k ? `<a href="#" data-lista="ESTIMADA+CON_RESOLUCION+INSC:${e}" title="${ver}">${plural(k, uno, varios)}</a>` : `${miles(0)} ${varios}`; };
   $('siaPadronCuerpo').innerHTML = `${conRes} En el Padrón: `
@@ -7127,7 +7165,7 @@ async function guardarRevision(caja){
 const RES_FILTRO = { ELEGIBLE: 'eleg', BORDE: 'borde', NO_ELEGIBLE: 'no', SIN_DATO: 'sin' };
 const RANKING_FILTRADO = { ELEGIBLE: ['elegible', 'elegibles'], BORDE: ['en el borde', 'en el borde'], NO_ELEGIBLE: ['no elegible', 'no elegibles'], SIN_DATO: ['sin fecha', 'sin fecha'] };
 /** Con Resultado filtrado, o con el paso "Anulado o archivado" (que no se evalúa), el panel y el mapa cuentan lo que pasa el filtro. */
-const rankingPorFiltro = () => nombreElig(RANKING_FILTRADO) || (F.paso === 'PASO_CERRADO' ? ['anulado o archivado', 'anulados o archivados'] : null);
+const rankingPorFiltro = () => nombreElig(RANKING_FILTRADO) || (F.paso === 'PASO_CERRADO' ? [palCerr(1), palCerr(2)] : null);
 const nivelLugar = () => $('fSec').value || $('fLoc').value ? 'seccion' : $('fDep').value ? 'localidad' : agrupacion;
 const claveNivel = (d, n) => n === 'departamento' ? dep(d) : n === 'seccion' ? (sec(d) || SIN_SECCION) : loc(d);
 const NIVEL_PLURAL = { departamento: 'departamentos', localidad: 'localidades', seccion: 'secciones' };
@@ -7208,7 +7246,7 @@ function pintarPadron(){
   // La cifra de la tarjeta: las ambiguas, que son las que hay que confirmar a mano; el resto, en «Ver el cruce».
   const nAmb = (cL.AMBIGUO || 0) + (cE.AMBIGUO || 0);
   $('cifraPadron').innerHTML = `<b class="${nAmb ? 'c-a' : ''}">${miles(nAmb)}</b> <span>${nAmb === 1 ? 'ambigua' : 'ambiguas'}</span>`;
-  const fuera = [sinRes ? plural(sinRes, 'trámite sin resolución (nada que inscribir)', 'trámites sin resolución (nada que inscribir)') : '', cerr ? plural(cerr, 'trámite anulado o archivado', 'anulados o archivados') : ''].filter(Boolean);
+  const fuera = [sinRes ? plural(sinRes, 'trámite sin resolución (nada que inscribir)', 'trámites sin resolución (nada que inscribir)') : '', cerr ? plural(cerr, 'trámite ' + palCerr(1), palCerr(2)) : ''].filter(Boolean);
   $('padronTarjetas').innerHTML = `<div class="estados-padron">${ESTADOS_PADRON.map(fila).join('')}</div>
     <p class="mini" style="margin:10px 0 0">${conPlan ? `Cuenta ${plural(Lr.length, 'resolución leída', 'resoluciones leídas')} y ${plural(Er.length, 'expediente', 'expedientes')} con resolución según la planilla${fuera.length ? `; no se ${sinRes + cerr === 1 ? 'cuenta' : 'cuentan'} ${fuera.join(' ni ')}` : ''}. ` : ''}Cruce por nombre: «no figura» no es «no inscripta».</p>`;
 }
@@ -7419,7 +7457,7 @@ function puntosDelMapa(){
 function faltaTexto(r){
   const p = proximoPaso(r), d = r.derivado;
   return p === 'PDF' ? 'Falta: conseguir el PDF' : p === 'LEER' ? 'Falta: leer la resolución' : p === 'CONTROLAR' ? (dudaIA(r) ? 'Falta: elegir cuál lectura vale' : 'Falta: controlarla contra el PDF')
-    : p === 'PADRON' ? 'Falta: confirmar en el Padrón' : p === 'SIN_RES' ? 'Todavía sin resolución, según la planilla' : p === 'CERRADO' ? `No se cuenta: trámite ${d.tramite_cerrado === 'ANULADO' ? 'anulado' : 'archivado'}`
+    : p === 'PADRON' ? 'Falta: confirmar en el Padrón' : p === 'SIN_RES' ? 'Todavía sin resolución, según la planilla' : p === 'CERRADO' ? `No se cuenta: trámite ${palabraCerrado(d)}`
     : p === 'NADA' ? 'Sin pendientes' : 'Va con la estimación de su expediente';
 }
 /** El resultado de un expediente con su marca de certeza y su etiqueta, como en la ficha: [familia de color, marca, texto, etiqueta]. */
@@ -7675,7 +7713,7 @@ function pintarMapa(){
   const nFuera = vista.reduce((a, r) => { const g = grupoResultado(r.derivado); return a + (!g || g === 'NO_APLICA' ? 1 : 0); }, 0);
   $('subMapa').innerHTML = `<b>${miles(vista.length)}</b>${filtrada ? ` de ${miles(registros.length)}` : ''} ${(filtrada ? registros.length : vista.length) === 1 ? 'expediente' : 'expedientes'}`
     + (registros.some(deLaPlanilla) ? ` (${plural(nEst, 'estimado', 'estimados')} con la planilla)` : '')
-    + (nFuera ? ` · <span title="anulados, archivados, lo que no ordena la inscripción y los documentos que van con la estimación de su expediente: no entran en las cifras del Resumen">${plural(nFuera, 'no se cuenta', 'no se cuentan')}</span>` : '')
+    + (nFuera ? ` · <span title="anulados, archivados, suspendidos, lo que no ordena la inscripción y los documentos que van con la estimación de su expediente: no entran en las cifras del Resumen">${plural(nFuera, 'no se cuenta', 'no se cuentan')}</span>` : '')
     + ` · <b>${miles(nMapa)} en el mapa</b>` + (nSin ? ` · <span title="sin parcela de Catastro: no se ${nSin === 1 ? 'dibuja' : 'dibujan'}">${miles(nSin)} sin parcela</span>, ${nSin === 1 ? 'cuenta' : 'cuentan'} en «Por lugar»` : '');
   $('expKml').lastElementChild.textContent = `Bajar para Google Maps (${miles(nMapa)})`; $('expKml').disabled = !nMapa;
   programarVisibleMG();
