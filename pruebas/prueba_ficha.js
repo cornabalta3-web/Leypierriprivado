@@ -580,7 +580,10 @@ async function fichaSola(nav, o, { rol, ancho, oscuro }) {
   const et = `ficha sola · ${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ''}`, movil = ancho < 700, suf = `${rol}_${ancho}_${oscuro ? 'oscuro' : 'claro'}`;
   // Los de siempre y uno que la resolución suspende (para la captura): no cambia los demás controles.
   const regs = registros().concat([leido(60, { d: { tipo_documento: 'RESOLUCION_SUSPENDE', posee_desde: null, posee_desde_precision: null, posesion_criterio: null, rogante_principal: 'SUÁREZ, MARTA (INVENTADA)' } }),
-    leido(61, { d: { geo: { localidad: 'VILLA MARIA', dep_nombre: 'GENERAL SAN MARTIN' } } })]);   // sin coordenadas: «no está en el mapa»
+    leido(61, { d: { geo: { localidad: 'VILLA MARIA', dep_nombre: 'GENERAL SAN MARTIN' } } }),   // sin coordenadas: «no está en el mapa»
+    // La fecha corregida a mano y la elegida de la IA: para los íconos de esas dos fuentes.
+    leido(62, { d: { posee_desde: '1999-01-01', revision: { revisado: true, posee_desde: '1999-01-01', revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' } } }),
+    leido(63, { d: { posee_desde: '1998-01-01', revision: { revisado: true, posee_desde: '1998-01-01', vale: 'ia', en: '2026-11-02T10:00:00Z' } } })]);
   const pg = await abrir(nav, { rol, D: datos(regs), ancho, oscuro });
   const estado = () => pg.evaluate(() => {
     const vis = e => !!(e && e.getClientRects().length && getComputedStyle(e).display !== 'none');
@@ -651,6 +654,55 @@ async function fichaSola(nav, o, { rol, ancho, oscuro }) {
   await pg.click('#btnVolver'); await pg.waitForTimeout(300);
   const e61 = await estado();
   control(`${et}: «no está en el mapa» abre la ficha sola, y «‹ Volver» vuelve a la lista`, ok61 && !e61.det && e61.filasVis === 1, `${JSON.stringify(e)} · ${e61.det} ${e61.filasVis}`);
+  // ── Los íconos ──
+  // El Registro en la lista: cada estado con su ícono y su palabra («Registro: …»), nunca en rojo.
+  await aLaLista(pg); await pg.fill('#buscar', ''); await pg.waitForTimeout(400);
+  await pg.selectOption('#ordenPor', 'expediente:1'); await pg.waitForTimeout(300);
+  const IC = await pg.evaluate(() => {
+    const uso = e => { const u = e && e.querySelector('svg use'); return u ? u.getAttribute('href').replace('#ic-', '') : ''; };
+    const reg = [...document.querySelectorAll('#filas .fila-reg')].map(e => ({ t: e.textContent.trim(), i: uso(e), oculto: (e.querySelector('svg') || {}).getAttribute ? e.querySelector('svg').getAttribute('aria-hidden') : '' }));
+    const pasos = [...document.querySelectorAll('#filas .pildora.paso-ic')].map(e => ({ rol: e.getAttribute('role'), aria: e.getAttribute('aria-label'), title: e.title, i: uso(e), vh: (e.querySelector('.vh') || {}).textContent || '' }));
+    const sprite = [...document.querySelectorAll('svg symbol[id^="ic-"]')].length;
+    const usos = [...document.querySelectorAll('use')].map(u => u.getAttribute('href')).filter(h => !document.querySelector(h)).slice(0, 5);
+    return { reg, pasos, sprite, rotos: usos };
+  });
+  const REG_ICO = { inscripta: 'inscripta', provisoria: 'provisoria', ambigua: 'ambigua', 'no figura': 'nofigura', observada: 'ambigua' };
+  const regOk = IC.reg.length >= 3 && IC.reg.every(x => { const m = x.t.match(/^Registro: (.+)$/); return m && REG_ICO[m[1]] === x.i && x.oculto === 'true'; }) && new Set(IC.reg.map(x => x.i)).size >= 3;
+  control(`${et}: en la lista, cada estado del Registro con su ícono y su palabra («Registro: …»)`, regOk, JSON.stringify([...new Map(IC.reg.map(x => [x.t, x])).values()]));
+  const PASO_ICO = { 'Conseguir el PDF': 'subir', 'Falta el PDF': 'subir', Leer: 'resol', 'Falta leer': 'resol', Controlar: 'controlar', 'Falta controlar': 'controlar', 'Confirmar en el Padrón': 'padron', 'Falta confirmar en el Padrón': 'padron',
+    'Sin resolución': 'tramite', 'Sin pendientes': 'listo' };
+  const pasoOk = IC.pasos.length > 0 && IC.pasos.every(x => x.rol === 'img' && x.title && x.aria === 'Próximo paso: ' + x.title && x.vh === x.title && x.i && (!PASO_ICO[x.title] || PASO_ICO[x.title] === x.i))
+    && [...new Set(IC.pasos.map(x => x.title))].every(t => new Set(IC.pasos.filter(x => x.title === t).map(x => x.i)).size === 1) && new Set(IC.pasos.map(x => x.i)).size >= 3;
+  control(`${et}: cada próximo paso es un ícono con su texto entero en el cartel y para el lector`, pasoOk, JSON.stringify([...new Map(IC.pasos.map(x => [x.title, x])).values()]));
+  control(`${et}: el sprite tiene los 30 íconos de la maqueta y ningún ícono apunta a uno que no está`, IC.sprite === 30 && !IC.rotos.length, `${IC.sprite} · ${IC.rotos.join(', ')}`);
+  // Las fuentes en la ficha: cada una con su ícono, que con el mouse o el teclado despliega «Fuente: …».
+  const FUENTE_ICO = t => /^planilla/i.test(t) ? 'planilla' : /^resoluci/i.test(t) ? 'resol' : /^catastro/i.test(t) ? 'catastro' : /^padr/i.test(t) ? 'padron' : /^inventario/i.test(t) ? 'inventario' : /^a mano/i.test(t) ? 'mano' : /^IA\b/.test(t) ? 'ia' : '?';
+  const vistas = new Set(), malas = [];
+  for (const n of [1, 5, 62, 63]) {
+    await aLaLista(pg); await pg.fill('#buscar', exp(n)); await pg.waitForTimeout(450);
+    await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
+    const F = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.det .df-ic')].map(b => { const c = document.getElementById(b.getAttribute('aria-controls'));
+      return { aria: b.getAttribute('aria-label'), title: b.title, ics: [...b.querySelectorAll('use')].map(u => u.getAttribute('href').replace('#ic-', '')), fuentes: c ? [...c.querySelectorAll('.de-fuente')].map(x => x.textContent) : [] }; }));
+    for (const x of F) { x.fuentes.forEach(f => vistas.add(FUENTE_ICO(f)));
+      const esp = [...new Set(x.fuentes.map(FUENTE_ICO))];
+      if (!/^Fuente: /.test(x.aria) || x.aria !== x.title || JSON.stringify(x.ics) !== JSON.stringify(esp)) malas.push(x); }
+  }
+  control(`${et}: cada fuente tiene su ícono (planilla, resolución, Catastro, Padrón, inventario, a mano, IA), con «Fuente: …» en el cartel y para el lector`, !malas.length && ['planilla', 'resol', 'catastro', 'padron', 'inventario', 'mano', 'ia'].every(k => vistas.has(k)),
+    `${[...vistas].join(', ')} · ${JSON.stringify(malas.slice(0, 2))}`);
+  // Tocar el ícono (o Enter sobre él) despliega la fuente, y el dato dice que está abierta.
+  await pg.focus('#filas tr.det dl.ficha-datos .df-ic'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(120);
+  const K = await pg.$eval('#filas tr.det dl.ficha-datos .df-ic', b => { const c = document.getElementById(b.getAttribute('aria-controls')), v = document.querySelector(`#filas tr.det button.df[aria-controls="${c.id}"]`);
+    return { ic: b.getAttribute('aria-expanded'), dato: v && v.getAttribute('aria-expanded'), ve: c.getBoundingClientRect().height > 0 && getComputedStyle(c).visibility !== 'hidden', t: c.textContent.trim() }; });
+  control(`${et}: con el teclado, el ícono de la fuente despliega «Fuente: …» (y el dato también dice que está abierta)`, K.ic === 'true' && K.dato === 'true' && K.ve && /^Fuente: /.test(K.t), JSON.stringify(K));
+  // La línea de tiempo con un ícono por evento, y la leyenda que se despliega con el «?».
+  const L2 = await pg.evaluate(() => ({ ev: [...document.querySelectorAll('#filas tr.det .fi-tl .ev')].map(li => [li.classList[1], (li.querySelector('.ev-ic use') || { getAttribute: () => '' }).getAttribute('href')]),
+    ley: (b => b && { aria: b.getAttribute('aria-label'), id: b.getAttribute('aria-controls') })(document.querySelector('#filas tr.det .fi-ley-b')) }));
+  await pg.click('#filas tr.det .fi-ley-b'); await pg.waitForTimeout(150);
+  const L3 = await pg.$eval('#filas tr.det .fi-ley', e => ({ grupos: [...e.querySelectorAll('h4')].map(h => h.textContent), ve: e.getBoundingClientRect().height > 0, iconos: e.querySelectorAll('svg').length }));
+  const EV = { 'ev-pos': '#ic-casa', 'ev-tram': '#ic-tramite', 'ev-corte': '#ic-corte', 'ev-res': '#ic-resol', 'ev-insc': '#ic-padron', 'ev-sin': '#ic-casa' };
+  control(`${et}: la línea de tiempo lleva un ícono por evento (casa, carpeta, bandera, resolución, Padrón)`, L2.ev.length >= 2 && L2.ev.every(([c, h]) => EV[c] === h), JSON.stringify(L2.ev));
+  control(`${et}: el «?» de la ficha despliega la leyenda de los íconos, en cuatro grupos`, L2.ley && L2.ley.aria === 'Qué quiere decir cada ícono' && L3.ve && L3.grupos.join('|') === 'De dónde sale el dato|Qué hay en el expediente|Registro|Qué falta' && L3.iconos >= 25, JSON.stringify(L3));
+  await foto(pg, o, `ficha_leyenda_${suf}`);
   // Las capturas: estimado, leído y suspendido, cada uno solo.
   if (o.capturas) for (const [n, k] of [[1, 'estimado'], [4, 'leido'], [60, 'suspendido']]) {
     await aLaLista(pg); await pg.fill('#buscar', exp(n)); await pg.waitForTimeout(450);

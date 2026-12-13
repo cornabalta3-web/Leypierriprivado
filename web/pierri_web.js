@@ -3329,6 +3329,31 @@
     return { mirado: regs.length > 0, partes, total: desde, conDisco: !!(DISCO.fuente || DISCO.handle),
       sinDiscoAca: !DISCO.fuente && !DISCO.handle && !!(a && a.tipo === 'carpeta'), carpetaLista: !!(a && a.tipo === 'lista' && !DISCO.fuente) };
   }
+  /**
+   * Para la lista del Tablero: de cada expediente pedido, lo que tiene según el disco, sin volver a mirar nada: si se
+   * encontró la resolución, la declaración jurada (ddjjDe o un documento leído de ese tipo), cuántas cédulas, cuántos
+   * recibos, boletas o facturas y cuántos boletos o cesiones (de la pasada de los documentos). {} sin llave del disco.
+   */
+  async function tienenDe(expedientes) {
+    const s = exigir('administrar');
+    if (!(await asegurarBaseDisco(s, false))) return {};
+    const quiero = new Map();
+    for (const e of expedientes || []) { const c = window.PierriSIA.canonExpediente(e); if (c) quiero.set(c, e); }
+    const RECIBOS = new Set(['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO']), BOLETOS = new Set(['BOLETO_COMPRAVENTA', 'CESION_POSESORIA']), out = {};
+    if (!quiero.size) return out;
+    for (const r of DISCO.registros.values()) {
+      if (r.estado !== 'ok' || !quiero.has(r.expediente)) continue;
+      const e = quiero.get(r.expediente), t = out[e] || (out[e] = { res: false, ddjj: false, cedulas: 0, recibos: 0, boletos: 0 });
+      if (r.resolucion) t.res = true;
+      t.cedulas += (r.cedulas || []).length;
+      if (!t.ddjj && window.PierriDisco.ddjjDe(r)) t.ddjj = true;
+      const d = DISCO.docs.get(r.ruta);
+      if (d && d.estado === 'ok' && window.PierriDocumentos.yaLeido(d, r)) for (const y of d.docs || []) {
+        if (RECIBOS.has(y.t)) t.recibos++; else if (BOLETOS.has(y.t)) t.boletos++; else if (y.t === 'DDJJ_POSESION') t.ddjj = true;
+      }
+    }
+    return out;
+  }
   /** «Ver la página» desde la ficha: la página n (desde 0) del registro del disco con esa ruta. */
   async function paginaDocumento(ruta, n, o) {
     exigir('administrar');
@@ -4204,7 +4229,7 @@
     preferir: preferirDisco, correr: unaPorVez(correrDisco), pausar: pausarDisco, cargarListado: unaPorVez(cargarListadoDisco),
     armarResumen: unaPorVez(armarResumenDisco), borrar: unaPorVez(borrarDisco), trabajando: discoTrabajando, procesosRapido,
     revision: revisionDisco, responder: responderRevision, pagina: paginaRevision, fecha: fechaRevision,
-    correrDocumentos: unaPorVez(correrDocumentos), documentos: documentosDe, paginaDocumento };
+    correrDocumentos: unaPorVez(correrDocumentos), documentos: documentosDe, tienen: tienenDe, paginaDocumento };
 
   // Cerrar la pestaña con PDF leídos sin guardar, mientras se lee o se sube una tanda, o mientras se mira el disco: el navegador pregunta antes.
   window.addEventListener('beforeunload', e => { if (SESION && (hayPendiente() || OCUPADO > 0 || discoTrabajando())) { e.preventDefault(); e.returnValue = ''; } });

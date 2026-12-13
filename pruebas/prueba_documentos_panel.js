@@ -174,7 +174,7 @@ async function main() {
     const pestanas = pg => pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); if (!d) return null;
       const ts = [...d.querySelectorAll('[role="tablist"] [role="tab"]')], vis = e => !!(e && e.getClientRects().length);
       return { tabs: ts.map(t => t.textContent), sel: ts.filter(t => t.getAttribute('aria-selected') === 'true').map(t => t.dataset.pest), tabindex: ts.map(t => t.tabIndex),
-        foco: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pest || '' : '', datos: vis(d.querySelector('.fi-datos')), docs: vis(d.querySelector('.ficha-docs')),
+        foco: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.pest || '' : '', iconos: ts.filter(t => t.querySelector('svg use')).length, datos: vis(d.querySelector('.fi-datos')), docs: vis(d.querySelector('.ficha-docs')),
         lista: [...document.querySelectorAll('#filas tr.fila')].filter(vis).length, y: Math.round(scrollY) }; });
     // El índice como está en la ficha: los saltos (cada uno con sus botones), los tramos y lo que dice arriba.
     const indiceEnPagina = pg => pg.$eval('#filas tr.det .ficha-docs', e => {
@@ -185,7 +185,10 @@ async function main() {
         saltos: [...e.querySelectorAll('.ix-saltos .ix-salto')].map(s => ({ nombre: t(s.querySelector('b')), botones: [...s.querySelectorAll('button')].map(t), disabled: [...s.querySelectorAll('button')].every(b => b.disabled) })),
         filas: [...e.querySelectorAll('.ix-tabla tbody tr')].map(tr => ({ d: Number(tr.dataset.d), h: Number(tr.dataset.h), blanco: tr.classList.contains('ix-blanco'), texto: t(tr),
           gris: tr.classList.contains('ix-blanco') && getComputedStyle(tr.querySelector('td')).color !== getComputedStyle(e).color,
-          que: tr.cells[1] ? t(tr.cells[1]) : '', fechas: tr.cells[2] ? t(tr.cells[2]) : '', ver: !!tr.querySelector('[data-doc-ver], button[disabled]') })) }; });
+          que: tr.cells[1] ? t(tr.cells[1]) : '', fechas: tr.cells[2] ? t(tr.cells[2]) : '', ver: !!tr.querySelector('[data-doc-ver], button[disabled]'),
+          ico: (tr.querySelector('svg use') || { getAttribute: () => '' }).getAttribute('href').replace('#ic-', ''),
+          ojo: (b => !b || (!!b.querySelector('use[href="#ic-ojo"]') && /Ver la página/.test(b.textContent)))(tr.querySelector('button')) })),
+        saltosIco: [...e.querySelectorAll('.ix-saltos .ix-salto b')].every(b => b.querySelector('svg use')) }; });
 
     const ctx = await contexto(false);
     const pg = await ctx.newPage(); vigilar(pg, 'computadora A');
@@ -216,7 +219,7 @@ async function main() {
       await abrirFicha(pg, man.archivos[0].expediente);
       await esperar(pg, () => { const e = document.querySelector('#filas tr.det .ficha-docs .fd-cuerpo'); return e && !/Buscando/.test(e.textContent); }, null, 60000);
       const sm = await pg.evaluate(() => ({ tab: document.querySelector('#filas tr.det [data-pest="indice"]').textContent, txt: document.querySelector('#filas tr.det .ficha-docs').textContent.trim() }));
-      control('sin mirar el expediente, la pestaña dice «Índice del expediente» y adentro, en una línea, que no se miró', sm.tab === 'Índice del expediente' && /^(No está entre lo mirado del disco|Todavía no se miró el disco de SIPO)\.$/.test(sm.txt), JSON.stringify(sm));
+      control('sin mirar el expediente, la pestaña dice «Índice» y adentro, en una línea, que no se miró', sm.tab === 'Índice' && /^(No está entre lo mirado del disco|Todavía no se miró el disco de SIPO)\.$/.test(sm.txt), JSON.stringify(sm));
       await pg.click('#btnVolver'); await pg.waitForTimeout(300);
       await aCargar(pg);
 
@@ -243,7 +246,7 @@ async function main() {
       await pg.click('#filas tr.det [data-pest="indice"]'); await pg.waitForTimeout(150);
       const X0 = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), man.archivos[0].expediente), sd = await indiceEnPagina(pg);
       const tab0 = await pg.$eval('#filas tr.det [data-pest="indice"]', b => b.textContent);
-      control('con el diagnóstico y sin los documentos leídos, el índice tiene lo del diagnóstico y lo dice en una línea', tab0 === `Índice del expediente (${X0.total} págs.)` && /todavía no se leyeron por texto: el índice tiene lo del diagnóstico/.test(sd.texto)
+      control('con el diagnóstico y sin los documentos leídos, el índice tiene lo del diagnóstico y lo dice en una línea', tab0 === `Índice · ${X0.total} págs.` && /todavía no se leyeron por texto: el índice tiene lo del diagnóstico/.test(sd.texto)
         && sd.filas.length > 0 && sd.filas[sd.filas.length - 1].h >= X0.total - 2 && !/El documento con la fecha más antigua/.test(sd.texto), `${tab0} · ${sd.filas.length} tramos · ${sd.filas.slice(0, 4).map(f => f.texto).join(' | ')}`);
       await pg.click('#filas tr.det [data-pest="datos"]');
       await pg.click('#btnVolver'); await pg.waitForTimeout(300);
@@ -362,8 +365,8 @@ async function main() {
       const X = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), conDocs.expediente);
       let P = await pestanas(pg);
       const fd = await indiceEnPagina(pg);
-      control('la ficha abre sola, arriba, con dos pestañas: «Datos» (elegida) e «Índice del expediente (N págs.)», N las páginas del expediente',
-        P && P.tabs.length === 2 && P.tabs[0] === 'Datos' && P.tabs[1] === `Índice del expediente (${X.total} págs.)` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1' && P.datos && !P.docs && P.lista === 0 && P.y <= 2, JSON.stringify(P));
+      control('la ficha abre sola, arriba, con dos pestañas, con su ícono: «Datos» (elegida) e «Índice · N págs.», N las páginas del expediente' && P.iconos === 2,
+        P && P.tabs.length === 2 && P.tabs[0] === 'Datos' && P.tabs[1] === `Índice · ${X.total} págs.` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1' && P.datos && !P.docs && P.lista === 0 && P.y <= 2, JSON.stringify(P));
       await captura(pg, 'ficha_pestana_datos_1360_claro');
       // Con el teclado: la flecha a la derecha pasa al índice (con el foco), Inicio vuelve a «Datos», Fin al índice.
       await pg.focus('#filas tr.det [data-pest="datos"]'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(120);
@@ -390,7 +393,7 @@ async function main() {
         && blancos.reduce((a, f) => a + f.h - f.d + 1, 0) <= blancasX, `${blancos.length} líneas (${corridas} corridas de dos o más) · ${blancos.reduce((a, f) => a + f.h - f.d + 1, 0)} de ${blancasX} páginas en blanco · ${fd.filas.length} tramos de ${X.total} páginas · ${blancos.slice(0, 3).map(f => f.texto).join(' | ')}`);
       const W = await pg.evaluate(() => innerWidth);
       const filaDoc = fd.filas.find(f => !f.blanco && /\d{2}\/\d{4}|\d{4} \(/.test(f.fechas));
-      control('cada tramo dice qué es, con sus fechas y su rol, lo que menciona y «Ver la página» (menos los en blanco)', !!filaDoc && (fd.cabecera || W < 600) && fd.filas.filter(f => !f.blanco).every(f => f.que && f.ver), filaDoc && JSON.stringify(filaDoc));
+      control('cada tramo dice qué es, con el ícono de su tipo, sus fechas y su rol, lo que menciona y el ojo de «Ver la página» (los en blanco, con el ícono punteado)', !!filaDoc && (fd.cabecera || W < 600) && fd.filas.filter(f => !f.blanco).every(f => f.que && f.ver && f.ico && f.ojo) && fd.filas.filter(f => f.blanco).every(f => f.ico === 'blanco') && fd.saltosIco, filaDoc && JSON.stringify(filaDoc));
       // Los saltos: la resolución, la declaración jurada, las cédulas y los aportados con fecha; solo los que hay.
       const res0 = X.partes.find(p => p.res), dj0 = X.partes.find(p => p.ddjj != null), ced = X.partes.some(p => (p.cedulas || []).length);
       const S = fd.saltos, de = n => S.find(s => s.nombre === n);
@@ -423,6 +426,19 @@ async function main() {
         }
       }
       await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' });
+      // En la lista, debajo del número: lo que tiene el expediente, con su cantidad, contado como el índice.
+      await pg.click('#btnVolver'); await pg.waitForTimeout(300);
+      await esperar(pg, () => { const e = document.querySelector('#filas tr.fila .fila-tiene'); return e && e.children.length > 1; }, null, 30000).catch(() => {});
+      const tira = await pg.$eval('#filas tr.fila .fila-tiene', e => [...e.children].map(x => ({ t: x.title, v: x.textContent.replace(x.querySelector('.vh').textContent, ''), ico: x.querySelector('use').getAttribute('href').replace('#ic-', '') })));
+      const todos = X.partes.flatMap(p => p.docs || []), cuenta = ks => todos.filter(y => ks.includes(y.t)).length;
+      const espera = [res0 && ['Resolución', 'resolución', 'resol'], (dj0 || todos.some(y => y.t === 'DDJJ_POSESION')) && ['Declaración jurada', 'DJ', 'ddjj'],
+        cuenta(['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO']) && ['Recibos, boletas o facturas', String(cuenta(['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO'])), 'recibo'],
+        cuenta(['BOLETO_COMPRAVENTA', 'CESION_POSESORIA']) && ['Boletos o cesiones', String(cuenta(['BOLETO_COMPRAVENTA', 'CESION_POSESORIA'])), 'boleto'],
+        X.partes.reduce((a, p) => a + (p.cedulas || []).length, 0) && ['Cédulas', String(X.partes.reduce((a, p) => a + (p.cedulas || []).length, 0)), 'cedula']].filter(Boolean);
+      control('en la lista, debajo del número, lo que tiene el expediente con su ícono y su cantidad (resolución, DJ, recibos, boletos, cédulas), contado bien',
+        JSON.stringify(tira.map(x => [x.t, x.v, x.ico])) === JSON.stringify(espera), `${JSON.stringify(tira)} · esperaba ${JSON.stringify(espera)}`);
+      await captura(pg, 'lista_tira_1360_claro');
+      await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
       // «Desde cada búsqueda»: el próximo expediente abre en la última pestaña elegida (el índice); después, «Datos» de nuevo.
       const otro = man.archivos.find(a => a.expediente !== conDocs.expediente).expediente;
       await abrirFicha(pg, otro); await pg.waitForTimeout(200);
