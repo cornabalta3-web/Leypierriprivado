@@ -562,6 +562,28 @@ function cuartaRevision() {
   // Sin la muestra entera, como antes: no se proyecta.
   const rs = D.resumenDiagnostico(mirados, { modo, muestra: null, totalArchivos: 1000, equipo: { procesos: 1 } });
   controlar(/Horas de lo mirado/.test(rs) && /Sin proyectar al disco entero/.test(rs) && !/Proyectado con la muestra/.test(rs), 'P7: sin la muestra entera, una parte del disco no se proyecta');
+
+  // R1: el disco entero mirado, una parte con reglas anteriores, es «todo el disco» y no «una parte del disco»: dice
+  // cuántos hay que volver a mirar con las reglas nuevas. Lo que falta mirar por primera vez sigue siendo una parte.
+  const viejos = registrosInventados(120).map((r, i) => (i % 3 === 0 ? Object.assign({}, r, { v: 'disco-5' }) : r));
+  // Uno que no se pudo mirar con disco-4 (se vuelve a probar) y uno de disco-5 sin resolución (sigue valiendo).
+  viejos[1] = Object.assign({}, viejos[1], { v: 'disco-4', estado: 'falla', lectura: true });
+  const sinRes = viejos.findIndex((r, i) => i % 3 === 0 && !r.resolucion);
+  const unid = viejos.map(r => ({ ruta: r.ruta, tamano: r.tamano, fechaMod: r.fechaMod }));
+  const porRuta = new Map(viejos.map(r => [r.ruta, r]));
+  const esperados = viejos.filter(r => r.v === 'disco-4' || (r.v === 'disco-5' && r.resolucion)).length;
+  const mR = new Set(D.elegirMuestra(unid.map(x => x.ruta), 20));
+  const dTodo = D.modoDelResumen(unid, ruta => porRuta.get(ruta), mR);
+  const dParte = D.modoDelResumen(unid, ruta => (ruta === viejos[5].ruta ? null : porRuta.get(ruta)), mR);
+  const rTodo = D.resumenDiagnostico(viejos, { modo: dTodo.modo, porVolver: dTodo.porVolver, totalExpedientes: unid.length });
+  const enc = rTodo.split('\n')[1] || '';
+  controlar(sinRes >= 0 && esperados > 1 && dTodo.modo === 'todo' && dTodo.porVolver === esperados && dParte.modo === 'parcial'
+    && enc === `Reglas: ${D.VERSION_REGLAS} · todo el disco: 120 expedientes · ${esperados} por volver a mirar con las reglas nuevas`
+    && !/una parte del disco/.test(rTodo) && !/sin proyectar|Sin proyectar|solo lo mirado/.test(rTodo) && D.controlResumen(rTodo).ok,
+    `R1: todo mirado con reglas anteriores es «todo el disco», con cuántos volver a mirar (${dTodo.modo} · ${dTodo.porVolver} de ${esperados} · ${dParte.modo} · ${enc})`);
+  // Sin nada por volver a mirar, el encabezado es el de siempre.
+  controlar(D.resumenDiagnostico(viejos, { modo: 'todo', porVolver: 0, totalExpedientes: 120 }).split('\n')[1] === `Reglas: ${D.VERSION_REGLAS} · todo el disco: 120 expedientes`,
+    'R1: sin nada por volver a mirar, el encabezado no cambia');
 }
 
 // ───────────────────────────── La entrega de SIPO: un PDF por cara, en una carpeta por expediente ─────────────────────────────

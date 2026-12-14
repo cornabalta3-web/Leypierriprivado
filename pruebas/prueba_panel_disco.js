@@ -30,7 +30,7 @@
  * proceso que no arranca porque no bajó pdf.js (o su worker) no cuelga la corrida ni deja todo «dañado»; con otros
  * procesos andando, uno que no arranca no la para; lo que estaba abierto cuando se cayó la página se vuelve a probar
  * de a uno; un archivo que Chrome no entrega nunca no la traba; un disco que se cuelga mientras se lista la carpeta (al
- * medir los archivos o al recorrer las subcarpetas) se corta a los 20 s; la carpeta elegida de la otra manera no da «se
+ * medir los archivos o al recorrer las subcarpetas) se corta a los 20 s, y un plazo vencido suelto al listar dice que tardó; la carpeta elegida de la otra manera no da «se
  * desconectó» por tres archivos ilegibles, tampoco en la primera corrida; dos toques seguidos no dicen «otra pestaña»; y
  * una parte de «Todo el disco» no se resume ni se proyecta como si fuera la muestra. Y «Revisar a ojo»: la muestra es la
  * de pierri_disco.js y no cambia al recargar; «Ver la página» muestra la página que marcó el texto, en un PDF suelto y en
@@ -296,6 +296,14 @@ function ganchos() {
   if (window.FileSystemDirectoryHandle) {
     const valores = FileSystemDirectoryHandle.prototype.values;
     FileSystemDirectoryHandle.prototype.values = function () {
+      // Un plazo vencido suelto: la raíz contesta la primera entrada y se demora en la segunda, una sola vez (el disco ocupado).
+      // (El sondeo de la carpeta pide solo la primera: la que se demora es la segunda del recorrido.)
+      if (window.__raizSegundaColgada && this.name === 'disco') {
+        const it = valores.call(this);
+        let k = 0;
+        return { next: () => (++k === 2 && window.__raizSegundaColgada ? (window.__raizSegundaColgada = false, new Promise(() => {})) : it.next()),
+          return: async () => ({ done: true }), [Symbol.asyncIterator]() { return this; } };
+      }
       if (window.__raizDisco && this.name === 'disco') {
         const next = window.__raizDisco === 'colgada' ? () => new Promise(() => {}) : () => Promise.reject(new DOMException('El disco no está (prueba).', 'NotFoundError'));
         return { next, return: async () => ({ done: true }), [Symbol.asyncIterator]() { return this; } };
@@ -1096,6 +1104,16 @@ async function main() {
           && f8.archivos === DISCO.length + 2 && s8 < 95, `${f8.estado} · ${s8} s · ${aviso8 || 'sin aviso'}`);
         await pg.evaluate(g => { window[g] = false; }, gancho);
       }
+      // Un plazo vencido suelto al listar (el disco ocupado o dormido, no cortado): dice que tardó, no que se desconectó.
+      await pg.evaluate(() => { window.__plazoDiscoPrueba = 1500; window.__raizSegundaColgada = true; document.getElementById('aviso').innerHTML = ''; });
+      await abrirMas(pg); await pg.click('#btnDiscoCarpeta');
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listando', null, 30000).catch(() => {});
+      await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 60000).catch(() => {});
+      const f9 = await foto(pg), aviso9 = await aviso(pg);
+      await pg.evaluate(() => { window.__plazoDiscoPrueba = 0; window.__raizSegundaColgada = false; });
+      control('un plazo vencido suelto al listar la carpeta dice que el disco tardó, no que se desconectó', f9.estado === 'listo'
+        && /^El disco tardó en contestar al leer la carpeta: puede estar ocupado/.test(aviso9) && !/desconect/.test(aviso9) && f9.archivos === DISCO.length + 2,
+        `${f9.estado} · ${aviso9 || 'sin aviso'}`);
       control('la LLD se creó una sola vez en toda la prueba', G.mensajes.filter(m => m === 'Llave del disco').length === 1 && [...G.commits.values()].filter(x => x.message === 'Llave del disco').length === 1);
 
       // 18. A la rama principal (la que se publica) solo fue la escritura de la bóveda; lo mirado, a la rama «disco», que no

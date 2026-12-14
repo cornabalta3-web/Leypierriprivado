@@ -370,7 +370,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   control(`${et}: la leyenda de Elegibles dice los controlados, los leídos y lo estimado, en cifras («N controlados · N leídos · N estimados»)`,
     /^[\d.]+ controlados? ?[\d.]+ leídos?( ?[\d.]+ con el PDF sin leer)? ?[\d.]+ estimados?$/.test(Rs[0].firme.replace(/\s+/g, ' ').trim().replace(/ (?=\d)/g, ' ')), Rs[0].firme);
   const base = Rs.reduce((a, x) => a + num(x.n), 0);
-  control(`${et}: el porcentaje dice su base («57 % de ${base.toLocaleString('es-AR')} que se pueden evaluar»)`, new RegExp(`^\\d+ % de ${base.toLocaleString('es-AR').replace('.', '\\.')} que se pueden evaluar$`).test(Rs[0].pct), Rs[0].pct);
+  control(`${et}: el porcentaje dice su base («57 % de ${base.toLocaleString('es-AR')} expedientes»)`, new RegExp(`^\\d+ % de ${base.toLocaleString('es-AR').replace('.', '\\.')} expedientes?$`).test(Rs[0].pct), Rs[0].pct);
   const Dp = await pg.evaluate(() => [...document.querySelectorAll('#rsDeps a.rs-dep[data-dep]')].map(a => ({ dep: a.dataset.dep, e: a.querySelector('b').textContent, p: (a.querySelector('.rs-dep-p') || {}).textContent, t: a.querySelector('.rs-dep-t').textContent })));
   control(`${et}: «Por departamento» lleva la cifra de elegibles en la fila, con el % al lado, ordenado por ella`, Dp.length >= 4 && Dp.every((x, i) => /^\d+ %$/.test(x.p) && (i === 0 || num(Dp[i - 1].e) >= num(x.e))) && num(Dp[0].e) === Math.max(...Dp.map(x => num(x.e))),
     Dp.map(x => `${x.dep} ${x.e} (${x.p}) de ${x.t}`).join(' · '));

@@ -1231,6 +1231,23 @@
     }
     return todo ? 'todo' : soloMuestra && muestraEntera ? 'muestra' : 'parcial';
   }
+  /** Si un expediente ya se intentó con estas reglas: mirado, o anotado como que no se pudo mirar. */
+  const intentado = (reg, archivo) => yaMirado(reg, archivo) || !!(reg && reg.estado === 'falla' && reg.v === VERSION_REGLAS);
+  /**
+   * El modo del resumen con lo guardado: cada expediente listado con su registro, de cualquier reglas (o una falla), cuenta
+   * como mirado: el disco entero mirado con reglas anteriores es 'todo', no «una parte del disco». porVolver: cuántos de
+   * esos hay que volver a mirar (reglas anteriores que las de ahora cambian, o el archivo cambió). Lo que falta mirar por
+   * primera vez sigue dando 'parcial'.
+   * @param {object[]} unidades  lo listado ({ruta, firma | tamano, fechaMod}) · registroDe(ruta) → registro o nada
+   * @returns {{modo: string, porVolver: number}}
+   */
+  function modoDelResumen(unidades, registroDe, rutasMuestra) {
+    const l = unidades || [];
+    const modo = modoResumen(l.map(x => x.ruta), ruta => !!registroDe(ruta), rutasMuestra);
+    let porVolver = 0;
+    for (const x of l) { const r = registroDe(x.ruta); if (r && !intentado(r, x)) porVolver++; }
+    return { modo, porVolver };
+  }
   /**
    * El resumen del §6.4: solo conteos, etiquetas fijas, máscaras y familias de programas. Del listado, qué columnas se
    * reconocieron, nunca sus títulos (son texto del Excel, y el control no frena un nombre). Hay que pasarlo por
@@ -1245,7 +1262,8 @@
    *   la planilla · listado: lo que devolvió leerListadoSipo · salteadas: subcarpetas que no se dejaron leer al listar ·
    *   muestra: las rutas de la muestra rápida, si se intentó entera (con 'parcial', las horas y el costo se proyectan con
    *   ella) · ventanaFinal (8) · ventanaPrincipio (6) · revision: las respuestas de la revisión a ojo (id → {r, p}), que
-   *   suman el punto 14, solo con cifras. La planilla y el
+   *   suman el punto 14, solo con cifras · porVolver: cuántos de lo mirado hay que volver a mirar con las reglas nuevas
+   *   (van al encabezado; con todo registrado, el modo es 'todo'). La planilla y el
    *   listado se cruzan acá, también con lo mirado antes de cargarlos (cruzarAlArmar).
    * @returns {string}
    */
@@ -1273,7 +1291,9 @@
     linea(`Reglas: ${VERSION_REGLAS} · ` + (E.modo === 'muestra' ? `muestra rápida: ${exps(R.length, R)} de ${miles(total)}`
       : parcial ? `una parte del disco, en el orden de las carpetas (no es una muestra al azar): ${exps(R.length, R)} de ${miles(total)}`
         + (conMuestra ? ` · las proyecciones salen de la muestra rápida, mirada entera: ${miles(RM.length)} expedientes al azar` : '')
-        : `todo el disco: ${exps(R.length, R)}`));
+        : `todo el disco: ${exps(R.length, R)}`)
+      // Lo mirado con reglas anteriores que «Seguir» vuelve a mirar: cuenta como mirado (no es «una parte del disco»).
+      + (E.porVolver > 0 ? ` · ${miles(E.porVolver)} por volver a mirar con las reglas nuevas` : ''));
 
     // 1. Equipo
     titulo('1. Equipo');
@@ -1961,7 +1981,7 @@
   return { perfilarPdf, diagnosticarPdf, diagnosticarCarpeta, paginasDe, unidadesDe, infoPaginas, ordenarPaginas, compararPaginas,
     caraDe, esArchivoDeCarpeta, firmaCarpeta, empaquetarPaginas, desempaquetarPaginas, porExpediente, situacion,
     resumenDiagnostico, controlResumen, leerListadoSipo, buscadorListado, elegirMuestra, mascaraNombre, fnv1a, familiaDe,
-    modoResumen, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
+    modoResumen, modoDelResumen, intentado, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
     muestraRevision, muestraDeGrupos, recuentoRevision, lineasRevision, gruposDeRevision, preguntaDocumento, preguntaFecha, respuestaDe,
     ddjjDe, paginaDdjj, fechaPosesion, fechaDeLectura, fechaDeRegistro, posesionesLeidas, lineasContraPlanilla, elegirResolucion,
     fechaEnTexto, miles, dec, huellaDe, yaMirado, vigente, hEvaluable,

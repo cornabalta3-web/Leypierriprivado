@@ -301,6 +301,7 @@ function leerResumen(pg) {
       botonesVacio: qa('#resumenVacioCuerpo button').map(b => (b.classList.contains('sec') ? 'sec:' : 'principal:') + b.textContent),
       cifras: { ELEGIBLE: cifra('ELEGIBLE'), NO_ELEGIBLE: cifra('NO_ELEGIBLE'), SIN_DATO: cifra('SIN_DATO') },
       titulos: Object.fromEntries(['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].map(k => [k, (q(`#protagonista a[data-lista="${k}"]`) || {}).title || ''])),
+      pcts: Object.fromEntries(['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].map(k => [k, ((q(`#protagonista a[data-lista="${k}"]`) || { querySelector: () => null }).querySelector('.rs-pct') || {}).textContent || ''])),
       respuesta: q('#protagonista').innerText, grupos, barraAria: barras.map(b => b.getAttribute('aria-label')).join(' | '),
       // Las tres tarjetas: el ícono de cada una (del sprite), su color y la leyenda de la barra en cifras.
       tarjetas: qa('#protagonista a.rs-cifra').map(a => ({ k: a.dataset.lista, ico: (u => u ? u.getAttribute('href') : '')(a.querySelector('.rs-ic use')), clase: a.className, ley: (a.querySelector('.rs-firme') || {}).innerText || '', barras: a.querySelectorAll('.rs-barra').length })),
@@ -1018,6 +1019,13 @@ async function main() {
       control('«incluye estimados» junto a Elegibles', V.incluyeEst);
       control('el cartel de No elegibles y de Sin fecha dice cuántos son estimados', ['NO_ELEGIBLE', 'SIN_DATO'].every(k => new RegExp(`${E.T[k].estimado.toLocaleString('es-AR').replace('.', '\\.')} estimados con la planilla`).test(V.titulos[k])),
         V.titulos.NO_ELEGIBLE + ' | ' + V.titulos.SIN_DATO);
+      // El porcentaje: la base son los tres resultados (los sin fecha no se pueden evaluar), y el cartel dice de qué es.
+      const pctDe = k => `${E.M ? Math.round(tot(k) / E.M * 100) : 0} % de ${E.M.toLocaleString('es-AR')}`;
+      control('el porcentaje de Elegibles es «N % de M expedientes» (no «que se pueden evaluar»); el de las otras dos, «N % de M»',
+        V.pcts.ELEGIBLE === pctDe('ELEGIBLE') + ' expedientes' && V.pcts.NO_ELEGIBLE === pctDe('NO_ELEGIBLE') && V.pcts.SIN_DATO === pctDe('SIN_DATO') && !/se pueden evaluar/.test(V.respuesta),
+        JSON.stringify(V.pcts));
+      control('el cartel de cada tarjeta dice de qué es la base', ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].every(k => V.titulos[k].includes('La base del porcentaje: elegibles, no elegibles y sin fecha; no cuenta los anulados, archivados ni suspendidos.')),
+        V.titulos.ELEGIBLE);
       const sumaBarra = V.grupos.reduce((a, g) => a + g.total, 0);
       control('la barra suma los evaluables', sumaBarra === E.M, `${sumaBarra} / ${E.M}`);
       const porCert = V.grupos.every((g, i) => { const k = ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'][i], x = E.T[k];
