@@ -621,10 +621,53 @@
       Object.assign(e.posesion, posT);
     return e;
   }
+  // ───────────────────────────── El piloto con IA del disco (pierri_piloto.js) ─────────────────────────────
+  /**
+   * El pedido con las páginas dibujadas como imágenes JPEG (base64), en el orden del expediente, cada una precedida por su
+   * número («Imagen 3 de 8»): el mismo modelo, las mismas instrucciones con caché y la misma temperatura que cuerpoModelo.
+   */
+  function cuerpoImagenes(imagenes, modelo, sistema, usuario, maxTokens) {
+    const contenido = [];
+    (imagenes || []).forEach((datos, i) => {
+      contenido.push({ type: 'text', text: `Imagen ${i + 1} de ${imagenes.length}` });
+      contenido.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: datos } });
+    });
+    contenido.push({ type: 'text', text: usuario });
+    return {
+      model: modelo || MODELO_POR_DEFECTO, max_tokens: maxTokens || 3000, temperature: 0,
+      system: [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: contenido }],
+    };
+  }
+  /**
+   * La resolución (clase 1 del piloto) va con las instrucciones de siempre (datos/modelo.enc) y esto al final del pedido:
+   * las imágenes pueden no ser todas de la resolución (la ventana final), y hace falta saber en cuál está la fecha.
+   */
+  const AGREGADO_VENTANA = 'Las imágenes son páginas consecutivas de un expediente, numeradas en el orden en que van. Pueden no ser todas de la '
+    + 'resolución: leé solo la resolución original, no una cédula ni una nota que la transcriba o la nombre. Agregá al JSON tres claves: '
+    + '"_hay_resolucion" (true o false), "_paginas_resolucion" ([primera, última], los números de imagen) y "_pagina_posesion" (el número de '
+    + 'imagen donde dice desde cuándo se posee, o null). Si en estas imágenes no está la resolución, devolvé solo {"_hay_resolucion": false}.';
+  /** La declaración jurada (clase 2 del piloto): un pedido mínimo, sin ejemplos reales; devuelve solo fechas y la página. */
+  const PEDIDO_DDJJ = Object.freeze({
+    sistema: 'Leés páginas escaneadas de un expediente administrativo de la Provincia de Córdoba, de un trámite de regularización '
+      + 'dominial. Buscás la declaración jurada de posesión que firma quien inicia el trámite. Contestás solo con un objeto JSON, sin '
+      + 'texto antes ni después, con estas claves: "hay_declaracion" (true o false); "pagina" (el número de imagen donde está, o null); '
+      + '"fecha_posesion" (desde cuándo dice poseer quien declara: aaaa-mm-dd, o aaaa si solo dice el año; null si no lo dice); '
+      + '"antiguedad_anios" y "antiguedad_meses" (si en vez de una fecha declara una antigüedad; si no, null); "fecha_declaracion" '
+      + '(la fecha de la declaración, aaaa-mm-dd, o null); "antecesor_desde" (si menciona la posesión de un antecesor, cedente o '
+      + 'causante, desde cuándo, aaaa-mm-dd o aaaa; si no, null). En "fecha_posesion" va solo lo que declara la propia persona: lo del '
+      + 'antecesor va aparte y no se suma. No copies nombres, números de documento, domicilios ni ningún otro texto de las páginas.',
+    usuario: 'Estas son las primeras páginas del expediente. Contestá con el JSON pedido.',
+  });
+
   /** El nombre con que se controla una resolución ya guardada (en un tomo, el del expediente que se vio adentro). */
   function nombreControlDe(r) { return r.tomo ? (r.tomo.expedienteVisto ? `documento_${r.tomo.expedienteVisto.replace('/', '-')}_tomo.pdf` : r.archivo) : r.archivo; }
 
   return { textoDeItems, MODELO_POR_DEFECTO, cuerpoModelo, respuestaModelo, tokensDe, motivoModelo, fusionar, nombreControlDe,
+    cuerpoImagenes,
+    // Una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
+    AGREGADO_VENTANA,
+    PEDIDO_DDJJ,
     RE_INICIO, RE_EXP, RE_EXP_TEMPRANO, RE_FIN, RE_FIN_FUERTE, RE_RESOLUTIVA, RE_ORDEN_INSCRIPCION, RE_ORDENAR,
     puntajeResolucion, esTomo, expedienteDelNombre, cortarTomo, mejorDe, unaPorExpediente,
     unidadesDe, leerTexto, registroBase, registroPorTexto, registroIncompleto,

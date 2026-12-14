@@ -135,8 +135,9 @@ function revisionAOjo() {
   const extra = { planilla };
   const m = D.muestraRevision(regs, extra, {});
   const porG = g => m.casos.filter(c => c.g === g);
-  // G (los documentos leídos por texto) no tiene casos sin esa pasada: lo prueba pruebas/prueba_documentos.js.
-  controlar(Object.entries(D.CUPOS_REVISION).every(([g, n]) => porG(g).length === Math.min(n, m.grupos.find(x => x.g === g).elegibles)) && m.grupos.every(x => x.elegibles > 0 || x.g === 'G'),
+  // G (los documentos leídos por texto) no tiene casos sin esa pasada: lo prueba pruebas/prueba_documentos.js. J (lo leído
+  // con IA en el piloto), tampoco sin el piloto: lo prueba pruebas/prueba_piloto_ia.js.
+  controlar(Object.entries(D.CUPOS_REVISION).every(([g, n]) => porG(g).length === Math.min(n, m.grupos.find(x => x.g === g).elegibles)) && m.grupos.every(x => x.elegibles > 0 || x.g === 'G' || x.g === 'J'),
     'revisión: cada grupo con su cupo (' + m.grupos.map(x => `${x.g} ${x.casos} de ${x.elegibles}`).join(', ') + ')');
   const R = new Map(regs.map(r => [r.ruta, r]));
   const de = c => R.get(c.rutas[0]);

@@ -21,7 +21,8 @@
  *     pierri_core.js ya viene adentro del Tablero): la web y el kit leen igual. pierri_sia.js (la planilla de trámites
  *     de la UEST) es solo de la web, y pierri_disco.js (el diagnóstico del disco de SIPO) y pierri_documentos.js (los
  *     documentos de cada expediente, leídos por texto) también: corren en pierri_disco_worker.js, un proceso aparte que
- *     es un archivo del sitio y se barre como los demás.
+ *     es un archivo del sitio y se barre como los demás. pierri_piloto.js (el piloto de la lectura con IA) corre en la
+ *     página; sus pedidos (pierri_tomos.js y pierri_documentos.js) no traen ejemplos reales.
  *
  * Uso:
  *   node armar_web.js --salida ../relevamiento-pierri [--owner cornabalta3-web] [--repo relevamiento-pierri] [--rama main]
@@ -34,7 +35,7 @@ const crypto = require('crypto');
 const vm = require('vm');
 
 // Las reglas de lectura que la web usa tal cual las usa el kit. Se cargan antes de pierri_web.js.
-const MODULOS = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_base.js', 'pierri_sia.js', 'pierri_disco.js', 'pierri_documentos.js'];
+const MODULOS = ['pierri_texto.js', 'pierri_tomos.js', 'pierri_base.js', 'pierri_sia.js', 'pierri_disco.js', 'pierri_documentos.js', 'pierri_piloto.js'];
 // Lo único que se publica de web/vendor. Cualquier otro archivo ahí (una planilla o un PDF de prueba olvidado) corta el armado.
 const VENDOR = ['leaflet/leaflet.js', 'leaflet/leaflet.css', 'leaflet/LICENSE', 'leaflet/images/layers.png', 'leaflet/images/layers-2x.png',
   'leaflet/images/marker-icon.png', 'leaflet/images/marker-icon-2x.png', 'leaflet/images/marker-shadow.png',
