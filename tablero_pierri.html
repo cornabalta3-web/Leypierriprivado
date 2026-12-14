@@ -4098,7 +4098,9 @@ async function abrirDialogoIA(){
   const filas = ['res', 'control', 'ddjj', 'resto'].filter(k => pl.por[k] && pl.por[k].faltan).map(k => `<tr><td>${esc(pl.nombres[k])}</td><td class="n">${miles(pl.por[k].faltan)}</td><td class="n">${miles(pl.por[k].paginas)}</td></tr>`).join('');
   $('iaDialogoCuerpo').innerHTML = `<p>Se mandan a la IA de Anthropic <b>${miles(pl.faltan)} ${pl.faltan === 1 ? 'expediente' : 'expedientes'}</b>, <b>${miles(pl.faltanPaginas)} ${pl.faltanPaginas === 1 ? 'página' : 'páginas'}</b> en imágenes, leídas del disco en esta computadora. Solo estas clases:</p>`
     + `<table><thead><tr><th>Clase de páginas</th><th class="n">Expedientes</th><th class="n">Páginas</th></tr></thead><tbody>${filas}</tbody></table>`
-    + `<p class="ia-costo">Costo estimado: entre <b>${esc(usdTab(pl.usdMin))}</b> y <b>${esc(usdTab(pl.usdMax))}</b>, con ${esc(pl.modelo)}. <b>Tope del piloto: ${esc(usdTab(pl.tope))}</b>${pl.gastado ? ` (ya gastado: ${esc(usdTab(pl.gastado))})` : ''}: si se llega, se para solo.</p>`
+    + `<p class="ia-costo">Costo estimado: entre <b>${esc(usdTab(pl.usdMin))}</b> y <b>${esc(usdTab(pl.usdMax))}</b>, con ${esc(pl.modelo)}${Object.keys(pl.porModelo || {}).length > 1 ? ' y la comparación' : ''}. <b>Tope del piloto: ${esc(usdTab(pl.tope))}</b>${pl.gastado ? ` (ya gastado: ${esc(usdTab(pl.gastado))})` : ''}: si se llega, se para solo.</p>`
+    // Por modelo: Haiku 5.5 lee todo; Sonnet 5.5, solo los de control, para comparar.
+    + (Object.keys(pl.porModelo || {}).length > 1 ? `<table class="ia-modelos"><thead><tr><th>Modelo</th><th class="n">Pedidos</th><th class="n">Costo estimado</th></tr></thead><tbody>${Object.values(pl.porModelo).filter(m => m.pedidos).map(m => `<tr><td>${esc(m.nombre)}${/Sonnet/.test(m.nombre) ? ' <span class="mini">(solo los de control, para comparar)</span>' : ''}</td><td class="n">${miles(m.pedidos)}</td><td class="n">${esc(usdTab(m.usdMin))} a ${esc(usdTab(m.usdMax))}</td></tr>`).join('')}</tbody></table>` : '')
     + `<p class="mini">La clave de API tiene que tener un <b>límite de gasto</b> en la consola de Anthropic. Lo que vuelve se guarda cifrado y no cambia ningún resultado.</p>`;
   iaVolverA = document.activeElement;
   $('iaDialogo').classList.remove('oculto');
@@ -7072,7 +7074,7 @@ function htmlDocsFicha(r, x){
   };
   const nota = x.conDisco ? '' : '<p class="mini ix-nota">Para ver las páginas hace falta el disco en esta computadora.</p>';
   // Lo leído con IA en el piloto (solo el administrador; no cambia el resultado): rotulado, con su página.
-  const ia = (x.ia || []).length ? `<div class="ix-ia"><b>IA (piloto), sin controlar</b><ul>${x.ia.map(e => `<li>${esc(e.texto)} · ${corta(e.pagina, e.pagina)}${ver(e.pagina, e.pagina, 'Ver la página')}</li>`).join('')}</ul></div>` : '';
+  const ia = (x.ia || []).length ? `<div class="ix-ia"><b>IA (piloto), sin controlar</b>${x.ia.some(e => e.indicio) ? ' <span class="mini">· indicios por requisito de la Ley 24.374, arts. 1 y 4 (texto a cotejar con el oficial): no deciden si se cumplen</span>' : ''}<ul>${x.ia.map(e => `<li>${esc(e.texto)} · ${corta(e.pagina, e.pagina)}${ver(e.pagina, e.pagina, 'Ver la página')}</li>`).join('')}</ul></div>` : '';
   return (saltos ? `<div class="ix-saltos" aria-label="Ir a">${saltos}</div>` : '') + nota + ia + '<div class="fd-visor oculto"></div>'
     + `<p class="fd-aviso"><b>Propuesta para revisar</b>, sin IA. El resultado sigue siendo el de ${est ? 'la estimación de la planilla' : 'la resolución'}.</p>`
     + (li.length ? `<ul class="fd-ind">${li.map(t => `<li>${t}</li>`).join('')}</ul>` : '')

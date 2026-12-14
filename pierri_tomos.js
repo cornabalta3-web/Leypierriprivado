@@ -551,7 +551,8 @@
    * Los modelos de la generación 5 (Haiku 5.5 y los demás) rechazan con 400 una temperatura distinta de la de fábrica (y
    * top_p, top_k), el prefill y el presupuesto de pensamiento (budget_tokens): piensan solos (adaptive) y se regulan con
    * el esfuerzo (output_config.effort; el de fábrica de Haiku 5.5 es medium). Para sacar datos de una página va «low»; el
-   * pensamiento se puede apagar ({type: 'disabled'}, aceptado con esfuerzo high o menos) y se cobra como salida. Ningún
+   * pensamiento se puede apagar ({type: 'disabled'}, aceptado con esfuerzo high o menos; en Sonnet 5.5, between_tools) y se
+   * cobra como salida. Ningún
    * pedido de este sistema usa prefill ni tool_choice. Haiku 4.5 y Sonnet 4.6 siguen con temperature 0, como siempre.
    */
   const RE_GENERACION_5 = /^claude-(?:haiku|sonnet|opus)-5(?:-|$)|^claude-(?:fable|mythos)-/;
@@ -562,7 +563,9 @@
   function parametrosModelo(modelo, o) {
     if (!RE_GENERACION_5.test(String(modelo || ''))) return { temperature: 0 };
     const x = { output_config: { effort: (o && o.esfuerzo) || 'low' } };
-    if (o && o.pensamiento === 'apagado') x.thinking = { type: 'disabled' };
+    // Apagado: {type: 'disabled'}; Sonnet 5.5 lo rechaza (400) y se apaga con {type: 'between_tools'}, sin otro campo y con
+    // esfuerzo high o menos (acá, low).
+    if (o && o.pensamiento === 'apagado') x.thinking = { type: /^claude-sonnet-5-5$/.test(String(modelo)) ? 'between_tools' : 'disabled' };
     else if (o && o.pensamiento === 'adaptativo') x.thinking = { type: 'adaptive' };
     return x;
   }

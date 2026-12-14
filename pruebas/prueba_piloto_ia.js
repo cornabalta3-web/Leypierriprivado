@@ -98,6 +98,18 @@ function sinNavegador() {
   control('de las páginas sin texto: el tipo de la lista (si no, «no se sabe»), las fechas válidas con su rol, la mención, y solo las páginas mandadas',
     re.util && re.lectura.paginas.length === 2 && re.lectura.paginas[0].t === 'BOLETA_TRIBUTO' && re.lectura.paginas[0].f[0].join() === '1998-03-01,M,PERIODO' && re.lectura.paginas[0].p === 's'
     && re.lectura.paginas[1].t === 'NO_IDENTIFICADO' && !re.lectura.paginas[1].f.length && !/PRUEBA/.test(JSON.stringify(re)), JSON.stringify(re.lectura));
+  const ind = PP.interpretar('resto', resp(JSON.stringify({ paginas: [{ n: 1, tipo: 'RECIBO' }], indicios: [
+    { requisito: 'CASA_HABITACION', sentido: 'a_favor', fecha: '1998', pagina: 1, nombre: 'PRUEBA INVENTADA', direccion: 'calle inventada' },
+    { requisito: 'REQUISITO_INVENTADO', sentido: 'a_favor', pagina: 1 }, { requisito: 'ANTIGUEDAD', sentido: 'quizas', pagina: 1 }, { requisito: 'OTROS_INMUEBLES', sentido: 'en_contra', pagina: 7 }] })), { enviar: [30, 31] }, deps);
+  const conDni = PP.interpretar('resto', resp(JSON.stringify({ paginas: [], indicios: [{ requisito: 'CASA_HABITACION', sentido: 'a_favor', pagina: 1, nota: 'DNI 12.345.678' }] })), { enviar: [30] }, deps);
+  const conDniRes = PP.interpretar('res', resp(JSON.stringify({ posesion: { fecha_inicio_declarada: '1990-01-01' }, rogantes: [{ dni: '12345678' }], indicios: [{ requisito: 'ANTIGUEDAD', sentido: 'a_favor', pagina: 1 }] })), { enviar: [30] }, deps);
+  control('los indicios: solo el requisito y el sentido de las listas, la fecha y la página (nada más); con un DNI en lo que no lo pide, la respuesta se descarta',
+    JSON.stringify(ind.lectura.indicios) === '[{"requisito":"CASA_HABITACION","sentido":"a_favor","pagina":30,"fecha":"1998"}]' && conDni.falla === 'dato_personal' && conDniRes.util
+    && PP.REQUISITOS.length === 7 && PP.REQUISITOS.every(r => PP.PEDIDO_INDICIOS.includes(r.k + ':')) && /texto a cotejar con el oficial/.test(PP.PEDIDO_INDICIOS), JSON.stringify(ind.lectura.indicios));
+  const cs = T.cuerpoImagenes(['eA=='], PP.MODELO_COMPARA, 's', 'u', 100, { esfuerzo: 'low', pensamiento: 'apagado' });
+  control('el pedido de Sonnet 5.5 apaga el pensamiento con between_tools (disabled da 400), con esfuerzo bajo y sin temperature; cuesta 2 y 10 por millón',
+    PP.MODELO_COMPARA === 'claude-sonnet-5-5' && JSON.stringify(cs.thinking) === '{"type":"between_tools"}' && cs.output_config.effort === 'low' && !('temperature' in cs)
+    && Math.abs(PP.costoDeUso({ input_tokens: 1e6, output_tokens: 1e5 }, PP.MODELO_COMPARA) - 3) < 1e-9);
   const sA4 = PP.escalaImagen(595, 842), w = Math.floor(595 * sA4), h = Math.floor(842 * sA4);
   const sOf = PP.escalaImagen(612, 1008), w2 = Math.floor(612 * sOf), h2 = Math.floor(1008 * sOf);
   control('la imagen de una página no pasa el tope del diseño (1.568 tokens, 1.568 px de lado)', PP.tokensImagen(w, h) <= 1568 && PP.tokensImagen(w2, h2) <= 1568 && Math.max(w, h, w2, h2) <= 1568 && w > 850,
@@ -160,7 +172,7 @@ async function main() {
 
     // ── La API de Anthropic, falsa: respuestas inventadas con usage ──
     const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-expose-headers': '*' };
-    const API = { pedidos: [], respuestas: [], fallar: [], demora: 0, modelos: 0, items: [], ctlRes: 0, restoVistos: 0, colgarResto: null, colgado: false };
+    const API = { pedidos: [], respuestas: [], fallar: [], demora: 0, modelos: 0, items: [], ctlRes: 0, restoVistos: 0, colgarResto: null, colgado: false, ddjjVistos: 0, sonnetVistos: 0 };
     const SIS_DDJJ = T.PEDIDO_DDJJ.sistema, SIS_RESTO = Dc.pedidoResto().sistema;
     async function rutaAPI(route) {
       const q = route.request(), u = new URL(q.url());
@@ -171,29 +183,45 @@ async function main() {
       if (u.pathname !== '/v1/messages') return json(404, { type: 'error' });
       const b = JSON.parse(q.postData()), cont = b.messages[0].content, sistema = b.system[0].text;
       const imagenes = cont.filter(c => c.type === 'image'), tipos = [...new Set(cont.map(c => c.type))];
-      const clase = sistema.includes(MARCA) ? 'resctl' : sistema === SIS_DDJJ ? 'ddjj' : sistema === SIS_RESTO ? 'resto' : 'otra';
+      const clase = b.model === 'claude-sonnet-5-5' ? 'sonnet' : sistema.includes(MARCA) ? 'resctl' : sistema === SIS_DDJJ ? 'ddjj' : sistema === SIS_RESTO ? 'resto' : 'otra';
       const ped = { clase, modelo: b.model, tipos, n: imagenes.length, medias: [...new Set(imagenes.map(c => c.source.media_type))],
         dims: imagenes.map(c => dimsJPEG(Buffer.from(c.source.data, 'base64'))), mensajes: b.messages.map(m => m.role), esfuerzo: b.output_config && b.output_config.effort,
         pensamiento: b.thinking ? b.thinking.type + (b.thinking.budget_tokens != null ? ':presupuesto' : '') : null, muestreo: ['temperature', 'top_p', 'top_k'].filter(k => k in b), usuario: cont.filter(c => c.type === 'text').map(c => c.text).join('\n'), estado: null };
       API.pedidos.push(ped);
       if (API.fallar.length) { const f = API.fallar.shift(); ped.estado = f.status; return json(f.status, f.body, f.headers); }
-      let it = null, cuerpo;
-      if (clase === 'resctl') {
+      let it = null, cuerpo, conIndicio = 0, falla = false, rechazo = false;
+      if (clase === 'sonnet') {
+        // Sonnet 5.5: solo los de control, en orden; el segundo se niega (refusal), sin contenido.
+        it = API.items.filter(x => x.clase === 'control')[API.sonnetVistos++] || {};
+        if (API.sonnetVistos === 2) { rechazo = true; falla = true; }
+        else cuerpo = { tipo_documento: 'RESOLUCION_INSCRIPCION', posesion: { fecha_inicio_declarada: it.textoFecha || '1999-01-01' }, _hay_resolucion: true, _pagina_posesion: 1, indicios: [] };
+      } else if (clase === 'resctl') {
         it = API.items.filter(x => x.clase === 'control' || x.clase === 'res')[API.ctlRes++] || { clase: 'res' };
         const k = API.ctlRes - 1;
         if (it.clase === 'control') cuerpo = { tipo_documento: 'RESOLUCION_INSCRIPCION', posesion: { fecha_inicio_declarada: k % 2 === 0 && it.textoFecha ? it.textoFecha : '1999-01-01' }, _hay_resolucion: true, _pagina_posesion: 1 };
-        else if (it.k === 1) cuerpo = { _hay_resolucion: false };
-        else if (it.k === 2) cuerpo = 'esto no es un JSON';
+        else if (it.k === 1) cuerpo = { _hay_resolucion: false, indicios: [] };
+        else if (it.k === 2) { cuerpo = 'esto no es un JSON'; falla = true; }
         else cuerpo = { tipo_documento: 'RESOLUCION_INSCRIPCION', posesion: { fecha_inicio_declarada: '2001-07-15' }, _hay_resolucion: true, _pagina_posesion: Math.min(2, imagenes.length), _paginas_resolucion: [1, Math.min(2, imagenes.length)] };
-      } else if (clase === 'ddjj') cuerpo = { hay_declaracion: true, pagina: 1, fecha_posesion: '2005-06-10', antiguedad_anios: null, fecha_declaracion: '2012-03-01', antecesor_desde: null };
-      else cuerpo = { paginas: imagenes.map((_, i) => ({ n: i + 1, tipo: i % 2 ? 'RECIBO' : 'BOLETA_TRIBUTO', fechas: [{ fecha: '1998-03-01', precision: 'mes', rol: 'PERIODO' }], menciona_persona: 'si', menciona_inmueble: 'no_se' })) };
+        if (cuerpo && typeof cuerpo === 'object' && cuerpo._hay_resolucion) { cuerpo.indicios = [{ requisito: 'ANTIGUEDAD', sentido: 'a_favor', fecha: '2001', pagina: 1 }]; conIndicio = 1; }
+      } else if (clase === 'ddjj') {
+        // La primera trae un DNI en un indicio: se descarta entera y cuenta como falla. Las demás, un indicio y uno inventado.
+        const conDni = API.ddjjVistos++ === 0;
+        cuerpo = { hay_declaracion: true, pagina: 1, fecha_posesion: '2005-06-10', antiguedad_anios: null, fecha_declaracion: '2012-03-01', antecesor_desde: null,
+          indicios: [{ requisito: 'ANTIGUEDAD', sentido: 'a_favor', fecha: '2005-06-10', pagina: 1 }, { requisito: 'REQUISITO_INVENTADO', sentido: 'a_favor', pagina: 2 },
+            conDni ? { requisito: 'CASA_HABITACION', sentido: 'a_favor', pagina: 1, nota: 'DNI 12.345.678' } : { requisito: 'CAUSA_LICITA', sentido: 'de_mas', pagina: 1 }] };
+        if (conDni) falla = true; else conIndicio = 1;
+      } else {
+        cuerpo = { paginas: imagenes.map((_, i) => ({ n: i + 1, tipo: i % 2 ? 'RECIBO' : 'BOLETA_TRIBUTO', fechas: [{ fecha: '1998-03-01', precision: 'mes', rol: 'PERIODO' }], menciona_persona: 'si', menciona_inmueble: 'no_se' })),
+          indicios: imagenes.map((_, i) => (i % 2 ? null : { requisito: 'CASA_HABITACION', sentido: 'a_favor', fecha: '1998-03-01', pagina: i + 1, nombre: 'PRUEBA INVENTADA' })).filter(Boolean) };
+        conIndicio = Math.ceil(imagenes.length / 2);
+      }
       if (clase === 'resto' && API.colgarResto != null && API.restoVistos++ === API.colgarResto) { API.colgado = true; ped.colgado = true; await new Promise(ok => setTimeout(ok, 6000)); }
       if (API.demora) await new Promise(ok => setTimeout(ok, API.demora));
       const usage = { input_tokens: imagenes.length * 1550 + 900, output_tokens: 220, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
-      ped.estado = 200; ped.usage = usage;
+      ped.estado = 200; ped.usage = usage; ped.conIndicio = conIndicio; ped.falla = falla;
       API.respuestas.push(ped);
-      return json(200, { id: 'msg_prueba', type: 'message', role: 'assistant', model: b.model, stop_reason: 'end_turn',
-        content: [{ type: 'text', text: typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo) }], usage });
+      return json(200, { id: 'msg_prueba', type: 'message', role: 'assistant', model: b.model, stop_reason: rechazo ? 'refusal' : 'end_turn',
+        content: rechazo ? [] : [{ type: 'text', text: typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo) }], usage });
     }
 
     // ── El navegador ──
@@ -343,12 +371,14 @@ async function main() {
       const plan = await pg.evaluate(() => window.PIERRI_WEB.disco.pilotoPlan());
       await pg.click('#btnIACorrer');
       await pg.waitForSelector('#iaDialogo:not(.oculto)', { timeout: 30000 });
-      const dlg = await pg.$eval('#iaDialogo', e => ({ texto: e.textContent.replace(/\s+/g, ' '), filas: [...e.querySelectorAll('tbody tr')].map(tr => [...tr.cells].map(c => c.textContent)), foco: document.activeElement.id }));
+      const dlg = await pg.$eval('#iaDialogo', e => ({ texto: e.textContent.replace(/\s+/g, ' '), filas: [...e.querySelectorAll('table:not(.ia-modelos) tbody tr')].map(tr => [...tr.cells].map(c => c.textContent)),
+        modelos: [...e.querySelectorAll('table.ia-modelos tbody tr')].map(tr => [...tr.cells].map(c => c.textContent)), foco: document.activeElement.id }));
       const paginasTot = items.reduce((a, x) => a + x.enviar.length, 0);
       control('antes de mandar, el diálogo dice cuántos expedientes, cuántas páginas y de qué clase, el costo estimado, el tope y el límite de gasto',
         dlg.texto.includes(`${items.length} expedientes`) && dlg.texto.includes(`${paginasTot.toLocaleString('es-AR')} páginas`) && dlg.filas.length === 4
         && dlg.filas.every(r => Number(r[1]) > 0) && /Costo estimado: entre US\$ \d+,\d{2,4} y US\$ \d+,\d{2,4}, con Haiku 5\.5/.test(dlg.texto) && /Tope del piloto: US\$ 5,00/.test(dlg.texto)
-        && /límite de gasto/.test(dlg.texto) && dlg.foco === 'btnIALeer' && plan.usdMax <= 5 && plan.usdMin > 0, `${dlg.texto.slice(-330, -110)} · estimado ${plan.usdMin.toFixed(3)} a ${plan.usdMax.toFixed(3)}`);
+        && /límite de gasto/.test(dlg.texto) && dlg.foco === 'btnIALeer' && plan.usdMax <= 5 && plan.usdMin > 0
+        && dlg.modelos.length === 2 && /^Haiku 5\.5/.test(dlg.modelos[0][0]) && /^Sonnet 5\.5 \(solo los de control/.test(dlg.modelos[1][0]) && Number(dlg.modelos[1][1]) === porClase('control').length, `${JSON.stringify(dlg.modelos)} · estimado ${plan.usdMin.toFixed(3)} a ${plan.usdMax.toFixed(3)}`);
       await captura(pg, 'piloto_dialogo_1360_claro', '.ia-dlg');
       await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
       const cerroEsc = await pg.$eval('#iaDialogo', e => e.classList.contains('oculto'));
@@ -356,12 +386,12 @@ async function main() {
       control('«Cancelar» y Esc cierran el diálogo sin mandar nada', cerroEsc && await pg.$eval('#iaDialogo', e => e.classList.contains('oculto')) && !API.pedidos.length);
 
       // 5. El tope de costo: con uno chico, se para solo antes de pasarlo.
-      await pg.evaluate(() => { window.__pilotoPrueba.tope = 0.008; });
+      await pg.evaluate(() => { window.__pilotoPrueba.tope = 0.1; });
       await leerPiloto(pg); await quieto(pg);
       f = await foto(pg);
       const conTope = f.piloto;
-      control('con el tope chico, se para solo antes de pasarlo, y lo dice', /Se llegó al tope del piloto/.test(conTope.error) && conTope.gastado <= 0.008 && conTope.hechos >= 1 && conTope.hechos < items.length
-        && API.respuestas.length === conTope.hechos, `${conTope.hechos} leídos · gastado US$ ${conTope.gastado.toFixed(4)} · ${conTope.error}`);
+      control('con el tope chico, se para solo antes de pasarlo, y lo dice', /Se llegó al tope del piloto/.test(conTope.error) && conTope.gastado <= 0.1 && conTope.hechos >= 1 && conTope.hechos < items.length
+        && API.respuestas.length === conTope.pedidos.hechos, `${conTope.hechos} leídos · gastado US$ ${conTope.gastado.toFixed(4)} · ${conTope.error}`);
 
       // 6. Pausar y seguir.
       await pg.evaluate(() => { delete window.__pilotoPrueba.tope; });
@@ -405,19 +435,31 @@ async function main() {
       f = await foto(pg);
       const contadas = new Map();
       for (const p of API.respuestas) contadas.set(p.clase, (contadas.get(p.clase) || 0) + 1);
-      control('«Seguir» termina: cada expediente se pagó una vez, más una vez el que estaba en vuelo', f.piloto.hechos === items.length && API.respuestas.length === items.length + 1
+      const nCtl = items.filter(x => x.clase === 'control').length;
+      control('«Seguir» termina: cada pedido se pagó una vez (los de control, una con cada modelo), más una vez el que estaba en vuelo', f.piloto.hechos === items.length && API.respuestas.length === items.length + nCtl + 1
         && /Terminó el piloto/.test(f.piloto.mensaje), `${API.respuestas.length} respuestas para ${items.length} expedientes · ${[...contadas].map(([k, n]) => k + ' ' + n).join(', ')}`);
-      const imgs = API.respuestas.filter(p => !p.colgado).map(p => p.n).sort((a, b) => a - b).join(), espera = items.map(x => x.enviar.length).sort((a, b) => a - b).join();
+      const imgs = API.respuestas.filter(p => !p.colgado).map(p => p.n).sort((a, b) => a - b).join(),
+        espera = items.concat(items.filter(x => x.clase === 'control')).map(x => x.enviar.length).sort((a, b) => a - b).join();
       const tope = API.pedidos.every(p => p.dims.every(d => d && d.ancho * d.alto / 750 <= 1568 && Math.max(d.ancho, d.alto) <= 1568));
       control('a la API llegaron solo imágenes JPEG, al tope de tokens, con las instrucciones de su clase: tantas como páginas de cada expediente, y nada más',
         imgs === espera && tope && API.pedidos.every(p => p.tipos.every(t => ['text', 'image'].includes(t)) && p.medias.join() === 'image/jpeg' && p.clase !== 'otra')
-        && API.pedidos.filter(p => p.clase === 'resctl').every(p => p.usuario.includes('_hay_resolucion')), `imágenes por pedido ${imgs} · esperadas ${espera}`);
+        && API.pedidos.filter(p => p.clase === 'resctl').every(p => p.usuario.includes('_hay_resolucion')) && API.pedidos.every(p => p.usuario.includes(PP.PEDIDO_INDICIOS)),
+        `imágenes por pedido ${imgs} · esperadas ${espera}`);
       const pens = new Set(API.pedidos.map(p => p.pensamiento));
+      const hk = API.pedidos.filter(p => p.clase !== 'sonnet'), sn = API.pedidos.filter(p => p.clase === 'sonnet');
       control('cada pedido lleva model claude-haiku-5-5, esfuerzo bajo, el pensamiento apagado o adaptativo (sin presupuesto), sin temperature/top_p/top_k y sin prefill (un solo mensaje, del usuario)',
-        API.pedidos.every(p => p.modelo === 'claude-haiku-5-5' && p.esfuerzo === 'low' && ['disabled', 'adaptive'].includes(p.pensamiento) && !p.muestreo.length && p.mensajes.join() === 'user')
+        hk.every(p => p.modelo === 'claude-haiku-5-5' && p.esfuerzo === 'low' && ['disabled', 'adaptive'].includes(p.pensamiento) && !p.muestreo.length && p.mensajes.join() === 'user')
         && pens.has('disabled') && pens.has('adaptive'), [...pens].join(', '));
-      const sinPrecio = API.respuestas.filter(p => !p.colgado).reduce((a, p) => a + (p.usage.input_tokens * 0.10 + p.usage.output_tokens * 0.50) / 1e6, 0);
-      control('lo gastado es lo que cobró la API por usage, a 0,10 y 0,50 por millón (sin el pedido que no llegó)', Math.abs(f.piloto.gastado - sinPrecio) < 1e-9, `US$ ${f.piloto.gastado.toFixed(4)} · esperado ${sinPrecio.toFixed(4)}`);
+      // Sonnet 5.5: solo los de control, cada uno una vez, con sus parámetros (between_tools para apagar el pensamiento) y el
+      // mismo pensamiento que Haiku en el mismo expediente.
+      const snOk = API.respuestas.filter(p => p.clase === 'sonnet'), hkCtl = API.respuestas.filter(p => p.clase === 'resctl').slice(0, nCtl);
+      const parSn = snOk.map(p => p.pensamiento).join(), parHk = hkCtl.map(p => (p.pensamiento === 'disabled' ? 'between_tools' : p.pensamiento)).join();
+      control('los de control van también a Sonnet 5.5 (una vez cada uno), con esfuerzo bajo, between_tools o adaptive como Haiku en el mismo expediente, sin temperature ni prefill; ningún otro expediente va a Sonnet',
+        snOk.length === nCtl && sn.every(p => p.esfuerzo === 'low' && ['between_tools', 'adaptive'].includes(p.pensamiento) && !p.muestreo.length && p.mensajes.join() === 'user' && p.usuario.includes('_hay_resolucion'))
+        && parSn === parHk && snOk.map(p => p.n).sort().join() === items.filter(x => x.clase === 'control').map(x => x.enviar.length).sort().join(), `Sonnet ${snOk.length} de ${nCtl} · ${parSn} · Haiku ${parHk}`);
+      const precio = p => (p.clase === 'sonnet' ? [2, 10] : [0.10, 0.50]);
+      const sinPrecio = API.respuestas.filter(p => !p.colgado).reduce((a, p) => a + (p.usage.input_tokens * precio(p)[0] + p.usage.output_tokens * precio(p)[1]) / 1e6, 0);
+      control('lo gastado es lo que cobró la API por usage: Haiku 5.5 a 0,10 y 0,50 por millón, Sonnet 5.5 a 2 y 10 (sin el pedido que no llegó)', Math.abs(f.piloto.gastado - sinPrecio) < 1e-9, `US$ ${f.piloto.gastado.toFixed(4)} · esperado ${sinPrecio.toFixed(4)}`);
       const sin2 = API.pedidos.length;
       await pg.click('#btnIACorrer'); await pg.waitForTimeout(600);
       control('con todo leído, «Leer el piloto» no manda nada', /ya está leído/.test(await aviso(pg)) && API.pedidos.length === sin2);
@@ -428,8 +470,20 @@ async function main() {
         await pg.$eval('#discoIAInforme', e => !e.classList.contains('oculto')) && inf.some(l => /^Total: .* US\$ \d/.test(l)) && inf.some(l => /^Proyectado a la corrida entera/.test(l))
         && inf.some(l => /^Resoluciones: con la fecha de posesión \d+ de \d+ · la ventana no tenía la resolución: 1 · .*respuesta inválida: 1/.test(l))
         && inf.some(l => /^Control contra el texto: comparadas \d+ · misma fecha de posesión \d+/.test(l)) && inf.some(l => /^Declaraciones juradas: con la fecha de posesión \d+ de \d+/.test(l))
-        && inf.some(l => /^Esfuerzo bajo · pensamiento apagado: \d+ pedidos .* · adaptativo: \d+ pedidos/.test(l)) && inf.some(l => /modelo: Haiku 5\.5/.test(l)),
+        && inf.some(l => /^Esfuerzo bajo · pensamiento apagado: \d+ pedidos .* · adaptativo: \d+ pedidos/.test(l)) && inf.some(l => /modelo: Haiku 5\.5/.test(l))
+        && inf.some(l => /^Declaraciones juradas: .*trajo un número con forma de documento \(se descartó\): 1/.test(l))
+        && inf.some(l => /^Comparación en los de control.*Haiku 5\.5: \d+ pedidos · con la fecha \d+ · misma fecha que el texto \d+ · mismo resultado \d+ .* s por pedido.* · Sonnet 5\.5: \d+ pedidos · con la fecha \d+ .*US\$ .*la IA no quiso leerla: 1/.test(l)),
         inf.slice(0, 4).join(' | '));
+      // Los indicios por requisito: cuántos por requisito y sentido, en cuántos expedientes, y las páginas sin ninguno.
+      const vale = API.respuestas.filter(p => !p.colgado && !p.falla && p.clase !== 'sonnet');
+      const leidas = vale.reduce((a, p) => a + p.n, 0), sinInd = vale.reduce((a, p) => a + p.n - p.conIndicio, 0);
+      const nCasa = vale.filter(p => p.clase === 'resto').reduce((a, p) => a + p.conIndicio, 0), nAnt = vale.filter(p => p.clase !== 'resto').reduce((a, p) => a + p.conIndicio, 0);
+      const expAnt = vale.filter(p => p.clase !== 'resto' && p.conIndicio).length, expCasa = vale.filter(p => p.clase === 'resto').length;
+      const lInd = inf.find(l => /^Indicios por requisito/.test(l)) || '', lSin = inf.find(l => /^Páginas leídas con IA sin ningún indicio/.test(l)) || '';
+      control('el informe cuenta los indicios por requisito y sentido, en cuántos expedientes, y las páginas sin ninguno (sin el requisito inventado, el sentido raro ni la respuesta con un DNI)',
+        lInd.includes(`Antigüedad: a favor ${nAnt} · en contra 0 · neutro 0 (en ${expAnt} expedientes)`) && lInd.includes(`Casa habitación: a favor ${nCasa} · en contra 0 · neutro 0 (en ${expCasa} expedientes)`)
+        && !/Causa lícita|INVENTADO/.test(lInd) && /texto a cotejar con el oficial/.test(lInd) && lSin === `Páginas leídas con IA sin ningún indicio: ${sinInd.toLocaleString('es-AR')} de ${leidas.toLocaleString('es-AR')}`,
+        `${lInd} | ${lSin}`);
       await esperar(pg, () => { const s = window.PIERRI_WEB.disco.foto().sistema; return s.estado === 'listo' && !s.otros.includes('piloto'); }, null, 120000);
       const base = await pg.evaluate(() => new Promise((ok, mal) => {
         const q = indexedDB.open('pierri_disco');
@@ -468,12 +522,20 @@ async function main() {
         (res.texto.split('\n17.')[1] || '').split('\n').slice(0, 3).join(' | '));
 
       // 12. La ficha: lo leído con IA, rotulado, con su página.
-      const conIA = items.find(x => x.clase === 'ddjj') || items.find(x => x.clase === 'resto');
+      // (la primera declaración trajo un DNI y se descartó: esa no tiene nada que mostrar)
+      const conIA = items.filter(x => x.clase === 'ddjj')[1] || items.find(x => x.clase === 'resto');
       await abrirFicha(pg, conIA.expediente);
       await pg.click('#filas tr.det [data-pest="indice"]');
       await esperar(pg, () => !!document.querySelector('#filas tr.det .ix-ia'), null, 60000);
       const ixIA = await pg.$eval('#filas tr.det .ix-ia', e => ({ t: e.textContent, ver: e.querySelectorAll('[data-doc-ver]').length }));
       control('en la ficha, pestaña Índice, lo leído con IA va rotulado «IA (piloto), sin controlar», con su página y «Ver la página»', /IA \(piloto\), sin controlar/.test(ixIA.t) && /pág\. \d+/.test(ixIA.t) && ixIA.ver > 0, ixIA.t.slice(0, 140));
+      const conResto = items.find(x => x.clase === 'resto');
+      await abrirFicha(pg, conResto.expediente);
+      await pg.click('#filas tr.det [data-pest="indice"]');
+      await esperar(pg, () => !!document.querySelector('#filas tr.det .ix-ia'), null, 60000);
+      const ixR = await pg.$eval('#filas tr.det .ix-ia', e => e.textContent);
+      control('en la ficha, cada página leída por IA muestra sus indicios por requisito, rotulados y sin nombres', /IA \(piloto\), sin controlar/.test(ixR) && /Indicios: Casa habitación \(a favor, 01\/03\/1998\)/.test(ixR)
+        && /texto a cotejar con el oficial/.test(ixR) && !/PRUEBA|INVENTAD/.test(ixR), ixR.slice(0, 220));
       await pg.click('#btnVolver'); await pg.waitForTimeout(300);
 
       // 13. Recargar: no se vuelve a pagar nada, la muestra es la misma y la respuesta de J sigue.
