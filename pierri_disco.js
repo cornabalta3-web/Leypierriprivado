@@ -1588,7 +1588,7 @@
     const resp = E.revision && typeof E.revision === 'object' ? E.revision : null;
     if (resp && Object.values(resp).some(respuestaValida)) {
       titulo('14. Revisión a ojo (las páginas se miraron solo en la computadora del disco; acá van las respuestas contadas)');
-      const mr = muestraDeGrupos(grupos, resp, E.documentos, E.Docs);
+      const mr = muestraDeGrupos(grupos, resp, E.documentos, E.Docs, E.piloto);
       for (const l of lineasRevision(recuentoRevision(mr, resp), mr.anteriores, mr.anterioresH)) linea(l);
     }
 
@@ -1607,6 +1607,13 @@
     if (E.contraPlanilla || pl.lecturas.length || pl.sinGuardar) {
       titulo('16. La planilla contra la resolución leída por texto (sin controlar; el resultado, con el criterio configurado; no cambia ningún resultado)');
       for (const l of lineasContraPlanilla(E.contraPlanilla || null, pl)) linea(l);
+    }
+
+    // 17. El piloto de la lectura con IA (pierri_piloto.js): los renglones los arma la página, que tiene lo pagado; solo
+    // cifras, y pasan por controlResumen con lo demás.
+    if (Array.isArray(E.lineasPiloto) && E.lineasPiloto.length) {
+      titulo('17. Lectura con IA: el piloto (autorizado; sin controlar; no cambia ningún resultado)');
+      for (const l of E.lineasPiloto) linea(String(l));
     }
     return L.join('\n');
   }
@@ -1693,7 +1700,7 @@
    * jurada, que son dos preguntas distintas. Del resultado sale solo el recuento, en el resumen (§6.4, punto 14).
    */
   // Cuántos casos por grupo: se cambian acá.
-  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15, I: 10 };
+  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15, I: 10, J: 10 };
   // tipo 'pagina': se pregunta por las páginas marcadas · 'expediente': se pregunta si está, y en qué página.
   const GRUPOS_REVISION = [
     { g: 'A', tema: 'resolucion', tipo: 'pagina', titulo: 'Resolución encontrada, y la planilla no la registra' },
@@ -1710,6 +1717,9 @@
     { g: 'H', tema: 'fecha', tipo: 'pagina', titulo: 'La fecha de posesión que leyó el texto, en la resolución leída entera' },
     // Las que el texto leyó como que suspenden el trámite: no se cuentan, y se pueden retomar.
     { g: 'I', tema: 'suspension', tipo: 'pagina', titulo: 'Resolución de suspensión, según el texto' },
+    // Lo leído con IA en el piloto (pierri_piloto.js): una pregunta por expediente, sobre la página que dijo la IA. Los casos
+    // los arma la página (casosJ, con la lectura guardada); acá se les ponen las rutas y las páginas.
+    { g: 'J', tema: 'ia', tipo: 'pagina', titulo: 'Lectura con IA del piloto: ¿es la que dice la página?' },
   ];
   // Los tipos que no evalúan la posesión: los no evaluables de pierri_texto.js (no traen fecha que preguntar).
   const TIPOS_SIN_POSESION = ['SUSPENDE', 'DESESTIMA', 'CANCELA', 'TRAMITE', 'CEDULA'];
@@ -1764,8 +1774,11 @@
    *   entero; rutas: los registros que lo forman, en orden, con sus páginas) · cada grupo: { g, tema, tipo, titulo, cupo,
    *   elegibles, casos }
    */
-  function muestraDeGrupos(grupos, respuestas, documentos, Docs) {
+  function muestraDeGrupos(grupos, respuestas, documentos, Docs, piloto) {
     const resp = respuestas || {}, por = new Map(GRUPOS_REVISION.map(x => [x.g, []]));
+    // J: los casos del piloto con IA, por expediente (la clave de porExpediente: el expediente, o «archivo:<ruta>»).
+    const casosIA = new Map();
+    for (const c of Array.isArray(piloto) ? piloto : []) if (c && c.clave && Number.isInteger(c.pagina)) { if (!casosIA.has(c.clave)) casosIA.set(c.clave, []); casosIA.get(c.clave).push(c); }
     const Dc = Docs || (typeof self !== 'undefined' && self.PierriDocumentos) || null;
     const docsDe = new Map(Dc ? (documentos || []).filter(d => d && d.estado === 'ok').map(d => [d.ruta, d]) : []);
     const anteriores = { si: 0, no: 0, nose: 0 }, anterioresH = { si: 0, no: 0, nose: 0 };
@@ -1816,6 +1829,11 @@
       // de un expediente que ya no es de H no se borra y se cuenta aparte.
       const viejoH = respuestaValida(resp['H|' + clave]) ? resp['H|' + clave] : null;
       if (viejoH && !lista.includes('H')) anterioresH[viejoH.r]++;
+      for (const x of casosIA.get(clave) || []) {
+        if (x.pagina < 0 || x.pagina >= total) continue;
+        por.get('J').push({ id: x.id, g: 'J', expediente: g.expediente || null, rutas: ok.map(r => r.ruta), paginas, total, desde: x.pagina, hasta: x.pagina,
+          orden: fnv1a('revision|J|' + clave), preguntaIA: x.pregunta, leido: x.leido, clase: x.clase });
+      }
     }
     const casos = [], salida = [];
     for (const def of GRUPOS_REVISION) {
@@ -1829,6 +1847,7 @@
         c.tema = def.tema; c.tipo = def.tipo;
         c.pregunta = def.tipo === 'expediente' ? (def.tema === 'ddjj' ? '¿Hay una declaración jurada en el expediente?' : '¿Está la resolución en el expediente?')
           : def.tema === 'documento' ? preguntaDocumento(c.doc)
+          : def.tema === 'ia' ? c.preguntaIA || '¿La lectura con IA es la que dice la página?'
           : def.tema === 'fecha' ? preguntaFecha(null)
           : def.tema === 'suspension' ? (c.hasta > c.desde ? '¿Estas páginas son una resolución que suspende el trámite?' : '¿Esta página es una resolución que suspende el trámite?')
           : def.tema === 'ddjj' ? '¿Esta página es la declaración jurada?' : c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?';
@@ -1893,7 +1912,7 @@
    */
   function muestraRevision(registros, extra, respuestas) {
     const E = extra || {};
-    return muestraDeGrupos(porExpediente(cruzarAlArmar(registros || [], E)), respuestas, E.documentos, E.Docs);
+    return muestraDeGrupos(porExpediente(cruzarAlArmar(registros || [], E)), respuestas, E.documentos, E.Docs, E.piloto);
   }
   /**
    * Solo cifras, por grupo: casos, sí, no, no sé y sin responder; de los «Sí, está en la página …», dónde estaba, en

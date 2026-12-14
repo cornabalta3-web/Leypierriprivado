@@ -820,6 +820,8 @@ Todas las cifras del resumen van con separador de miles (1.492.065). Las máscar
 
 ## 7. La prueba piloto
 
+> **14/12/2026:** con la autorización escrita de la UEST y de la EGG para las tres clases de páginas del punto 13 (ver `CLAUDE.md`), está programado un piloto más chico que el de abajo, para medir costo y acierto sin la verdad a mano: unos 50 expedientes fijos por clase, con tope de US$ 5 (`pierri_piloto.js`, «Leer con IA · piloto» en la caja «Disco»). Lo de abajo sigue siendo el plan del piloto con la verdad a mano.
+
 **En pocas palabras.**
 - **Cuándo:** después del diagnóstico, que dice si hay OCR, y con la autorización contestada (condición 1): el piloto manda páginas a la IA.
 - **Cuántos:** 40 expedientes, elegidos por el sistema con una regla fija, para que nadie los elija a mano.

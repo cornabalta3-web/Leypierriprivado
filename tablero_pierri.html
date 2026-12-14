@@ -1412,6 +1412,26 @@ details.disco-mas>summary:focus-visible{outline:2px solid var(--foco);outline-of
 #discoDocsEstado .da-falta{font-size:15px;font-weight:700;color:var(--texto)}
 #discoDocsEstado .da-sep{display:none}
 #discoDocsAyuda{margin:0;max-width:900px;line-height:1.5}
+/* El piloto de la lectura con IA: el mismo recuadro que los documentos; el diálogo propio antes de mandar, encima de todo. */
+#discoIAEstado{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;min-width:0;font-size:15px;color:var(--texto)}
+#discoIAEstado .da-n{font-size:17px;font-weight:600;color:var(--texto-medio);font-variant-numeric:tabular-nums}
+#discoIAEstado .da-n b{font-size:32px;line-height:1;font-weight:800;color:var(--texto);margin-right:4px}
+#discoIAEstado .da-que,#discoIAEstado .da-pag{font-size:14px;color:var(--texto2);font-variant-numeric:tabular-nums}
+#discoIAEstado .da-sep{display:none}
+#discoIAAyuda{margin:0;max-width:900px;line-height:1.5}
+.ia-inf{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.5;color:var(--texto);font-variant-numeric:tabular-nums}
+.ia-velo{position:fixed;inset:0;z-index:2000;background:rgba(10,16,28,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.ia-velo.oculto{display:none}
+.ia-dlg{background:var(--blanco);color:var(--texto);border:1px solid var(--linea);border-radius:var(--r);box-shadow:0 12px 40px rgba(0,0,0,.3);padding:20px;max-width:560px;width:100%;max-height:calc(100vh - 32px);overflow:auto;display:flex;flex-direction:column;gap:12px}
+.ia-dlg h3{margin:0;font-size:17px}
+.ia-dlg table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+.ia-dlg td,.ia-dlg th{padding:6px 4px;border-bottom:1px solid var(--linea);text-align:left;vertical-align:top}
+.ia-dlg td.n,.ia-dlg th.n{text-align:right;white-space:nowrap}
+.ia-dlg p{margin:0;line-height:1.5;font-size:14px}
+.ia-costo{font-size:15px}
+.ix-ia{border:1px dashed var(--linea2);border-radius:var(--r2);padding:8px 12px;margin:8px 0;font-size:13.5px}
+.ix-ia ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.ix-ia .sec{margin-left:6px;min-height:28px;padding:2px 10px;font-size:12.5px}
 /* En la ficha: los documentos leídos por texto, con el resumen de indicios propuesto arriba y la aclaración. */
 #filas .ficha-docs .fd-aviso{margin:0 0 8px;padding:8px 12px;border-radius:var(--r2);background:var(--info2);color:var(--texto);font-size:12.5px;line-height:1.5}
 #filas .ficha-docs ul.fd-ind{margin:0 0 10px;padding-left:18px;display:flex;flex-direction:column;gap:4px;line-height:1.45}
@@ -1715,6 +1735,19 @@ details.con-cuidado .acciones{margin-top:12px}
         <div class="acciones disco-opc"><span class="mini">Qué leer:</span><button class="chip" data-docs-modo="muestra">Una muestra (200 expedientes)</button><button class="chip" data-docs-modo="todo">Todo lo mirado</button></div>
         <p class="mini" id="discoDocsAyuda"></p>
       </section>
+      <!-- El piloto de la lectura con IA (pierri_piloto.js): unos 50 expedientes fijos, para medir costo y acierto antes de la
+           corrida entera. Lo dibuja pintarIADisco con lo que avisa pierri_web.js (fotoDisco().piloto). Antes de mandar, el
+           diálogo #iaDialogo dice cuánto y de qué clase. -->
+      <section class="disco-docs oculto" id="discoIA" aria-labelledby="discoIAT">
+        <div class="dd-cab"><div><h3 id="discoIAT">Leer con IA · piloto</h3>
+          <p class="mini">Solo las páginas autorizadas (la resolución, la declaración jurada y las páginas sin texto útil), dibujadas acá y mandadas a la IA de Anthropic. <b>No cambia ningún resultado</b>: es para medir el costo y el acierto.</p></div>
+          <span class="disco-pill" id="discoIAPill"></span></div>
+        <div class="da-fila"><p id="discoIAEstado" class="disco-estado" role="status" aria-live="polite"></p><div class="acciones da-acc"><button id="btnIACorrer">Leer el piloto</button><button class="sec oculto" id="btnIAPausar">Pausar</button></div></div>
+        <div class="da-barra oculto" id="discoIABarra" role="progressbar" aria-label="Expedientes del piloto leídos con IA" aria-valuemin="0"><i></i></div>
+        <p class="mini" id="discoIAAyuda"></p>
+        <div class="msg oculto" id="discoIAMensaje" role="status"></div>
+        <details class="dr-texto oculto" id="discoIAInforme"><summary>El informe del piloto</summary><ul class="ia-inf" id="discoIAInformeL"></ul></details>
+      </section>
       <div class="msg oculto" id="discoMensaje"></div>
       <div class="disco-res oculto" id="discoResCaja"><div id="discoResumen"></div><div class="acciones dr-pie"><button class="sec" id="btnDiscoResumen">Armar el resumen</button><span class="mini" id="discoResPie"></span></div></div>
       <!-- Revisar a ojo: una muestra chica y fija de lo mirado; cada página se lee del disco y se ve solo acá. La dibuja
@@ -1727,11 +1760,16 @@ details.con-cuidado .acciones{margin-top:12px}
           <div id="ojoGrupos"></div>
         </div>
       </details>
+      <div class="ia-velo oculto" id="iaDialogo" role="dialog" aria-modal="true" aria-labelledby="iaDialogoT"><div class="ia-dlg">
+        <h3 id="iaDialogoT">¿Mandar el piloto a la IA?</h3>
+        <div id="iaDialogoCuerpo"></div>
+        <div class="acciones"><button id="btnIALeer">Leer</button><button class="sec" id="btnIACancelar">Cancelar</button></div>
+      </div></div>
       <details class="disco-mas" id="discoMas"><summary>Más opciones <span>· otra carpeta, el listado de SIPO, borrar</span></summary>
         <div class="disco-mas-cuerpo">
           <div class="acciones" id="discoMasAcc"><button class="sec" id="btnDiscoListado">Cargar el listado de SIPO (opcional)</button><button class="sec" id="btnDiscoBorrar" aria-controls="discoBorrarCaja" aria-expanded="false">Borrar el diagnóstico…</button></div>
           <div class="msg disco-borrar oculto" id="discoBorrarCaja" role="group" aria-labelledby="discoBorrarT">
-            <p id="discoBorrarT"><b>¿Dónde lo borro?</b> Se pierde lo mirado, la carpeta, el listado, el resumen y las respuestas. El disco no se toca.</p>
+            <p id="discoBorrarT"><b>¿Dónde lo borro?</b> Se pierde lo mirado, la carpeta, el listado, el resumen, las respuestas y lo leído con IA en el piloto. El disco no se toca.</p>
             <ul>
               <li><b>Solo en esta computadora:</b> lo del sistema se vuelve a traer.<span id="discoBorrarPend"></span></li>
               <li><b>En esta computadora y en el sistema:</b> también en GitHub y, al abrir esta pantalla, en las otras computadoras.</li>
@@ -3871,6 +3909,7 @@ function pintarDisco(f){
   if(ocupado) mostrarBorrarDisco(false);
   pintarSistemaDisco(f);
   pintarDocsDisco(f, ocupado, otra);
+  pintarIADisco(f, ocupado, otra);
   // Revisar a ojo: si lo mirado o las respuestas cambiaron (otra computadora, por el sistema), la muestra se vuelve a pedir.
   if(OJO.datos && OJO.firma && f.firma !== OJO.firma){
     if(!$('discoOjo').open) OJO.datos = null;
@@ -3948,7 +3987,7 @@ function lineaSistemaDisco(f){
   if(s.documentos) pend.push(`los documentos de ${miles(s.documentos)} ${s.documentos === 1 ? 'expediente' : 'expedientes'}`);
   if(s.respuestas) pend.push('las respuestas de la revisión');
   // Lo demás, con su nombre (el resumen, el listado de SIPO, la lista de la carpeta) si es uno solo.
-  const NOMBRE_AJUSTE = { resumen: 'el resumen', listado: 'el listado de SIPO', archivos: 'la lista de la carpeta', carpetas: 'la lista de la carpeta', carpeta: 'la lista de la carpeta' };
+  const NOMBRE_AJUSTE = { resumen: 'el resumen', listado: 'el listado de SIPO', archivos: 'la lista de la carpeta', carpetas: 'la lista de la carpeta', carpeta: 'la lista de la carpeta', piloto: 'lo leído con IA en el piloto' };
   const otros = [...new Set((s.otros || []).map(n => NOMBRE_AJUSTE[n] || 'los últimos cambios'))];
   if(otros.length && !pend.length) pend.push(otros.length === 1 ? otros[0] : 'los últimos cambios');
   const falta = pend.length > 2 ? pend.slice(0, -1).join(', ') + ' y ' + pend[pend.length - 1] : pend.join(' y '), nada = !f.mirados && !falta;   // sin nada mirado ni pendiente, la línea no hace falta
@@ -4006,6 +4045,74 @@ function pintarDocsDisco(f, ocupado, otra){
       + (d.problemas ? `; ${miles(d.problemas)} no se pudieron leer` : '') + '.' : '');
 }
 const todoMiradoDisco = f => f.modo === 'todo' && f.total > 0 && f.hechos >= f.total;
+/**
+ * El piloto de la lectura con IA (pierri_piloto.js): cuántos de la muestra fija se leyeron, lo gastado contra el tope,
+ * «Leer el piloto (N expedientes)» / «Seguir» / «Pausar» y el informe (solo cifras). Se ve con algo mirado.
+ */
+const usdTab = n => 'US$ ' + (Number(n) || 0).toFixed(n > 0 && n < 0.1 ? 4 : 2).replace('.', ',');   // con Haiku 5.5, centavos de centavo
+function pintarIADisco(f, ocupado, otra){
+  const p = f.piloto, box = $('discoIA');
+  const ver = !!(p && f.mirados) && !otra;
+  box.classList.toggle('oculto', !ver);
+  if(!ver) return;
+  const corre = !!p.corriendo, completo = p.listo && p.expedientes > 0 && p.hechos >= p.expedientes;
+  const listaVieja = f.carpeta && f.carpeta.tipo === 'lista' && !f.enEstaVisita;
+  $('discoIAEstado').innerHTML = p.listo
+    ? `<span class="da-n"><b>${miles(p.hechos)}</b> de ${miles(p.expedientes)}</span><span class="da-que"> expedientes del piloto</span>`
+      + `<span class="da-pag"><span class="da-sep"> · </span>gastado ${esc(usdTab(p.gastado))} de ${esc(usdTab(p.tope))} (tope)</span>`
+    : '<span class="da-que">Armando la muestra del piloto con lo mirado…</span>';
+  const b = $('discoIABarra'); b.classList.toggle('oculto', !(p.listo && p.expedientes));
+  if(p.listo && p.expedientes){ b.setAttribute('aria-valuemax', p.expedientes); b.setAttribute('aria-valuenow', p.hechos); b.setAttribute('aria-valuetext', `${miles(p.hechos)} de ${miles(p.expedientes)}`); b.firstElementChild.style.width = Math.min(100, p.hechos / p.expedientes * 100) + '%'; }
+  const pill = $('discoIAPill');
+  pill.className = 'disco-pill ' + (corre ? 'dp-curso' : completo ? 'dp-hecho' : '');
+  pill.textContent = corre ? (p.pausando ? 'Pausando' : 'Leyendo con IA') : completo ? 'Piloto leído' : p.hechos ? 'En pausa' : '';
+  $('btnIACorrer').classList.toggle('oculto', corre);
+  $('btnIACorrer').textContent = !p.hechos ? `Leer el piloto${p.listo ? ` (${miles(p.expedientes)} expedientes)` : ''}` : completo ? 'Leer el piloto' : 'Seguir';
+  $('btnIACorrer').classList.toggle('sec', completo);
+  $('btnIACorrer').disabled = ocupado || !p.listo || !p.expedientes || !!f.sinDiscoAca || !!listaVieja;
+  $('btnIAPausar').classList.toggle('oculto', !corre);
+  $('btnIAPausar').disabled = !!p.pausando;
+  $('btnIAPausar').textContent = p.pausando ? 'Pausando…' : 'Pausar';
+  $('discoIAAyuda').textContent = !p.conClave ? 'Falta la clave de API de Anthropic: cargala en Configuración.'
+    : f.sinDiscoAca ? 'Para leer el piloto, enchufá el disco en esta computadora y elegí la carpeta (paso 1).'
+    : p.listo && !p.expedientes ? 'Todavía no hay expedientes para el piloto en lo mirado.' : '';
+  const m = p.error || p.mensaje;
+  $('discoIAMensaje').classList.toggle('oculto', !m); $('discoIAMensaje').classList.toggle('err', !!p.error); $('discoIAMensaje').textContent = m || '';
+  const inf = p.informe || null;
+  $('discoIAInforme').classList.toggle('oculto', !inf);
+  const html = inf ? inf.map(l => `<li>${esc(l)}</li>`).join('') : '';
+  if($('discoIAInformeL').innerHTML !== html) $('discoIAInformeL').innerHTML = html;
+}
+// «Leer el piloto»: primero el diálogo con las cifras (cuántos expedientes, cuántas páginas y de qué clase, el costo
+// estimado y el tope); recién con «Leer» se manda algo.
+let iaVolverA = null;
+function cerrarDialogoIA(){ $('iaDialogo').classList.add('oculto'); if(iaVolverA){ try{ iaVolverA.focus(); }catch(e){} iaVolverA = null; } }
+async function abrirDialogoIA(){
+  const d = discoWeb(); if(!d) return;
+  let pl;
+  try{ pl = await d.pilotoPlan(); }catch(err){ return avisar(err.message, true); }
+  if(!pl.conClave) return avisar('Falta la clave de API de Anthropic: cargala en Configuración.', true);
+  if(!pl.conInstrucciones) return avisar('Faltan las instrucciones de la IA: cargalas una vez en Configuración.', true);
+  if(!pl.conPrecio) return avisar('El modelo elegido no tiene precio en el sistema: el piloto no arranca sin poder calcular el gasto.', true);
+  if(!pl.faltan) return avisar('El piloto ya está leído entero: el informe está en el recuadro.');
+  const filas = ['res', 'control', 'ddjj', 'resto'].filter(k => pl.por[k] && pl.por[k].faltan).map(k => `<tr><td>${esc(pl.nombres[k])}</td><td class="n">${miles(pl.por[k].faltan)}</td><td class="n">${miles(pl.por[k].paginas)}</td></tr>`).join('');
+  $('iaDialogoCuerpo').innerHTML = `<p>Se mandan a la IA de Anthropic <b>${miles(pl.faltan)} ${pl.faltan === 1 ? 'expediente' : 'expedientes'}</b>, <b>${miles(pl.faltanPaginas)} ${pl.faltanPaginas === 1 ? 'página' : 'páginas'}</b> en imágenes, leídas del disco en esta computadora. Solo estas clases:</p>`
+    + `<table><thead><tr><th>Clase de páginas</th><th class="n">Expedientes</th><th class="n">Páginas</th></tr></thead><tbody>${filas}</tbody></table>`
+    + `<p class="ia-costo">Costo estimado: entre <b>${esc(usdTab(pl.usdMin))}</b> y <b>${esc(usdTab(pl.usdMax))}</b>, con ${esc(pl.modelo)}. <b>Tope del piloto: ${esc(usdTab(pl.tope))}</b>${pl.gastado ? ` (ya gastado: ${esc(usdTab(pl.gastado))})` : ''}: si se llega, se para solo.</p>`
+    + `<p class="mini">La clave de API tiene que tener un <b>límite de gasto</b> en la consola de Anthropic. Lo que vuelve se guarda cifrado y no cambia ningún resultado.</p>`;
+  iaVolverA = document.activeElement;
+  $('iaDialogo').classList.remove('oculto');
+  $('btnIALeer').focus();
+}
+$('btnIACorrer').addEventListener('click', () => abrirDialogoIA());
+$('btnIACancelar').addEventListener('click', () => cerrarDialogoIA());
+// «Leer» llama al motor sin esperar nada antes: el «Permitir» de Chrome pide el clic recién hecho.
+$('btnIALeer').addEventListener('click', () => { cerrarDialogoIA(); accionDisco(d => d.pilotoCorrer()); });
+$('iaDialogo').addEventListener('keydown', e => {
+  if(e.key === 'Escape'){ e.preventDefault(); cerrarDialogoIA(); return; }
+  if(e.key === 'Tab'){ const bs = [$('btnIALeer'), $('btnIACancelar')], i = bs.indexOf(document.activeElement); e.preventDefault(); bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus(); }
+});
+$('btnIAPausar').addEventListener('click', () => accionDisco(d => d.pilotoPausar()));
 $('btnDocsCorrer').addEventListener('click', () => accionDisco(d => d.correrDocumentos({})));
 $('btnDocsPausar').addEventListener('click', () => accionDisco(d => d.pausar()));
 document.querySelectorAll('[data-docs-modo]').forEach(b => b.addEventListener('click', () => accionDisco(d => d.preferir({ modoDocs: b.dataset.docsModo }))));
@@ -4073,6 +4180,7 @@ function textoRespOjo(c){
   const r = c.respuesta; if(!r) return 'Sin responder';
   if(c.tipo === 'expediente') return r.r === 'si' ? (r.p ? `Sí, en la página ${miles(r.p)}` : 'Sí, está') : r.r === 'no' ? 'No está' : 'No sé';
   if(c.g === 'H' && r.f) return `${ESTADO_OJO[r.r] || 'Sin responder'} (${fechaDMA(r.f)})`;
+  if(c.g === 'J' && r.f && c.leido && r.f !== String(c.leido).slice(0, 40)) return `${ESTADO_OJO[r.r] || 'Sin responder'} (sobre otra lectura)`;
   return ESTADO_OJO[r.r] || 'Sin responder';
 }
 /** La pregunta del caso: en H, con la fecha que leyó el texto una vez leída del disco. */
@@ -4204,7 +4312,7 @@ async function mostrarPaginaOjo(){
     $('ojoArch').innerHTML = (r.archivos > 1 ? `Archivo ${esc(r.nombre)} (${miles(r.archivo)} de ${miles(r.archivos)})` : `Archivo ${esc(r.nombre)}`)
       + (r.archivos > 1 && r.enArchivo === 1 ? '' : ` · página ${miles(r.enArchivo)} del archivo`)
       + (r.lado ? ` · ${r.lado === 'dorso' ? 'dorso' : 'frente'}` : '') + (r.enBlanco ? ' · probablemente en blanco' : '')
-      + (c.desde != null ? (marcada ? ` · <span class="ojo-marca">marcada por el texto como ${c.tema === 'ddjj' ? 'la declaración jurada' : c.tema === 'documento' ? 'este documento' : 'la resolución'}</span>` : ' · fuera de lo marcado') : '')
+      + (c.desde != null ? (marcada ? (c.tema === 'ia' ? ' · <span class="ojo-marca">la página que dijo la IA (piloto, sin controlar)</span>' : ` · <span class="ojo-marca">marcada por el texto como ${c.tema === 'ddjj' ? 'la declaración jurada' : c.tema === 'documento' ? 'este documento' : 'la resolución'}</span>`) : ' · fuera de lo marcado') : '')
       + (fh && fh.ubicada && n === fh.pagina ? ' · <span class="ojo-marca">acá leyó la fecha de posesión</span>' : '');
   }catch(err){
     if(yo !== OJO.tarea) return;
@@ -6966,7 +7074,9 @@ function htmlDocsFicha(r, x){
     return `<tr${it.que ? '' : ' class="fd-sin"'} data-d="${t.d}" data-h="${t.h}"><td class="fd-pag">${pg}</td><td><span class="ix-que">${ico(icoTramo(it))}<span>${nombre}</span></span></td><td>${fs || '<span class="fd-c">—</span>'}</td><td>${y ? esc(mencionaDoc(y)) : '<span class="fd-c">—</span>'}</td><td>${ver(t.d, t.h, 'Ver la página', true)}</td></tr>`;
   };
   const nota = x.conDisco ? '' : '<p class="mini ix-nota">Para ver las páginas hace falta el disco en esta computadora.</p>';
-  return (saltos ? `<div class="ix-saltos" aria-label="Ir a">${saltos}</div>` : '') + nota + '<div class="fd-visor oculto"></div>'
+  // Lo leído con IA en el piloto (solo el administrador; no cambia el resultado): rotulado, con su página.
+  const ia = (x.ia || []).length ? `<div class="ix-ia"><b>IA (piloto), sin controlar</b><ul>${x.ia.map(e => `<li>${esc(e.texto)} · ${corta(e.pagina, e.pagina)}${ver(e.pagina, e.pagina, 'Ver la página')}</li>`).join('')}</ul></div>` : '';
+  return (saltos ? `<div class="ix-saltos" aria-label="Ir a">${saltos}</div>` : '') + nota + ia + '<div class="fd-visor oculto"></div>'
     + `<p class="fd-aviso"><b>Propuesta para revisar</b>, sin IA. El resultado sigue siendo el de ${est ? 'la estimación de la planilla' : 'la resolución'}.</p>`
     + (li.length ? `<ul class="fd-ind">${li.map(t => `<li>${t}</li>`).join('')}</ul>` : '')
     + (leidos ? '' : `<p class="mini fd-estado">Sus documentos ${x.partes.some(p => p.estado && p.estado !== 'viejo') ? 'no se pudieron leer' : 'todavía no se leyeron'} por texto: el índice tiene lo del diagnóstico.</p>`)

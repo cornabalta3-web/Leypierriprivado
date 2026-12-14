@@ -613,6 +613,29 @@
     };
   }
 
+  // ───────────────────────────── El piloto con IA: las páginas sin texto útil (clase 3) ─────────────────────────────
+  /**
+   * El pedido mínimo para las páginas sin texto útil del resto del expediente (boletas, recibos, boletos): por página, el
+   * tipo de la lista de trabajo de arriba, las fechas con su rol y si nombra a una persona o un inmueble. Sin ejemplos
+   * reales y sin copiar nombres ni números de documento. Lo arma pierri_piloto.js con estas listas.
+   */
+  function pedidoResto() {
+    const tipos = TIPOS.filter(t => t.k !== 'SIN_TEXTO').map(t => `"${t.k}" (${t.nombre})`).join(' · ');
+    const roles = Object.keys(ROLES).map(k => `"${k}" (${ROLES[k]})`).join(' · ');
+    return {
+      sistema: 'Leés páginas escaneadas sueltas de un expediente administrativo de la Provincia de Córdoba, de un trámite de regularización '
+        + 'dominial: las que no tienen texto legible por computadora. De cada imagen decís qué documento es y qué fechas trae. Contestás '
+        + 'solo con un objeto JSON, sin texto antes ni después: {"paginas": [{"n": número de imagen, "tipo": uno de los tipos, "fechas": '
+        + '[{"fecha": "aaaa-mm-dd", "precision": "dia" o "mes" o "anio", "rol": uno de los roles}], "menciona_persona": "si" o "no" o "no_se", '
+        + '"menciona_inmueble": "si" o "no" o "no_se"}]}. Tipos: ' + tipos + '. Si no sabés qué es, "NO_IDENTIFICADO". Roles de una fecha: '
+        + roles + '. "menciona_persona": si la página nombra a una persona como titular, contribuyente, comprador, cedente o firmante. '
+        + '"menciona_inmueble": si identifica un inmueble (dirección, lote, cuenta o matrícula). Con una fecha que solo tiene mes y año, '
+        + 'el día va 01 y la precisión "mes"; con el año solo, aaaa-01-01 y "anio". No copies nombres, números de documento, de cuenta ni '
+        + 'ningún otro texto de las páginas.',
+      usuario: 'Contestá con el JSON pedido, una entrada por imagen.',
+    };
+  }
+
   // ───────────────────────────── El punto 15 del resumen para el chat: solo cifras ─────────────────────────────
   const milesR = n => { const v = Math.round(Number(n) || 0), s = String(Math.abs(v)); return (v < 0 ? '−' : '') + s.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
   const pctR = (a, b) => (b ? (Math.round(1000 * a / b) / 10).toFixed(1).replace('.', ',') + ' %' : '—');
@@ -696,7 +719,7 @@
   }
 
   return { leerExpediente, leerDocumentos, sinAbrir, planLectura, clasificarPagina, fechasEnTexto, coincidencias, conocidoDe, hayConocido,
-    indiciosDe, fechaPropia, lineasResumen, yaLeido, baseDe, nombreTipo, esAporte, numeroEnLetras, normal,
+    indiciosDe, fechaPropia, lineasResumen, yaLeido, baseDe, nombreTipo, esAporte, numeroEnLetras, normal, pedidoResto,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_DOCS,
     TIPOS,
