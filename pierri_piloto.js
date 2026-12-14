@@ -56,6 +56,11 @@
   // pierri_tomos.js; la prueba controla que sean el mismo). Con esfuerzo «low»; el pensamiento, apagado en la mitad de la
   // muestra y adaptativo en la otra (pensamientoDe, fijo por expediente), para medir cuál conviene.
   const MODELO_PILOTO = 'claude-haiku-5-5';
+  // La comparación que aprobó Balta (14/12/2026): los expedientes de control (clase 1, leídos enteros por texto) se leen
+  // también con Sonnet 5.5, con el mismo esfuerzo y el mismo pensamiento por expediente; ningún otro va a Sonnet. Sin
+  // modelo de respaldo: si Sonnet se niega, es una falla de Sonnet (mezclar modelos arruinaría la comparación).
+  const MODELO_COMPARA = 'claude-sonnet-5-5';
+  const SUFIJO_COMPARA = '|sonnet';
   const ESFUERZO_PILOTO = 'low';
   // Con lugar para el pensamiento, que cuenta dentro de max_tokens.
   const MAX_TOKENS = { res: 6000, control: 6000, ddjj: 2000, resto: 4000 };
@@ -68,6 +73,7 @@
   const PRECIOS_MODELO = Object.freeze({
     'claude-haiku-5-5': { nombre: 'Haiku 5.5', entrada: 0.10, salida: 0.50, cache_lectura: 0.01, cache_escritura: 0.125,
       largo: { desde: 100000, entrada: 0.50, salida: 2.50, cache_lectura: 0.05, cache_escritura: 0.625 } },
+    'claude-sonnet-5-5': { nombre: 'Sonnet 5.5', entrada: 2, salida: 10, cache_lectura: 0.10, cache_escritura: 2.50 },
     'claude-haiku-4-5': { nombre: 'Haiku 4.5', entrada: 1, salida: 5, cache_lectura: 0.1, cache_escritura: 1.25 },
     'claude-haiku-4-5-20251001': { nombre: 'Haiku 4.5', entrada: 1, salida: 5, cache_lectura: 0.1, cache_escritura: 1.25 },
     'claude-sonnet-4-6': { nombre: 'Sonnet 4.6', entrada: 3, salida: 15, cache_lectura: 0.3, cache_escritura: 3.75 },
@@ -184,22 +190,44 @@
     if (p.largo && entrada > p.largo.desde) p = p.largo;
     return (entrada * Math.max(p.entrada, p.cache_escritura) + (MAX_TOKENS[it.clase] || 3000) * p.salida) / 1e6;
   }
-  /** Cuántos expedientes y páginas por clase, y lo que costaría (mínimo y máximo) con lo que ya se sabe de cada pedido. */
+  /**
+   * Los pedidos del piloto, en el orden en que se mandan: cada expediente con Haiku 5.5 y, los de control, enseguida otra
+   * vez con Sonnet 5.5 (id con SUFIJO_COMPARA). El modelo va en cada pedido.
+   */
+  function pedidosDe(items, modelo) {
+    const out = [];
+    for (const it of items || []) {
+      out.push(Object.assign({}, it, { modelo: modelo || MODELO_PILOTO }));
+      if (it.clase === 'control') out.push(Object.assign({}, it, { id: it.id + SUFIJO_COMPARA, compara: true, modelo: MODELO_COMPARA }));
+    }
+    return out;
+  }
+  const hechoP = x => !!x && (x.estado === 'respondido' || x.estado === 'falla');
+  /**
+   * Cuántos expedientes y páginas por clase, y lo que costaría (mínimo y máximo) lo que falta, en total y por modelo (los de
+   * control van también a Sonnet 5.5), con lo que ya se sabe de cada pedido.
+   */
   function estimarPiloto(items, modelo, instrucciones, pedidos) {
-    const p = precioDe(modelo), por = {}, P = pedidos || {};
-    let usdMin = 0, usdMax = 0, paginas = 0, faltan = 0, faltanPaginas = 0;
+    const P = pedidos || {}, por = {}, porModelo = {};
+    let usdMin = 0, usdMax = 0, paginas = 0, faltan = 0, faltanPaginas = 0, conPrecio = true;
     for (const k of CLASES) por[k] = { expedientes: 0, paginas: 0, faltan: 0 };
     for (const it of items) {
-      const x = por[it.clase], hecho = P[it.id] && ['respondido', 'falla'].includes(P[it.id].estado);
+      const x = por[it.clase];
       x.expedientes++; x.paginas += it.enviar.length; paginas += it.enviar.length;
-      if (hecho) continue;
-      x.faltan++; faltan++; faltanPaginas += it.enviar.length;
-      if (!p) continue;
-      const instr = (instrucciones || {})[it.clase] || 3000, sal = SALIDA[it.clase], n = it.enviar.length, porPag = it.clase === 'resto';
-      usdMin += ((n * TOKENS_IMAGEN * 0.6 + instr) * p.entrada + (porPag ? sal[0] * n : sal[0]) * p.salida) / 1e6;
-      usdMax += ((n * (TOKENS_IMAGEN + 30) + instr) * Math.max(p.entrada, p.cache_escritura) + (porPag ? sal[1] * n : sal[1]) * p.salida) / 1e6;
+      if (!hechoP(P[it.id]) || (it.clase === 'control' && !hechoP(P[it.id + SUFIJO_COMPARA]))) { x.faltan++; faltan++; faltanPaginas += it.enviar.length; }
     }
-    return { por, expedientes: items.length, paginas, faltan, faltanPaginas, usdMin, usdMax, conPrecio: !!p, modelo: p ? p.nombre : null, tope: TOPE_USD };
+    for (const q of pedidosDe(items, modelo)) {
+      const p = precioDe(q.modelo);
+      if (!p) { conPrecio = false; continue; }
+      const m = porModelo[q.modelo] || (porModelo[q.modelo] = { nombre: p.nombre, pedidos: 0, paginas: 0, usdMin: 0, usdMax: 0 });
+      if (hechoP(P[q.id])) continue;
+      const instr = (instrucciones || {})[q.clase] || 3000, sal = SALIDA[q.clase], n = q.enviar.length, porPag = q.clase === 'resto';
+      const mn = ((n * TOKENS_IMAGEN * 0.6 + instr) * p.entrada + (porPag ? sal[0] * n : sal[0]) * p.salida) / 1e6;
+      const mx = ((n * (TOKENS_IMAGEN + 30) + instr) * Math.max(p.entrada, p.cache_escritura) + (porPag ? sal[1] * n : sal[1]) * p.salida) / 1e6;
+      m.pedidos++; m.paginas += n; m.usdMin += mn; m.usdMax += mx; usdMin += mn; usdMax += mx;
+    }
+    return { por, porModelo, expedientes: items.length, paginas, faltan, faltanPaginas, usdMin, usdMax, conPrecio,
+      modelo: (precioDe(modelo || MODELO_PILOTO) || {}).nombre || null, tope: TOPE_USD };
   }
   /** La escala de una página (en puntos de pdf.js) para que su imagen no pase el tope de tokens ni de lado. */
   function escalaImagen(ancho, alto) {
@@ -208,7 +236,61 @@
   }
   const tokensImagen = (ancho, alto) => Math.ceil(ancho * alto / 750);
   /** El pensamiento de cada pedido del piloto: apagado o adaptativo, fijo por expediente (la mitad de cada clase, más o menos). */
-  const pensamientoDe = it => (fnv1a('pensamiento|' + it.id) % 2 ? 'adaptativo' : 'apagado');
+  const pensamientoDe = it => (fnv1a('pensamiento|' + String(it.id).replace(SUFIJO_COMPARA, '')) % 2 ? 'adaptativo' : 'apagado');   // el mismo con los dos modelos
+
+  // ───────────────────────────── Los indicios por requisito ─────────────────────────────
+  /*
+   * Balta (14/12/2026): que la IA diga, de cada página, para qué requisito de la Ley Pierri da un indicio, sin decidir nada.
+   * La lista es la de la maqueta aprobada (la pestaña «Requisitos»), de la Ley 24.374, arts. 1 y 4, según reproducciones
+   * no oficiales: texto a cotejar con el oficial. No se agregan otros. El plazo lo pone el criterio configurado, la
+   * continuidad sale de las fechas y la superficie no tiene umbral (lo fija la reglamentación): la IA no juzga nada de eso.
+   */
+  const REQUISITOS = [
+    { k: 'ANTIGUEDAD', nombre: 'Antigüedad', pide: 'una fecha que muestra que ocupaba o poseía en ese momento (no calcules plazos)' },
+    { k: 'CAUSA_LICITA', nombre: 'Causa lícita', pide: 'boleto, cesión de derechos, título o documento sucesorio' },
+    { k: 'PUBLICA_PACIFICA_CONTINUA', nombre: 'Pública, pacífica y continua', pide: 'en contra: oposición, mediación, denuncia o desalojo; a favor: actos de posesión a la vista (la continuidad no la juzgues)' },
+    { k: 'URBANO_EDIFICADO', nombre: 'Inmueble urbano y edificado', pide: 'constancia de que el inmueble es urbano y tiene construcción' },
+    { k: 'CASA_HABITACION', nombre: 'Casa habitación', pide: 'servicios o impuestos a nombre de la persona en ese inmueble, o su documento o constancia de domicilio allí' },
+    { k: 'OTROS_INMUEBLES', nombre: 'Otros inmuebles', pide: 'algo que indique que la persona tiene otro inmueble (va en contra)' },
+    { k: 'CARACTERISTICAS_INMUEBLE', nombre: 'Características del inmueble', pide: 'superficie u otras características (sin juzgar si alcanzan)' },
+  ];
+  const REQUISITO = Object.fromEntries(REQUISITOS.map(r => [r.k, r]));
+  const SENTIDOS = { a_favor: 'a favor', en_contra: 'en contra', neutro: 'neutro' };
+  const MAX_INDICIOS = 30;
+  /** Lo que se agrega al final de cada pedido del piloto (las tres clases): los indicios por requisito, sin decidir nada. */
+  const PEDIDO_INDICIOS = 'Además, agregá al JSON la clave "indicios": una lista de lo que estas páginas muestran sobre los requisitos de abajo, '
+    + 'sin decidir si se cumplen. Cada indicio: {"requisito": uno de los códigos, "sentido": "a_favor" o "en_contra" o "neutro", '
+    + '"fecha": "AAAA-MM-DD" o "AAAA" solo si la página la trae, "pagina": número de imagen}. Si no hay ninguno, "indicios": []. '
+    + 'No copies nombres, números de documento, direcciones ni texto. Requisitos (texto a cotejar con el oficial): '
+    + REQUISITOS.map(r => `${r.k}: ${r.pide}`).join(' · ') + '.';
+  /** Los indicios de una respuesta, con solo los campos permitidos: requisito y sentido de las listas, la fecha y la página. */
+  function indiciosDe(lista, aPagina) {
+    const out = [];
+    for (const x of Array.isArray(lista) ? lista : []) {
+      if (!x || typeof x !== 'object' || !REQUISITO[x.requisito] || !SENTIDOS[x.sentido]) continue;
+      const pagina = aPagina(x.pagina);
+      if (pagina == null) continue;
+      const f = String(x.fecha == null ? '' : x.fecha).trim(), fecha = /^(1[89]|20)\d{2}$/.test(f) ? f : fechaValida(f) ? f : null;
+      const y = { requisito: x.requisito, sentido: x.sentido, pagina };
+      if (fecha) y.fecha = fecha;
+      if (!out.some(z => z.requisito === y.requisito && z.sentido === y.sentido && z.pagina === y.pagina && z.fecha === y.fecha)) out.push(y);
+      if (out.length >= MAX_INDICIOS) break;
+    }
+    return out;
+  }
+  /*
+   * Un dato personal en la respuesta: un número con forma de DNI o CUIT (7 u 8 cifras, con o sin puntos; 11 con guiones),
+   * en cualquier texto o número. Los pedidos de la declaración y de las páginas sin texto no lo piden; si vuelve, la
+   * respuesta entera se descarta y cuenta como falla. (Las fechas aaaa-mm-dd no tienen esa forma.)
+   */
+  const RE_DOCUMENTO = /(?<![\d.])(?:\d{1,2}\.\d{3}\.\d{3}|\d{7,8}|\d{2}-?\d{8}-?\d)(?![\d.])/;
+  function traeDatoPersonal(v) {
+    if (v == null) return false;
+    if (typeof v === 'number') return Math.abs(v) >= 1e6;
+    if (typeof v === 'string') return RE_DOCUMENTO.test(v);
+    if (typeof v === 'object') return Object.values(v).some(traeDatoPersonal);
+    return false;
+  }
 
   // ───────────────────────────── La respuesta ─────────────────────────────
   const fechaValida = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || '')) && !Number.isNaN(Date.parse(f));
@@ -233,6 +315,14 @@
     const j = P.parsearJSON(texto);
     if (!j || typeof j !== 'object') return { falla: data && data.stop_reason === 'max_tokens' ? 'cortada' : 'invalida' };
     const n = item.enviar.length, aPagina = v => { const k = entero(v, n); return k ? item.enviar[k - 1] : null; };
+    // Un DNI o un CUIT en lo que no lo pide (la declaración y las sin texto, enteras; los indicios, en todas): se descarta.
+    if ((clase === 'ddjj' || clase === 'resto') ? traeDatoPersonal(j) : traeDatoPersonal(j.indicios)) return { falla: 'dato_personal' };
+    const indicios = indiciosDe(j.indicios, aPagina);
+    const r = interpretarClase(clase, j, aPagina, D, Dc, P);
+    if (r.lectura) r.lectura.indicios = indicios;
+    return r;
+  }
+  function interpretarClase(clase, j, aPagina, D, Dc, P) {
     if (clase === 'res' || clase === 'control') {
       if (j._hay_resolucion === false) return { lectura: { hay_resolucion: false }, util: false };
       const pos = datosPosesion(j.posesion || {});
@@ -257,7 +347,7 @@
     // resto: por página, el tipo (la lista de trabajo de pierri_documentos.js), las fechas con su rol y si menciona a una
     // persona o un inmueble.
     const paginas = [];
-    for (const x of Array.isArray(j.paginas) ? j.paginas.slice(0, n) : []) {
+    for (const x of Array.isArray(j.paginas) ? j.paginas.slice(0, 200) : []) {
       const pg = aPagina(x && x.n); if (pg == null || paginas.some(y => y.pagina === pg)) continue;
       const t = Dc.TIPO[x.tipo] ? x.tipo : 'NO_IDENTIFICADO';
       const f = (Array.isArray(x.fechas) ? x.fechas : []).map(y => [fechaDeIA(y && y.fecha), PRECISION[String((y && y.precision) || '').toLowerCase()] || 'D', Dc.ROLES[y && y.rol] ? y.rol : 'SIN_ROL'])
@@ -299,7 +389,8 @@
   }
 
   // ───────────────────────────── El informe ─────────────────────────────
-  const FALLAS = { invalida: 'respuesta inválida', se_nego: 'la IA no quiso leerla', cortada: 'respuesta cortada', rechazada: 'la API rechazó las páginas', sin_respuesta: 'sin respuesta' };
+  const FALLAS = { invalida: 'respuesta inválida', se_nego: 'la IA no quiso leerla', cortada: 'respuesta cortada', rechazada: 'la API rechazó las páginas', sin_respuesta: 'sin respuesta',
+    dato_personal: 'trajo un número con forma de documento (se descartó)' };
   /**
    * Las cifras del piloto, solo conteos: por clase, los expedientes y páginas mandados, los tokens y el costo real; el
    * total y lo proyectado a la corrida entera con lo medido; de las resoluciones, cuántas dieron la fecha y, en las de
@@ -309,12 +400,42 @@
   function informePiloto(items, pedidos, ctx) {
     const C = ctx || {}, P = pedidos || {}, por = {};
     const nuevo = () => ({ expedientes: 0, mandados: 0, paginas: 0, entrada: 0, salida: 0, cache_lectura: 0, cache_escritura: 0, usd: 0, utiles: 0, respondidos: 0,
-      fallas: { invalida: 0, se_nego: 0, cortada: 0, rechazada: 0, sin_respuesta: 0 } });
+      fallas: { invalida: 0, se_nego: 0, cortada: 0, rechazada: 0, sin_respuesta: 0, dato_personal: 0 } });
     for (const k of CLASES) por[k] = nuevo();
     const tot = nuevo();
     const res = { con_fecha: 0, sin_resolucion: 0, sin_fecha: 0 }, ctl = { comparadas: 0, fecha: 0, resultado: 0, sin_fecha_ia: 0 };
     const pens = { apagado: nuevo(), adaptativo: nuevo() };
+    // Los indicios por requisito y sentido (cuántos, y en cuántos expedientes), y las páginas mandadas que no dieron ninguno.
+    const ind = {};
+    for (const r of REQUISITOS) ind[r.k] = { a_favor: 0, en_contra: 0, neutro: 0, expedientes: new Set() };
+    let paginasLeidas = 0, paginasSinIndicio = 0;
     let pendientes = 0;
+    // Haiku 5.5 contra Sonnet 5.5 en los de control: por modelo, con fecha, igual al texto (fecha y resultado), tokens,
+    // costo y tiempo. Lo de Sonnet suma al total y a lo gastado, no a las clases (que son las de la corrida entera).
+    const cmp = {};
+    for (const it of (items || []).filter(z => z.clase === 'control')) {
+      for (const [mod, id] of [[null, it.id], [MODELO_COMPARA, it.id + SUFIJO_COMPARA]]) {
+        const x = P[id];
+        if (!hechoP(x)) continue;
+        const nombre = (precioDe(x.modelo || mod || C.modelo) || {}).nombre || 'otro';
+        const m = cmp[nombre] || (cmp[nombre] = { nombre, mandados: 0, con_fecha: 0, fecha: 0, resultado: 0, entrada: 0, salida: 0, usd: 0, ms: 0, fallas: {} });
+        m.mandados++; m.usd += x.usd || 0; m.ms += x.ms || 0;
+        const u = x.uso || {}; m.entrada += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0); m.salida += u.output_tokens || 0;
+        if (x.estado === 'falla') { m.fallas[x.falla] = (m.fallas[x.falla] || 0) + 1; continue; }
+        const L = x.lectura || {}, t = it.textoFecha || null;
+        if (!L.fecha) continue;
+        m.con_fecha++;
+        if (t && t === L.fecha) m.fecha++;
+        if (C.ladoDe && t && C.ladoDe(t) && C.ladoDe(t) === C.ladoDe(L.fecha)) m.resultado++;
+      }
+      const xs = P[it.id + SUFIJO_COMPARA];
+      if (hechoP(xs)) for (const o of [tot]) {
+        o.mandados++; o.paginas += (xs.paginas || it.enviar).length; const u = xs.uso || {};
+        o.entrada += u.input_tokens || 0; o.salida += u.output_tokens || 0; o.cache_lectura += u.cache_read_input_tokens || 0; o.cache_escritura += u.cache_creation_input_tokens || 0;
+        o.usd += xs.usd || 0;
+        if (xs.estado === 'respondido') { o.respondidos++; if (xs.util) o.utiles++; } else if (o.fallas[xs.falla] != null) o.fallas[xs.falla]++;
+      }
+    }
     for (const it of items || []) {
       const x = P[it.id], c = por[it.clase];
       c.expedientes++;
@@ -328,7 +449,10 @@
         else if (o.fallas[x.falla] != null) o.fallas[x.falla]++;
       }
       if (x.estado !== 'respondido' || !x.lectura) continue;
-      const L = x.lectura;
+      const L = x.lectura, conIndicio = new Set();
+      for (const y of L.indicios || []) { const q = ind[y.requisito]; if (!q || q[y.sentido] == null) continue; q[y.sentido]++; q.expedientes.add(it.clave); conIndicio.add(y.pagina); }
+      const mandadas = x.paginas || it.enviar;
+      paginasLeidas += mandadas.length; paginasSinIndicio += mandadas.filter(p => !conIndicio.has(p)).length;
       if (it.clase === 'res') { if (L.hay_resolucion === false) res.sin_resolucion++; else if (L.fecha) res.con_fecha++; else res.sin_fecha++; }
       if (it.clase === 'control') {
         ctl.comparadas++;
@@ -347,7 +471,8 @@
       proy[k] = k === 'resto' ? c.usd / Math.max(1, c.paginas) * (C.paginasResto || 0) * escala : c.usd / c.mandados * (el[k] || 0) * escala;
     }
     const proyTotal = Object.values(proy).some(v => v != null) ? Object.values(proy).reduce((a, b) => a + (b || 0), 0) : null;
-    return { por, total: tot, pensamiento: pens, res, control: ctl, pendientes, proyeccion: proy, proyTotal, escala, modelo: (precioDe(C.modelo) || {}).nombre || null,
+    const indicios = REQUISITOS.map(r => ({ requisito: r.k, nombre: r.nombre, a_favor: ind[r.k].a_favor, en_contra: ind[r.k].en_contra, neutro: ind[r.k].neutro, expedientes: ind[r.k].expedientes.size }));
+    return { por, total: tot, pensamiento: pens, indicios, comparacion: Object.values(cmp), paginasLeidas, paginasSinIndicio, res, control: ctl, pendientes, proyeccion: proy, proyTotal, escala, modelo: (precioDe(C.modelo) || {}).nombre || null,
       tope: TOPE_USD, expedientes: (items || []).length };
   }
   const milesI = n => { const v = Math.round(Number(n) || 0), s = String(Math.abs(v)); return (v < 0 ? '−' : '') + s.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
@@ -379,19 +504,36 @@
     if (d.mandados) L.push(`- Declaraciones juradas: con la fecha de posesión ${milesI(d.utiles)} de ${milesI(d.mandados)}` + fallasTexto(d.fallas));
     const s = inf.por.resto;
     if (s.mandados) L.push(`- Páginas sin texto útil: con algo útil (el tipo o una fecha) ${milesI(s.utiles)} de ${milesI(s.mandados)} expedientes` + fallasTexto(s.fallas));
+    if ((inf.comparacion || []).length > 1 || (inf.comparacion || []).some(m => m.nombre === (PRECIOS_MODELO[MODELO_COMPARA] || {}).nombre)) {
+      const uno = m => `${m.nombre}: ${milesI(m.mandados)} pedidos · con la fecha ${milesI(m.con_fecha)} · misma fecha que el texto ${milesI(m.fecha)} · mismo resultado ${milesI(m.resultado)}`
+        + ` · entrada ${milesI(m.entrada)} tokens · salida ${milesI(m.salida)} · ${usd(m.usd)} · ${String(Math.round(m.ms / Math.max(1, m.mandados) / 100) / 10).replace('.', ',')} s por pedido` + fallasTexto(m.fallas);
+      L.push(`- Comparación en los de control, con el mismo esfuerzo y el mismo pensamiento por expediente: ${inf.comparacion.map(uno).join(' · ')}`);
+    }
     const pa = (inf.pensamiento || {}).apagado, pd = (inf.pensamiento || {}).adaptativo;
     if (pa && pd && (pa.mandados || pd.mandados)) {
       const uno = (n, c) => `${n}: ${milesI(c.mandados)} pedidos · útiles ${milesI(c.utiles)} · salida ${milesI(c.salida)} tokens · ${usd(c.usd)}`;
       L.push(`- Esfuerzo bajo · ${uno('pensamiento apagado', pa)} · ${uno('adaptativo', pd)}`);
     }
+    if (inf.paginasLeidas) {
+      const con = (inf.indicios || []).filter(x => x.a_favor + x.en_contra + x.neutro);
+      L.push(`- Indicios por requisito (Ley 24.374, arts. 1 y 4: texto a cotejar con el oficial; la IA no decide si se cumplen): `
+        + (con.length ? con.map(x => `${x.nombre}: a favor ${milesI(x.a_favor)} · en contra ${milesI(x.en_contra)} · neutro ${milesI(x.neutro)} (en ${milesI(x.expedientes)} ${x.expedientes === 1 ? 'expediente' : 'expedientes'})`).join(' · ') : 'ninguno'));
+      L.push(`- Páginas leídas con IA sin ningún indicio: ${milesI(inf.paginasSinIndicio)} de ${milesI(inf.paginasLeidas)}`);
+    }
     if (E.revisadas) L.push(`- Revisión a ojo de lo leído con IA: el grupo J, en el punto 14`);
     L.push('- Nada de esto cambia un resultado: es una lectura sin controlar, para medir.');
     return L;
   }
-  const fallasTexto = f => { const o = Object.entries(f).filter(([, n]) => n).map(([k, n]) => `${FALLAS[k]}: ${milesI(n)}`); return o.length ? ' · ' + o.join(' · ') : ''; };
+  const fallasTexto = f => { const o = Object.entries(f).filter(([, n]) => n).map(([k, n]) => `${FALLAS[k] || 'otra falla'}: ${milesI(n)}`); return o.length ? ' · ' + o.join(' · ') : ''; };
 
   return { muestraPiloto, ventanaFinal, estimarPiloto, costoMaximo, costoDeUso, escalaImagen, tokensImagen, interpretar, casosJ, informePiloto, lineasInforme,
-    precioDe, fechaDeIA, pensamientoDe,
+    precioDe, fechaDeIA, pensamientoDe, indiciosDe, traeDatoPersonal, pedidosDe,
+    MODELO_COMPARA,
+    SUFIJO_COMPARA,
+    REQUISITOS,
+    REQUISITO,
+    SENTIDOS,
+    PEDIDO_INDICIOS,
     MODELO_PILOTO,
     ESFUERZO_PILOTO,
     // Las constantes, una por renglón (el barrido de armar_web.js).

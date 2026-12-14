@@ -69,9 +69,10 @@
   const CLAVE_TOKEN = 'pierri_web_token';
   // La clave de API de Anthropic, como el token: solo en esta computadora y cifrada con la contraseña del administrador.
   const CLAVE_API = 'pierri_web_clave_api', CLAVE_MODELO = 'pierri_web_modelo';
-  // Haiku 5.5 es el de la lectura con IA del disco (el piloto: MODELO_PILOTO de pierri_piloto.js); el botón de los PDF
+  // Haiku 5.5 es el de la lectura con IA del disco (el piloto: MODELO_PILOTO de pierri_piloto.js; Sonnet 5.5, solo para
+  // comparar en los de control, MODELO_COMPARA); el botón de los PDF
   // cargados sigue con el que se elige en Configuración (de fábrica, Haiku 4.5).
-  const MODELOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-haiku-5-5'];
+  const MODELOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-sonnet-5-5'];
   const LOTE_MODELO = 15;   // resoluciones por cada guardado al completar con el modelo
   const REPO = window.PIERRI_WEB_REPO || repoDesdeDireccion();
   const RAMA_PDF = REPO.ramaPdf || 'pdf';
@@ -3493,8 +3494,8 @@
   function tokensInstrucciones(c) {
     const T = window.PierriTomos, i = (c && c.instrucciones) || {}, r = window.PierriDocumentos.pedidoResto();
     const t = x => Math.ceil(String(x || '').length / 2.5) + 20;   // con el tokenizador de Haiku 5.5, que cuenta más
-    const res = t(i.prompt_sistema) + t(i.prompt_usuario) + t(T.AGREGADO_VENTANA);
-    return { res, control: res, ddjj: t(T.PEDIDO_DDJJ.sistema) + t(T.PEDIDO_DDJJ.usuario), resto: t(r.sistema) + t(r.usuario) };
+    const ind = t(window.PierriPiloto.PEDIDO_INDICIOS), res = t(i.prompt_sistema) + t(i.prompt_usuario) + t(T.AGREGADO_VENTANA) + ind;
+    return { res, control: res, ddjj: t(T.PEDIDO_DDJJ.sistema) + t(T.PEDIDO_DDJJ.usuario) + ind, resto: t(r.sistema) + t(r.usuario) + ind };
   }
   /** La muestra del piloto sobre lo mirado (la misma mientras no cambie lo mirado ni lo pagado). */
   async function muestraPilotoAhora(s) {
@@ -3551,16 +3552,20 @@
       && CACHE && CACHE.dek === SESION.dek && puede(SESION, 'administrar')) {
       PIL.calculando = muestraPilotoAhora(SESION).catch(() => null).finally(() => { PIL.calculando = null; avisarDisco(true); });
     }
-    const m = PIL.plan, P = pedidosPiloto(), k = PIL.corrida;
-    let hechos = 0;
+    const m = PIL.plan, P = pedidosPiloto(), k = PIL.corrida, hecho = x => !!x && (x.estado === 'respondido' || x.estado === 'falla');
+    let hechos = 0, pedHechos = 0, pedTotal = 0;
     const por = {};
+    // Un expediente está leído cuando lo están todos sus pedidos (los de control, también con Sonnet 5.5).
     if (m) for (const it of m.items) {
-      const x = P[it.id], c = por[it.clase] || (por[it.clase] = { expedientes: 0, paginas: 0, hechos: 0 });
+      const c = por[it.clase] || (por[it.clase] = { expedientes: 0, paginas: 0, hechos: 0 });
       c.expedientes++; c.paginas += it.enviar.length;
-      if (x && (x.estado === 'respondido' || x.estado === 'falla')) { hechos++; c.hechos++; }
+      const ids = [it.id].concat(it.clase === 'control' ? [it.id + PP.SUFIJO_COMPARA] : []);
+      pedTotal += ids.length; pedHechos += ids.filter(id => hecho(P[id])).length;
+      if (ids.every(id => hecho(P[id]))) { hechos++; c.hechos++; }
     }
     const mandado = Object.values(P).some(x => x.estado !== 'pendiente');
     return { listo: !!m, expedientes: m ? m.items.length : null, paginas: m ? m.items.reduce((a, it) => a + it.enviar.length, 0) : null, hechos, por,
+      pedidos: { hechos: pedHechos, total: pedTotal },
       gastado: gastadoPiloto(), tope: topePiloto(), corriendo: !!k, pausando: !!(k && k.parar), mensaje: PIL.mensaje, error: PIL.error,
       conClave: !!SESION.claveApi, informe: m && mandado ? PP.lineasInforme(informePilotoAhora(m)).map(l => l.replace(/^- /, '')) : null };
   }
@@ -3589,7 +3594,7 @@
     const c = await cacheDatos(s);
     if (!c.instrucciones || !c.instrucciones.prompt_sistema) throw new Error('Faltan las instrucciones de la IA: cargalas una vez en Configuración.');
     const modelo = window.PierriPiloto.MODELO_PILOTO;
-    if (!window.PierriPiloto.precioDe(modelo)) throw new Error('El modelo elegido no tiene precio en el sistema: sin poder calcular el gasto, el piloto no arranca.');
+    if (!window.PierriPiloto.precioDe(modelo) || !window.PierriPiloto.precioDe(window.PierriPiloto.MODELO_COMPARA)) throw new Error('El modelo elegido no tiene precio en el sistema: sin poder calcular el gasto, el piloto no arranca.');
     const soltar = await tomarCandado();
     let arrancada = false;
     try {
@@ -3598,9 +3603,11 @@
       catch (e) { throw new Error(String(e.message).replace(/«Ver la página»/g, '«Leer el piloto»')); }
       const m = await muestraPilotoAhora(s), P = pedidosPiloto();
       // Lo enviado dos veces sin respuesta no se vuelve a mandar: queda como falla (sin respuesta).
-      for (const it of m.items) { const x = P[it.id]; if (x && x.estado === 'enviado' && (x.intentos || 0) >= 2) await guardarPedido(it.id, Object.assign({}, x, { estado: 'falla', falla: 'sin_respuesta' })); }
+      // Los pedidos: cada expediente con Haiku 5.5 y, los de control, enseguida también con Sonnet 5.5 (pedidosDe).
+      const todos = window.PierriPiloto.pedidosDe(m.items, modelo);
+      for (const it of todos) { const x = P[it.id]; if (x && x.estado === 'enviado' && (x.intentos || 0) >= 2) await guardarPedido(it.id, Object.assign({}, x, { estado: 'falla', falla: 'sin_respuesta' })); }
       const P2 = pedidosPiloto();
-      const cola = m.items.filter(it => { const x = P2[it.id]; return !x || x.estado === 'pendiente' || x.estado === 'enviado'; });
+      const cola = todos.filter(it => { const x = P2[it.id]; return !x || x.estado === 'pendiente' || x.estado === 'enviado'; });
       if (!cola.length) { PIL.mensaje = 'El piloto ya está leído entero: el informe está abajo.'; PIL.error = ''; avisarDisco(true); return fotoDisco(); }
       const k = { cola, parar: false, soltar, s, c, modelo, inst: tokensInstrucciones(c) };
       PIL.corrida = k; PIL.mensaje = ''; PIL.error = '';
@@ -3625,15 +3632,17 @@
         const previo = pedidosPiloto()[it.id];
         if (previo && (previo.estado === 'respondido' || previo.estado === 'falla')) continue;
         // Los topes, antes de mandar: lo cobrado más lo más que puede costar este pedido.
-        const gastado = gastadoPiloto(), max = PP.costoMaximo(it, k.modelo, k.inst);
+        const gastado = gastadoPiloto(), max = PP.costoMaximo(it, it.modelo, k.inst);
         if (gastado + max > topePiloto()) { terminado = false; PIL.error = `Se llegó al tope del piloto (${usdTexto(topePiloto())}; gastado: ${usdTexto(gastado)}): no se manda nada más.`; break; }
         if (cobradosPiloto() >= PP.TOPE_PEDIDOS) { terminado = false; PIL.error = `Se llegó al tope de pedidos del piloto (${miles(PP.TOPE_PEDIDOS)}): no se manda nada más.`; break; }
         let imagenes;
-        try { imagenes = await imagenesPiloto(it); }
+        // El mismo expediente con el otro modelo, enseguida: las mismas imágenes, sin volver a leer el disco.
+        try { imagenes = k.ultimas && k.ultimas.clave === it.clave && k.ultimas.enviar === it.enviar.join() ? k.ultimas.imagenes : await imagenesPiloto(it); }
         catch (e) { terminado = false; PIL.error = 'Se pausó: ' + String(e.message).replace(/«Ver la página»/g, '«Seguir»'); break; }
         // Antes de mandar se anota: si se corta, se sabe que pudo haberse cobrado (se manda una sola vez más).
         const intentos = ((previo && previo.intentos) || 0) + 1, t0 = performance.now();
-        const base = { clase: it.clase, expediente: it.expediente, clave: it.clave, paginas: it.enviar, modelo: k.modelo, intentos, v: PP.VERSION_PILOTO,
+        k.ultimas = { clave: it.clave, enviar: it.enviar.join(), imagenes };
+        const base = { clase: it.clase, expediente: it.expediente, clave: it.clave, paginas: it.enviar, modelo: it.modelo, intentos, v: PP.VERSION_PILOTO, compara: !!it.compara,
           esfuerzo: PP.ESFUERZO_PILOTO, pensamiento: PP.pensamientoDe(it) };
         await guardarPedido(it.id, Object.assign({ estado: 'enviado' }, base));
         let data;
@@ -3651,7 +3660,7 @@
         const x = PP.interpretar(it.clase, data, it, depsPiloto()), u = data.usage || {};
         const uso = { input_tokens: u.input_tokens || 0, output_tokens: u.output_tokens || 0, cache_read_input_tokens: u.cache_read_input_tokens || 0, cache_creation_input_tokens: u.cache_creation_input_tokens || 0 };
         await guardarPedido(it.id, Object.assign({}, base, { estado: x.falla ? 'falla' : 'respondido', falla: x.falla || undefined, lectura: x.lectura || null, util: !!x.util,
-          uso, usd: PP.costoDeUso(uso, data.model && PP.precioDe(data.model) ? data.model : k.modelo), stop: data.stop_reason || null, ms: Math.round(performance.now() - t0) }));
+          uso, usd: PP.costoDeUso(uso, data.model && PP.precioDe(data.model) ? data.model : it.modelo), stop: data.stop_reason || null, ms: Math.round(performance.now() - t0) }));
         avisarDisco(true);
       }
       if (terminado && !k.parar) PIL.mensaje = 'Terminó el piloto: el informe está abajo y en el resumen para el chat (punto 17).';
@@ -3668,14 +3677,15 @@
   /** El pedido de cada clase: las imágenes, las instrucciones que le tocan y el máximo de la respuesta. */
   function cuerpoPiloto(it, imagenes, k) {
     const T = window.PierriTomos, PP = window.PierriPiloto, max = PP.MAX_TOKENS[it.clase];
-    const op = { esfuerzo: PP.ESFUERZO_PILOTO, pensamiento: PP.pensamientoDe(it) };
+    // En las tres clases, al final, los indicios por requisito (PEDIDO_INDICIOS): sin decidir nada.
+    const op = { esfuerzo: PP.ESFUERZO_PILOTO, pensamiento: PP.pensamientoDe(it) }, ind = '\n\n' + PP.PEDIDO_INDICIOS;
     if (it.clase === 'res' || it.clase === 'control') {
       const i = k.c.instrucciones;
-      return T.cuerpoImagenes(imagenes, k.modelo, i.prompt_sistema, i.prompt_usuario + '\n\n' + T.AGREGADO_VENTANA, max, op);
+      return T.cuerpoImagenes(imagenes, it.modelo, i.prompt_sistema, i.prompt_usuario + '\n\n' + T.AGREGADO_VENTANA + ind, max, op);
     }
-    if (it.clase === 'ddjj') return T.cuerpoImagenes(imagenes, k.modelo, T.PEDIDO_DDJJ.sistema, T.PEDIDO_DDJJ.usuario, max, op);
+    if (it.clase === 'ddjj') return T.cuerpoImagenes(imagenes, it.modelo, T.PEDIDO_DDJJ.sistema, T.PEDIDO_DDJJ.usuario + ind, max, op);
     const r = window.PierriDocumentos.pedidoResto();
-    return T.cuerpoImagenes(imagenes, k.modelo, r.sistema, r.usuario, max, op);
+    return T.cuerpoImagenes(imagenes, it.modelo, r.sistema, r.usuario + ind, max, op);
   }
   /**
    * Las páginas del item, leídas del disco en esta computadora y dibujadas con pdf.js como JPEG, al tope de tokens del
@@ -3739,11 +3749,17 @@
   }
   /** Para la ficha (pestaña Índice): lo leído con IA en el piloto de un expediente, con su página. Sin controlar. */
   function iaDeExpediente(canon) {
-    const D = window.PierriDocumentos, out = [];
+    const D = window.PierriDocumentos, PP = window.PierriPiloto, out = [];
     for (const x of Object.values(pedidosPiloto())) {
-      if (!x || x.expediente !== canon || x.estado !== 'respondido' || !x.util || !x.lectura) continue;
-      const L = x.lectura, primera = (x.paginas || [])[0];
-      if (x.clase === 'res' || x.clase === 'control') out.push({ clase: x.clase, pagina: L.pagina != null ? L.pagina : primera, texto: `Resolución: posesión desde ${L.mostrar}` });
+      if (!x || x.expediente !== canon || x.estado !== 'respondido' || !x.lectura) continue;
+      const L = x.lectura, primera = (x.paginas || [])[0], de = x.compara ? ' (Sonnet 5.5, para comparar)' : '';
+      // Los indicios por requisito de cada página (sin decidir nada), uno por renglón de página.
+      const porPagina = new Map();
+      for (const y of L.indicios || []) { if (!porPagina.has(y.pagina)) porPagina.set(y.pagina, []); porPagina.get(y.pagina).push(y); }
+      for (const [pagina, ys] of porPagina) out.push({ clase: x.clase, pagina, indicio: true,
+        texto: `Indicios${de}: ` + ys.map(y => `${(PP.REQUISITO[y.requisito] || {}).nombre || y.requisito} (${PP.SENTIDOS[y.sentido] || y.sentido}${y.fecha ? ', ' + String(y.fecha).split('-').reverse().join('/') : ''})`).join(' · ') });
+      if (!x.util) continue;
+      if (x.clase === 'res' || x.clase === 'control') out.push({ clase: x.clase, pagina: L.pagina != null ? L.pagina : primera, texto: `Resolución${de}: posesión desde ${L.mostrar}` });
       else if (x.clase === 'ddjj') out.push({ clase: x.clase, pagina: L.pagina != null ? L.pagina : primera, texto: `Declaración jurada: dice poseer desde ${L.mostrar}` });
       else for (const y of (L.paginas || []).slice(0, 12)) {
         if (y.t === 'NO_IDENTIFICADO' && !y.f.length) continue;
