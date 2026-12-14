@@ -103,7 +103,14 @@ function sinNavegador() {
   control('la imagen de una página no pasa el tope del diseño (1.568 tokens, 1.568 px de lado)', PP.tokensImagen(w, h) <= 1568 && PP.tokensImagen(w2, h2) <= 1568 && Math.max(w, h, w2, h2) <= 1568 && w > 850,
     `A4 ${w}×${h} (${PP.tokensImagen(w, h)} tokens) · oficio ${w2}×${h2}`);
   const u = PP.costoDeUso({ input_tokens: 1e6, output_tokens: 1e5, cache_read_input_tokens: 1e6, cache_creation_input_tokens: 1e6 }, T.MODELO_POR_DEFECTO);
-  control('el costo sale del usage con los precios del modelo que usa el sistema (Haiku 4.5: 1 y 5 por millón; caché 0,1 y 1,25)', Math.abs(u - (1 + 0.5 + 0.1 + 1.25)) < 1e-9 && PP.costoDeUso({ input_tokens: 5 }, 'modelo-sin-precio') === 0, String(u));
+  const u5 = PP.costoDeUso({ input_tokens: 1e5, output_tokens: 1e5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, PP.MODELO_PILOTO);
+  const u5l = PP.costoDeUso({ input_tokens: 2e5, output_tokens: 1e5 }, PP.MODELO_PILOTO);
+  control('el piloto usa Haiku 5.5 (el mismo que pierri_tomos.js para el disco) y el costo sale del usage: 0,10 y 0,50 por millón (0,50 y 2,50 con más de 100.000 de entrada); Haiku 4.5, 1 y 5',
+    PP.MODELO_PILOTO === 'claude-haiku-5-5' && T.MODELO_DISCO === PP.MODELO_PILOTO && Math.abs(u5 - (0.01 + 0.05)) < 1e-12 && Math.abs(u5l - (0.1 + 0.25)) < 1e-12
+    && Math.abs(u - (1 + 0.5 + 0.1 + 1.25)) < 1e-9 && PP.costoDeUso({ input_tokens: 5 }, 'modelo-sin-precio') === 0, `${u5} · ${u5l} · ${u}`);
+  const c5 = T.cuerpoImagenes(['eA=='], PP.MODELO_PILOTO, 's', 'u', 100, { esfuerzo: 'low', pensamiento: 'apagado' }), c4 = T.cuerpoModelo('eA==', T.MODELO_POR_DEFECTO, 's', 'u');
+  control('el pedido de Haiku 5.5 va sin temperature, con esfuerzo bajo y el pensamiento pedido; el de los PDF cargados (Haiku 4.5) sigue igual',
+    !('temperature' in c5) && c5.output_config.effort === 'low' && c5.thinking.type === 'disabled' && c4.temperature === 0 && !c4.output_config && !c4.thinking, JSON.stringify(Object.assign({}, c5, { messages: undefined, system: undefined })));
   const inf = PP.informePiloto([{ id: 'res|x', clase: 'res', clave: 'x', enviar: [1, 2] }, { id: 'control|y', clase: 'control', clave: 'y', enviar: [3], textoFecha: '1990-03-12' }],
     { 'res|x': { estado: 'respondido', util: true, lectura: { fecha: '1990-01-01' }, uso: { input_tokens: 3100, output_tokens: 300 }, usd: 0.0046 },
       'control|y': { estado: 'respondido', util: true, lectura: { fecha: '1990-03-12' }, uso: { input_tokens: 1600, output_tokens: 300 }, usd: 0.0031 } },
@@ -166,7 +173,8 @@ async function main() {
       const imagenes = cont.filter(c => c.type === 'image'), tipos = [...new Set(cont.map(c => c.type))];
       const clase = sistema.includes(MARCA) ? 'resctl' : sistema === SIS_DDJJ ? 'ddjj' : sistema === SIS_RESTO ? 'resto' : 'otra';
       const ped = { clase, modelo: b.model, tipos, n: imagenes.length, medias: [...new Set(imagenes.map(c => c.source.media_type))],
-        dims: imagenes.map(c => dimsJPEG(Buffer.from(c.source.data, 'base64'))), usuario: cont.filter(c => c.type === 'text').map(c => c.text).join('\n'), estado: null };
+        dims: imagenes.map(c => dimsJPEG(Buffer.from(c.source.data, 'base64'))), mensajes: b.messages.map(m => m.role), esfuerzo: b.output_config && b.output_config.effort,
+        pensamiento: b.thinking ? b.thinking.type + (b.thinking.budget_tokens != null ? ':presupuesto' : '') : null, muestreo: ['temperature', 'top_p', 'top_k'].filter(k => k in b), usuario: cont.filter(c => c.type === 'text').map(c => c.text).join('\n'), estado: null };
       API.pedidos.push(ped);
       if (API.fallar.length) { const f = API.fallar.shift(); ped.estado = f.status; return json(f.status, f.body, f.headers); }
       let it = null, cuerpo;
@@ -339,8 +347,8 @@ async function main() {
       const paginasTot = items.reduce((a, x) => a + x.enviar.length, 0);
       control('antes de mandar, el diálogo dice cuántos expedientes, cuántas páginas y de qué clase, el costo estimado, el tope y el límite de gasto',
         dlg.texto.includes(`${items.length} expedientes`) && dlg.texto.includes(`${paginasTot.toLocaleString('es-AR')} páginas`) && dlg.filas.length === 4
-        && dlg.filas.every(r => Number(r[1]) > 0) && /Costo estimado: entre US\$ \d+,\d{2} y US\$ \d+,\d{2}, con Haiku 4\.5/.test(dlg.texto) && /Tope del piloto: US\$ 5,00/.test(dlg.texto)
-        && /límite de gasto/.test(dlg.texto) && dlg.foco === 'btnIALeer' && plan.usdMax <= 5 && plan.usdMin > 0, `${dlg.texto.slice(0, 260)} · estimado ${plan.usdMin.toFixed(3)} a ${plan.usdMax.toFixed(3)}`);
+        && dlg.filas.every(r => Number(r[1]) > 0) && /Costo estimado: entre US\$ \d+,\d{2,4} y US\$ \d+,\d{2,4}, con Haiku 5\.5/.test(dlg.texto) && /Tope del piloto: US\$ 5,00/.test(dlg.texto)
+        && /límite de gasto/.test(dlg.texto) && dlg.foco === 'btnIALeer' && plan.usdMax <= 5 && plan.usdMin > 0, `${dlg.texto.slice(-330, -110)} · estimado ${plan.usdMin.toFixed(3)} a ${plan.usdMax.toFixed(3)}`);
       await captura(pg, 'piloto_dialogo_1360_claro', '.ia-dlg');
       await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
       const cerroEsc = await pg.$eval('#iaDialogo', e => e.classList.contains('oculto'));
@@ -348,11 +356,11 @@ async function main() {
       control('«Cancelar» y Esc cierran el diálogo sin mandar nada', cerroEsc && await pg.$eval('#iaDialogo', e => e.classList.contains('oculto')) && !API.pedidos.length);
 
       // 5. El tope de costo: con uno chico, se para solo antes de pasarlo.
-      await pg.evaluate(() => { window.__pilotoPrueba.tope = 0.06; });
+      await pg.evaluate(() => { window.__pilotoPrueba.tope = 0.008; });
       await leerPiloto(pg); await quieto(pg);
       f = await foto(pg);
       const conTope = f.piloto;
-      control('con el tope chico, se para solo antes de pasarlo, y lo dice', /Se llegó al tope del piloto/.test(conTope.error) && conTope.gastado <= 0.06 && conTope.hechos >= 1 && conTope.hechos < items.length
+      control('con el tope chico, se para solo antes de pasarlo, y lo dice', /Se llegó al tope del piloto/.test(conTope.error) && conTope.gastado <= 0.008 && conTope.hechos >= 1 && conTope.hechos < items.length
         && API.respuestas.length === conTope.hechos, `${conTope.hechos} leídos · gastado US$ ${conTope.gastado.toFixed(4)} · ${conTope.error}`);
 
       // 6. Pausar y seguir.
@@ -402,10 +410,14 @@ async function main() {
       const imgs = API.respuestas.filter(p => !p.colgado).map(p => p.n).sort((a, b) => a - b).join(), espera = items.map(x => x.enviar.length).sort((a, b) => a - b).join();
       const tope = API.pedidos.every(p => p.dims.every(d => d && d.ancho * d.alto / 750 <= 1568 && Math.max(d.ancho, d.alto) <= 1568));
       control('a la API llegaron solo imágenes JPEG, al tope de tokens, con las instrucciones de su clase: tantas como páginas de cada expediente, y nada más',
-        imgs === espera && tope && API.pedidos.every(p => p.tipos.every(t => ['text', 'image'].includes(t)) && p.medias.join() === 'image/jpeg' && p.clase !== 'otra' && p.modelo === T.MODELO_POR_DEFECTO)
+        imgs === espera && tope && API.pedidos.every(p => p.tipos.every(t => ['text', 'image'].includes(t)) && p.medias.join() === 'image/jpeg' && p.clase !== 'otra')
         && API.pedidos.filter(p => p.clase === 'resctl').every(p => p.usuario.includes('_hay_resolucion')), `imágenes por pedido ${imgs} · esperadas ${espera}`);
-      const sinPrecio = API.respuestas.filter(p => !p.colgado).reduce((a, p) => a + PP.costoDeUso(p.usage, T.MODELO_POR_DEFECTO), 0);
-      control('lo gastado es lo que cobró la API por usage (sin el pedido que no llegó)', Math.abs(f.piloto.gastado - sinPrecio) < 1e-9, `US$ ${f.piloto.gastado.toFixed(4)} · esperado ${sinPrecio.toFixed(4)}`);
+      const pens = new Set(API.pedidos.map(p => p.pensamiento));
+      control('cada pedido lleva model claude-haiku-5-5, esfuerzo bajo, el pensamiento apagado o adaptativo (sin presupuesto), sin temperature/top_p/top_k y sin prefill (un solo mensaje, del usuario)',
+        API.pedidos.every(p => p.modelo === 'claude-haiku-5-5' && p.esfuerzo === 'low' && ['disabled', 'adaptive'].includes(p.pensamiento) && !p.muestreo.length && p.mensajes.join() === 'user')
+        && pens.has('disabled') && pens.has('adaptive'), [...pens].join(', '));
+      const sinPrecio = API.respuestas.filter(p => !p.colgado).reduce((a, p) => a + (p.usage.input_tokens * 0.10 + p.usage.output_tokens * 0.50) / 1e6, 0);
+      control('lo gastado es lo que cobró la API por usage, a 0,10 y 0,50 por millón (sin el pedido que no llegó)', Math.abs(f.piloto.gastado - sinPrecio) < 1e-9, `US$ ${f.piloto.gastado.toFixed(4)} · esperado ${sinPrecio.toFixed(4)}`);
       const sin2 = API.pedidos.length;
       await pg.click('#btnIACorrer'); await pg.waitForTimeout(600);
       control('con todo leído, «Leer el piloto» no manda nada', /ya está leído/.test(await aviso(pg)) && API.pedidos.length === sin2);
@@ -415,7 +427,8 @@ async function main() {
       control('el informe en la caja: por clase, el total con lo que cobró la API, lo proyectado, la fecha y el control contra el texto, y las fallas',
         await pg.$eval('#discoIAInforme', e => !e.classList.contains('oculto')) && inf.some(l => /^Total: .* US\$ \d/.test(l)) && inf.some(l => /^Proyectado a la corrida entera/.test(l))
         && inf.some(l => /^Resoluciones: con la fecha de posesión \d+ de \d+ · la ventana no tenía la resolución: 1 · .*respuesta inválida: 1/.test(l))
-        && inf.some(l => /^Control contra el texto: comparadas \d+ · misma fecha de posesión \d+/.test(l)) && inf.some(l => /^Declaraciones juradas: con la fecha de posesión \d+ de \d+/.test(l)),
+        && inf.some(l => /^Control contra el texto: comparadas \d+ · misma fecha de posesión \d+/.test(l)) && inf.some(l => /^Declaraciones juradas: con la fecha de posesión \d+ de \d+/.test(l))
+        && inf.some(l => /^Esfuerzo bajo · pensamiento apagado: \d+ pedidos .* · adaptativo: \d+ pedidos/.test(l)) && inf.some(l => /modelo: Haiku 5\.5/.test(l)),
         inf.slice(0, 4).join(' | '));
       await esperar(pg, () => { const s = window.PIERRI_WEB.disco.foto().sistema; return s.estado === 'listo' && !s.otros.includes('piloto'); }, null, 120000);
       const base = await pg.evaluate(() => new Promise((ok, mal) => {

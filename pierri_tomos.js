@@ -544,10 +544,32 @@
 
   // ───────────────────────────── Carril modelo: lo que no depende de Node ─────────────────────────────
   const MODELO_POR_DEFECTO = 'claude-haiku-4-5-20251001';
+  // La lectura con IA del disco (el piloto y lo que venga): Haiku 5.5, con el que se proyectó el presupuesto aprobado
+  // (docs/DISENO_embudo_disco.md §3.10 y §5). Los PDF cargados y el kit siguen con MODELO_POR_DEFECTO.
+  const MODELO_DISCO = 'claude-haiku-5-5';
+  /*
+   * Los modelos de la generación 5 (Haiku 5.5 y los demás) rechazan con 400 una temperatura distinta de la de fábrica (y
+   * top_p, top_k), el prefill y el presupuesto de pensamiento (budget_tokens): piensan solos (adaptive) y se regulan con
+   * el esfuerzo (output_config.effort; el de fábrica de Haiku 5.5 es medium). Para sacar datos de una página va «low»; el
+   * pensamiento se puede apagar ({type: 'disabled'}, aceptado con esfuerzo high o menos) y se cobra como salida. Ningún
+   * pedido de este sistema usa prefill ni tool_choice. Haiku 4.5 y Sonnet 4.6 siguen con temperature 0, como siempre.
+   */
+  const RE_GENERACION_5 = /^claude-(?:haiku|sonnet|opus)-5(?:-|$)|^claude-(?:fable|mythos)-/;
+  /**
+   * Lo que va en el pedido según el modelo: temperature 0 (los anteriores) o el esfuerzo y, si se pide, el pensamiento
+   * (los de la generación 5). o: { esfuerzo: 'low'|'medium'|'high', pensamiento: 'apagado'|'adaptativo' }.
+   */
+  function parametrosModelo(modelo, o) {
+    if (!RE_GENERACION_5.test(String(modelo || ''))) return { temperature: 0 };
+    const x = { output_config: { effort: (o && o.esfuerzo) || 'low' } };
+    if (o && o.pensamiento === 'apagado') x.thinking = { type: 'disabled' };
+    else if (o && o.pensamiento === 'adaptativo') x.thinking = { type: 'adaptive' };
+    return x;
+  }
   /** El pedido a la API de Anthropic para leer una resolución en PDF (base64): el mismo en el kit y en la web. */
   function cuerpoModelo(datosB64, modelo, sistema, usuario) {
     return {
-      model: modelo || MODELO_POR_DEFECTO, max_tokens: 3000, temperature: 0,
+      model: modelo || MODELO_POR_DEFECTO, max_tokens: 3000, ...parametrosModelo(modelo || MODELO_POR_DEFECTO),
       system: [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: [
         { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: datosB64 } },
@@ -624,9 +646,10 @@
   // ───────────────────────────── El piloto con IA del disco (pierri_piloto.js) ─────────────────────────────
   /**
    * El pedido con las páginas dibujadas como imágenes JPEG (base64), en el orden del expediente, cada una precedida por su
-   * número («Imagen 3 de 8»): el mismo modelo, las mismas instrucciones con caché y la misma temperatura que cuerpoModelo.
+   * número («Imagen 3 de 8»), con las instrucciones con caché y los parámetros del modelo (parametrosModelo; opciones:
+   * el esfuerzo y el pensamiento).
    */
-  function cuerpoImagenes(imagenes, modelo, sistema, usuario, maxTokens) {
+  function cuerpoImagenes(imagenes, modelo, sistema, usuario, maxTokens, opciones) {
     const contenido = [];
     (imagenes || []).forEach((datos, i) => {
       contenido.push({ type: 'text', text: `Imagen ${i + 1} de ${imagenes.length}` });
@@ -634,7 +657,7 @@
     });
     contenido.push({ type: 'text', text: usuario });
     return {
-      model: modelo || MODELO_POR_DEFECTO, max_tokens: maxTokens || 3000, temperature: 0,
+      model: modelo || MODELO_DISCO, max_tokens: maxTokens || 3000, ...parametrosModelo(modelo || MODELO_DISCO, opciones),
       system: [{ type: 'text', text: sistema, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: contenido }],
     };
@@ -664,7 +687,7 @@
   function nombreControlDe(r) { return r.tomo ? (r.tomo.expedienteVisto ? `documento_${r.tomo.expedienteVisto.replace('/', '-')}_tomo.pdf` : r.archivo) : r.archivo; }
 
   return { textoDeItems, MODELO_POR_DEFECTO, cuerpoModelo, respuestaModelo, tokensDe, motivoModelo, fusionar, nombreControlDe,
-    cuerpoImagenes,
+    cuerpoImagenes, parametrosModelo, MODELO_DISCO,
     // Una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     AGREGADO_VENTANA,
     PEDIDO_DDJJ,

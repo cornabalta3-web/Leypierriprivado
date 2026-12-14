@@ -69,7 +69,9 @@
   const CLAVE_TOKEN = 'pierri_web_token';
   // La clave de API de Anthropic, como el token: solo en esta computadora y cifrada con la contraseña del administrador.
   const CLAVE_API = 'pierri_web_clave_api', CLAVE_MODELO = 'pierri_web_modelo';
-  const MODELOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6'];
+  // Haiku 5.5 es el de la lectura con IA del disco (el piloto: MODELO_PILOTO de pierri_piloto.js); el botón de los PDF
+  // cargados sigue con el que se elige en Configuración (de fábrica, Haiku 4.5).
+  const MODELOS = ['claude-haiku-4-5-20251001', 'claude-sonnet-4-6', 'claude-haiku-5-5'];
   const LOTE_MODELO = 15;   // resoluciones por cada guardado al completar con el modelo
   const REPO = window.PIERRI_WEB_REPO || repoDesdeDireccion();
   const RAMA_PDF = REPO.ramaPdf || 'pdf';
@@ -3447,7 +3449,7 @@
   const topePiloto = () => (pilotoPrueba().tope > 0 ? pilotoPrueba().tope : window.PierriPiloto.TOPE_USD);
   const depsPiloto = () => ({ D: window.PierriDisco, Dc: window.PierriDocumentos, P: window.PierriCore });
   const pedidosPiloto = () => { const x = DISCO.ajustes.piloto; return x && x.pedidos && typeof x.pedidos === 'object' ? x.pedidos : {}; };
-  const usdTexto = n => 'US$ ' + (Number(n) || 0).toFixed(2).replace('.', ',');
+  const usdTexto = n => 'US$ ' + (Number(n) || 0).toFixed(n > 0 && n < 0.1 ? 4 : 2).replace('.', ',');   // con Haiku 5.5, centavos de centavo
   const RANGO_PEDIDO = { pendiente: 0, enviado: 1, falla: 2, respondido: 3 };
   /** Los pedidos de dos lados: de cada uno, el más avanzado (respondido le gana a enviado) y, si empatan, el más reciente. */
   function juntarPiloto(a, b) {
@@ -3482,7 +3484,7 @@
   /** Lo que miden las instrucciones de cada clase, en tokens (aproximado: para estimar y para el tope). */
   function tokensInstrucciones(c) {
     const T = window.PierriTomos, i = (c && c.instrucciones) || {}, r = window.PierriDocumentos.pedidoResto();
-    const t = x => Math.ceil(String(x || '').length / 3.2) + 20;
+    const t = x => Math.ceil(String(x || '').length / 2.5) + 20;   // con el tokenizador de Haiku 5.5, que cuenta más
     const res = t(i.prompt_sistema) + t(i.prompt_usuario) + t(T.AGREGADO_VENTANA);
     return { res, control: res, ddjj: t(T.PEDIDO_DDJJ.sistema) + t(T.PEDIDO_DDJJ.usuario), resto: t(r.sistema) + t(r.usuario) };
   }
@@ -3514,7 +3516,7 @@
     const P = window.PierriCore, cfg = cfgDe(CACHE || {});
     const ladoDe = f => { const e = P.evaluarElegibilidad(P.parseFecha(f), cfg).estado; return e === 'SIN_DATO' ? null : e; };
     const total = (unidadesListadas() || []).length;
-    return window.PierriPiloto.informePiloto(m.items, pedidosPiloto(), { modelo: modeloElegido(), ladoDe, elegibles: m.elegibles, paginasResto: m.paginasResto,
+    return window.PierriPiloto.informePiloto(m.items, pedidosPiloto(), { modelo: window.PierriPiloto.MODELO_PILOTO, ladoDe, elegibles: m.elegibles, paginasResto: m.paginasResto,
       escala: total > m.expedientes ? total / Math.max(1, m.expedientes) : 1 });
   }
   /** Los casos del grupo J de «Revisar a ojo» (vacío sin nada leído con IA). */
@@ -3558,7 +3560,7 @@
   async function planPiloto() {
     const s = exigir('administrar');
     if (!(await asegurarBaseDisco(s, false)) || !DISCO.registros.size) throw new Error('Primero mirá el disco (los pasos 1 a 3).');
-    const c = await cacheDatos(s), m = await muestraPilotoAhora(s), modelo = modeloElegido();
+    const c = await cacheDatos(s), m = await muestraPilotoAhora(s), modelo = window.PierriPiloto.MODELO_PILOTO;
     const e = window.PierriPiloto.estimarPiloto(m.items, modelo, tokensInstrucciones(c), pedidosPiloto());
     return Object.assign(e, { conClave: !!s.claveApi, conInstrucciones: !!(c.instrucciones && c.instrucciones.prompt_sistema), gastado: gastadoPiloto(),
       tope: topePiloto(), elegibles: m.elegibles, nombres: window.PierriPiloto.NOMBRE_CLASE });
@@ -3578,7 +3580,7 @@
     if (!(await asegurarBaseDisco(s, false)) || !DISCO.registros.size) throw new Error('Primero mirá el disco (los pasos 1 a 3).');
     const c = await cacheDatos(s);
     if (!c.instrucciones || !c.instrucciones.prompt_sistema) throw new Error('Faltan las instrucciones de la IA: cargalas una vez en Configuración.');
-    const modelo = modeloElegido();
+    const modelo = window.PierriPiloto.MODELO_PILOTO;
     if (!window.PierriPiloto.precioDe(modelo)) throw new Error('El modelo elegido no tiene precio en el sistema: sin poder calcular el gasto, el piloto no arranca.');
     const soltar = await tomarCandado();
     let arrancada = false;
@@ -3623,7 +3625,8 @@
         catch (e) { terminado = false; PIL.error = 'Se pausó: ' + String(e.message).replace(/«Ver la página»/g, '«Seguir»'); break; }
         // Antes de mandar se anota: si se corta, se sabe que pudo haberse cobrado (se manda una sola vez más).
         const intentos = ((previo && previo.intentos) || 0) + 1, t0 = performance.now();
-        const base = { clase: it.clase, expediente: it.expediente, clave: it.clave, paginas: it.enviar, modelo: k.modelo, intentos, v: PP.VERSION_PILOTO };
+        const base = { clase: it.clase, expediente: it.expediente, clave: it.clave, paginas: it.enviar, modelo: k.modelo, intentos, v: PP.VERSION_PILOTO,
+          esfuerzo: PP.ESFUERZO_PILOTO, pensamiento: PP.pensamientoDe(it) };
         await guardarPedido(it.id, Object.assign({ estado: 'enviado' }, base));
         let data;
         try { data = await llamarPiloto(cuerpoPiloto(it, imagenes, k), k); }
@@ -3657,13 +3660,14 @@
   /** El pedido de cada clase: las imágenes, las instrucciones que le tocan y el máximo de la respuesta. */
   function cuerpoPiloto(it, imagenes, k) {
     const T = window.PierriTomos, PP = window.PierriPiloto, max = PP.MAX_TOKENS[it.clase];
+    const op = { esfuerzo: PP.ESFUERZO_PILOTO, pensamiento: PP.pensamientoDe(it) };
     if (it.clase === 'res' || it.clase === 'control') {
       const i = k.c.instrucciones;
-      return T.cuerpoImagenes(imagenes, k.modelo, i.prompt_sistema, i.prompt_usuario + '\n\n' + T.AGREGADO_VENTANA, max);
+      return T.cuerpoImagenes(imagenes, k.modelo, i.prompt_sistema, i.prompt_usuario + '\n\n' + T.AGREGADO_VENTANA, max, op);
     }
-    if (it.clase === 'ddjj') return T.cuerpoImagenes(imagenes, k.modelo, T.PEDIDO_DDJJ.sistema, T.PEDIDO_DDJJ.usuario, max);
+    if (it.clase === 'ddjj') return T.cuerpoImagenes(imagenes, k.modelo, T.PEDIDO_DDJJ.sistema, T.PEDIDO_DDJJ.usuario, max, op);
     const r = window.PierriDocumentos.pedidoResto();
-    return T.cuerpoImagenes(imagenes, k.modelo, r.sistema, r.usuario, max);
+    return T.cuerpoImagenes(imagenes, k.modelo, r.sistema, r.usuario, max, op);
   }
   /**
    * Las páginas del item, leídas del disco en esta computadora y dibujadas con pdf.js como JPEG, al tope de tokens del

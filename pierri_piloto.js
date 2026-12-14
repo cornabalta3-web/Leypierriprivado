@@ -52,12 +52,23 @@
   const TOKENS_IMAGEN = 1568;
   const LADO_MAXIMO = 1568;
   const CALIDAD_JPEG = 0.8;
-  const MAX_TOKENS = { res: 3000, control: 3000, ddjj: 1200, resto: 3000 };
-  // Lo que se espera que conteste cada pedido, para estimar (el piloto lo mide): [mínimo, máximo].
-  const SALIDA = { res: [300, 1500], control: [300, 1500], ddjj: [100, 600], resto: [60, 200] };   // resto: por página
-  // Precios por millón de tokens, del uso directo de la API (about-claude/pricing, 14/12/2026). Solo los modelos que
-  // ofrece el sistema (MODELOS de pierri_web.js): sin precio, el piloto no arranca (el gasto estimado nunca da cero).
+  // El modelo del piloto (y de la lectura con IA del disco): Haiku 5.5, el de la proyección del presupuesto (MODELO_DISCO de
+  // pierri_tomos.js; la prueba controla que sean el mismo). Con esfuerzo «low»; el pensamiento, apagado en la mitad de la
+  // muestra y adaptativo en la otra (pensamientoDe, fijo por expediente), para medir cuál conviene.
+  const MODELO_PILOTO = 'claude-haiku-5-5';
+  const ESFUERZO_PILOTO = 'low';
+  // Con lugar para el pensamiento, que cuenta dentro de max_tokens.
+  const MAX_TOKENS = { res: 6000, control: 6000, ddjj: 2000, resto: 4000 };
+  // Lo que se espera que conteste cada pedido, con el pensamiento, para estimar (el piloto lo mide): [mínimo, máximo].
+  const SALIDA = { res: [300, 3000], control: [300, 3000], ddjj: [100, 1200], resto: [60, 300] };   // resto: por página
+  // Precios por millón de tokens, del uso directo de la API (about-claude/pricing; la tabla de modelos de la guía de la
+  // API, 03/11/2026). Solo los modelos que ofrece el sistema (MODELOS de pierri_web.js): sin precio, el piloto no arranca
+  // (el gasto estimado nunca da cero). Haiku 5.5 cobra otra tarifa a todo el pedido si la entrada pasa de 100.000 tokens
+  // (largo); los pedidos del piloto no llegan (12 páginas son unos 20.000).
   const PRECIOS_MODELO = Object.freeze({
+    'claude-haiku-5-5': { nombre: 'Haiku 5.5', entrada: 0.10, salida: 0.50, cache_lectura: 0.01, cache_escritura: 0.125,
+      largo: { desde: 100000, entrada: 0.50, salida: 2.50, cache_lectura: 0.05, cache_escritura: 0.625 } },
+    'claude-haiku-4-5': { nombre: 'Haiku 4.5', entrada: 1, salida: 5, cache_lectura: 0.1, cache_escritura: 1.25 },
     'claude-haiku-4-5-20251001': { nombre: 'Haiku 4.5', entrada: 1, salida: 5, cache_lectura: 0.1, cache_escritura: 1.25 },
     'claude-sonnet-4-6': { nombre: 'Sonnet 4.6', entrada: 3, salida: 15, cache_lectura: 0.3, cache_escritura: 3.75 },
   });
@@ -161,14 +172,16 @@
   const precioDe = modelo => PRECIOS_MODELO[modelo] || null;
   /** Lo que cobró la API, en dólares, con su usage (entrada, salida, caché leída y escrita). */
   function costoDeUso(u, modelo) {
-    const p = precioDe(modelo); if (!p || !u) return 0;
+    let p = precioDe(modelo); if (!p || !u) return 0;
+    if (p.largo && (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) > p.largo.desde) p = p.largo;
     return ((u.input_tokens || 0) * p.entrada + (u.output_tokens || 0) * p.salida + (u.cache_read_input_tokens || 0) * p.cache_lectura
       + (u.cache_creation_input_tokens || 0) * p.cache_escritura) / 1e6;
   }
   /** Lo más que puede costar un pedido: las imágenes al tope, las instrucciones escritas en el caché y la salida entera. */
   function costoMaximo(it, modelo, instrucciones) {
-    const p = precioDe(modelo); if (!p) return Infinity;
+    let p = precioDe(modelo); if (!p) return Infinity;
     const entrada = it.enviar.length * TOKENS_IMAGEN + 30 * it.enviar.length + ((instrucciones || {})[it.clase] || 3000);
+    if (p.largo && entrada > p.largo.desde) p = p.largo;
     return (entrada * Math.max(p.entrada, p.cache_escritura) + (MAX_TOKENS[it.clase] || 3000) * p.salida) / 1e6;
   }
   /** Cuántos expedientes y páginas por clase, y lo que costaría (mínimo y máximo) con lo que ya se sabe de cada pedido. */
@@ -194,6 +207,8 @@
     return Math.min(Math.sqrt(TOKENS_IMAGEN * 750 / (a * b)), LADO_MAXIMO / Math.max(a, b)) * 0.995;
   }
   const tokensImagen = (ancho, alto) => Math.ceil(ancho * alto / 750);
+  /** El pensamiento de cada pedido del piloto: apagado o adaptativo, fijo por expediente (la mitad de cada clase, más o menos). */
+  const pensamientoDe = it => (fnv1a('pensamiento|' + it.id) % 2 ? 'adaptativo' : 'apagado');
 
   // ───────────────────────────── La respuesta ─────────────────────────────
   const fechaValida = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || '')) && !Number.isNaN(Date.parse(f));
@@ -298,12 +313,13 @@
     for (const k of CLASES) por[k] = nuevo();
     const tot = nuevo();
     const res = { con_fecha: 0, sin_resolucion: 0, sin_fecha: 0 }, ctl = { comparadas: 0, fecha: 0, resultado: 0, sin_fecha_ia: 0 };
+    const pens = { apagado: nuevo(), adaptativo: nuevo() };
     let pendientes = 0;
     for (const it of items || []) {
       const x = P[it.id], c = por[it.clase];
       c.expedientes++;
       if (!x || !['respondido', 'falla'].includes(x.estado)) { if (!x || x.estado !== 'respondido') pendientes++; continue; }
-      for (const o of [c, tot]) {
+      for (const o of [c, tot].concat(pens[x.pensamiento] ? [pens[x.pensamiento]] : [])) {
         o.mandados++; o.paginas += (x.paginas || it.enviar).length;
         const u = x.uso || {};
         o.entrada += u.input_tokens || 0; o.salida += u.output_tokens || 0; o.cache_lectura += u.cache_read_input_tokens || 0; o.cache_escritura += u.cache_creation_input_tokens || 0;
@@ -331,7 +347,7 @@
       proy[k] = k === 'resto' ? c.usd / Math.max(1, c.paginas) * (C.paginasResto || 0) * escala : c.usd / c.mandados * (el[k] || 0) * escala;
     }
     const proyTotal = Object.values(proy).some(v => v != null) ? Object.values(proy).reduce((a, b) => a + (b || 0), 0) : null;
-    return { por, total: tot, res, control: ctl, pendientes, proyeccion: proy, proyTotal, escala, modelo: (precioDe(C.modelo) || {}).nombre || null,
+    return { por, total: tot, pensamiento: pens, res, control: ctl, pendientes, proyeccion: proy, proyTotal, escala, modelo: (precioDe(C.modelo) || {}).nombre || null,
       tope: TOPE_USD, expedientes: (items || []).length };
   }
   const milesI = n => { const v = Math.round(Number(n) || 0), s = String(Math.abs(v)); return (v < 0 ? '−' : '') + s.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
@@ -363,6 +379,11 @@
     if (d.mandados) L.push(`- Declaraciones juradas: con la fecha de posesión ${milesI(d.utiles)} de ${milesI(d.mandados)}` + fallasTexto(d.fallas));
     const s = inf.por.resto;
     if (s.mandados) L.push(`- Páginas sin texto útil: con algo útil (el tipo o una fecha) ${milesI(s.utiles)} de ${milesI(s.mandados)} expedientes` + fallasTexto(s.fallas));
+    const pa = (inf.pensamiento || {}).apagado, pd = (inf.pensamiento || {}).adaptativo;
+    if (pa && pd && (pa.mandados || pd.mandados)) {
+      const uno = (n, c) => `${n}: ${milesI(c.mandados)} pedidos · útiles ${milesI(c.utiles)} · salida ${milesI(c.salida)} tokens · ${usd(c.usd)}`;
+      L.push(`- Esfuerzo bajo · ${uno('pensamiento apagado', pa)} · ${uno('adaptativo', pd)}`);
+    }
     if (E.revisadas) L.push(`- Revisión a ojo de lo leído con IA: el grupo J, en el punto 14`);
     L.push('- Nada de esto cambia un resultado: es una lectura sin controlar, para medir.');
     return L;
@@ -370,7 +391,9 @@
   const fallasTexto = f => { const o = Object.entries(f).filter(([, n]) => n).map(([k, n]) => `${FALLAS[k]}: ${milesI(n)}`); return o.length ? ' · ' + o.join(' · ') : ''; };
 
   return { muestraPiloto, ventanaFinal, estimarPiloto, costoMaximo, costoDeUso, escalaImagen, tokensImagen, interpretar, casosJ, informePiloto, lineasInforme,
-    precioDe, fechaDeIA,
+    precioDe, fechaDeIA, pensamientoDe,
+    MODELO_PILOTO,
+    ESFUERZO_PILOTO,
     // Las constantes, una por renglón (el barrido de armar_web.js).
     VERSION_PILOTO,
     CUPOS_PILOTO,

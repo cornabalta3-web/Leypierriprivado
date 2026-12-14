@@ -4049,7 +4049,7 @@ const todoMiradoDisco = f => f.modo === 'todo' && f.total > 0 && f.hechos >= f.t
  * El piloto de la lectura con IA (pierri_piloto.js): cuántos de la muestra fija se leyeron, lo gastado contra el tope,
  * «Leer el piloto (N expedientes)» / «Seguir» / «Pausar» y el informe (solo cifras). Se ve con algo mirado.
  */
-const usdTab = n => 'US$ ' + (Number(n) || 0).toFixed(2).replace('.', ',');
+const usdTab = n => 'US$ ' + (Number(n) || 0).toFixed(n > 0 && n < 0.1 ? 4 : 2).replace('.', ',');   // con Haiku 5.5, centavos de centavo
 function pintarIADisco(f, ocupado, otra){
   const p = f.piloto, box = $('discoIA');
   const ver = !!(p && f.mirados) && !otra;
