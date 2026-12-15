@@ -70,6 +70,7 @@ function reglas() {
   controlar(T.cortarTomo(pags, '0535-123456/2020', { modo: 'expediente' }).unidades.length === 0, 'en modo expediente, sin resolución no hay unidades');
   casosDeLaRevision();
   suspensiones();
+  emplazamientos();
 }
 /**
  * La resolución que SUSPENDE el trámite y el emplazamiento (12/12): textos inventados, con el OCR sucio (sin tildes,
@@ -111,6 +112,41 @@ function suspensiones() {
   p = fojas(20); p[12] = 'VISTO: El expediente de referencia. ' + empl;
   c = T.cortarTomo(p, E, { modo: 'expediente' });
   controlar(c.unidades.length === 0, `tampoco con un VISTO arriba (${JSON.stringify(desde1(c.unidades))})`);
+}
+/**
+ * El emplazamiento bajo apercibimiento de archivo (la marca EMPLAZA, disco-7): en una cédula que lo transcribe, suelto (la
+ * providencia), en una resolución de trámite que emplaza, y partido entre dos fojas. La que ordena la inscripción y cuenta
+ * en los considerandos que hubo un emplazamiento no lo es. Textos inventados, con el OCR sucio.
+ */
+function emplazamientos() {
+  const E = '0999-430001/2004', M = T.MARCAS;
+  const R = 'Relleno de un expediente inventado con palabras comunes que se repiten para que la foja tenga texto util. ';
+  const fojas = n => Array.from({ length: n }, (_, i) => `Foja ${i}. Expte. N° ${E}. Informe del area tecnica sobre el estado del tramite. ` + R.repeat(3));
+  const ced = `CEDULA DE NOTlFICACION — UNIDAD EJECUTORA — SEÑOR/RA: PRUEBA ANA — DOMICILIO: Pasaje Falso 2 — Se hace saber a Ud. Que en el expediente caratulado: Nro. ${E} `
+    + 'Se ha dictado la siguiente resolucion: Cordoba, 30 de Abril de 2014. Advirtiendo el proveyente que no se acredito la antiguedad, previo a proseguir el presente tramite se '
+    + 'EMPLAZA al rogante para que en el termino de 20 dias acompañe documentacion. Todo bajo apercibimiento de archivo de las actuaciones. Notifiquese. ' + R;
+  const prov = `Ref. Expte. N° ${E}. Advirtiendo el proveyente que falta el plano, EMPLACESE al rogante para que en diez dias lo acompañe, bajo apercibimiento de archivo. Notifiquese. ` + R;
+  const deTramite = `RESOLUCION N° 77 VISTO: El expediente N° ${E}. RESUELVE: 1°.- APROBAR formalmente la presentacion. 2°.- EMPLACESE al rogante para que acompañe el plano, `
+    + 'bajo apercibimiento de archivo de las actuaciones. 3°.- PROTOCOLICESE. ' + R;
+  const ordena = `RESOLUCION N° 78 VISTO: El expediente N° ${E}. Que oportunamente se emplazo al rogante bajo apercibimiento de archivo y cumplio. RESUELVE: ARTICULO 1°.- `
+    + 'ORDENAR la inscripcion en el Registro Personal de Poseedores. ARTICULO 2°.- PROTOCOLICESE. ' + R;
+  let p = fojas(20); p[19] = ced;
+  let c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(c.marcas[19] & M.EMPLAZA && c.marcas[19] & M.CEDULA && c.unidades.length === 0 && c.cedulas.some(u => u.desde === 19) && !c.marcas.slice(0, 19).some(m => m & M.EMPLAZA),
+    `la cédula del emplazamiento («Se hace saber a Ud.»): cédula y EMPLAZA, no una resolución (${JSON.stringify(c.marcas.slice(17))})`);
+  p = fojas(20); p[18] = prov;
+  c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(c.marcas[18] & M.EMPLAZA && c.unidades.length === 0 && c.tramite.length === 0, 'la providencia suelta: EMPLAZA, no es una resolución');
+  p = fojas(20); p[15] = deTramite;
+  c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(c.marcas[15] & M.EMPLAZA && c.unidades.length === 1 && !c.unidades[0].ordena, 'la resolución de trámite que emplaza: EMPLAZA, y es una resolución que no ordena la inscripción');
+  p = fojas(20); p[15] = ordena;
+  c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(!(c.marcas[15] & M.EMPLAZA) && c.marcas[15] & M.ORDENA && c.unidades[0].ordena, 'la que ordena la inscripción y cuenta el emplazamiento: no es un emplazamiento');
+  p = fojas(20); p[17] = `Ref. Expte. N° ${E}. Previo a proseguir, EMPLACESE al rogante para que acompañe el plano. ` + R; p[18] = ''; p[19] = 'Dentro de los diez dias, bajo apercibimiento de archivo. Notifiquese. ' + R.repeat(3);
+  c = T.cortarTomo(p, E, { modo: 'expediente' });
+  controlar(!(c.marcas[17] & M.EMPLAZA) && c.marcas[19] & M.EMPLAZA, 'partido entre dos fojas, con un dorso en blanco en el medio: se marca la segunda');
+  controlar(igual(T.nombresMarcas(M.EMPLAZA | M.CEDULA), ['CEDULA', 'EMPLAZA']) && D.MARCAS_DDJJ.EMPLAZA === M.EMPLAZA, 'la marca EMPLAZA, con su nombre, la misma en pierri_disco.js');
 }
 /**
  * Lo que encontró la revisión del 06/12: páginas de un expediente sin resolución que se volvían una, y resoluciones que

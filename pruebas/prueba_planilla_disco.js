@@ -212,8 +212,8 @@ async function main() {
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.total > 0 && f.hechos === f.total && f.resumen && f.resumen.firma === f.firma; }, null, 300000);
       const regs = Object.values(await pg.evaluate(() => window.__registros));
       const conPos = regs.filter(r => r.resolucion && r.resolucion.posesion), reglas = [...new Set(regs.map(r => r.v))];
-      control('el diagnóstico mira con disco-6 y guarda la fecha solo en la resolución leída entera que evalúa la posesión',
-        reglas.join() === 'disco-6' && conPos.length === LEIDOS.length && conPos.every(r => D.hEvaluable(r.resolucion)) && regs.filter(r => r.resolucion && !r.resolucion.posesion).every(r => !D.hEvaluable(r.resolucion)),
+      control(`el diagnóstico mira con ${D.VERSION_REGLAS} y guarda la fecha solo en la resolución leída entera que evalúa la posesión`,
+        reglas.join() === D.VERSION_REGLAS && conPos.length === LEIDOS.length && conPos.every(r => D.hEvaluable(r.resolucion)) && regs.filter(r => r.resolucion && !r.resolucion.posesion).every(r => !D.hEvaluable(r.resolucion)),
         `${conPos.length} con la fecha guardada · reglas ${reglas.join(', ')}`);
 
       // 3. La Planilla: el bloque, contra la cuenta aparte.

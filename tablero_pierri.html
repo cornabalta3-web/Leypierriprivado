@@ -1612,6 +1612,7 @@ details.con-cuidado .acciones{margin-top:12px}
 <symbol id="ic-ambigua" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14"/><path d="M12 17h.01"/></symbol>
 <symbol id="ic-provisoria" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="ic-suspendido" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+<symbol id="ic-emplazado" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
 <symbol id="ic-subir" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/></symbol>
 <symbol id="ic-controlar" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></symbol>
 <symbol id="ic-listo" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
@@ -1949,10 +1950,10 @@ details.con-cuidado .acciones{margin-top:12px}
             <label class="casilla" for="fSinUbicar"><input type="checkbox" id="fSinUbicar"> Solo los que no están en el mapa</label>
           </div>
           <div class="caja-f caja-paso"><span class="rotulo" id="rotPaso">Próximo paso</span>
-            <div class="acciones" id="chipsPaso" role="group" aria-labelledby="rotPaso"><button class="chip" data-f="PASO_PDF">Conseguir el PDF</button><button class="chip" data-f="PASO_LEER">Leer</button><button class="chip" data-f="PASO_CONTROLAR">Controlar</button><button class="chip" data-f="PASO_PADRON">Confirmar en el Padrón</button><button class="chip" data-f="PASO_SIN_RES">Sin resolución</button><button class="chip" data-f="PASO_CERRADO" title="trámite anulado, archivado o suspendido: no se cuenta">Anulado o archivado</button><button class="chip" data-f="PASO_NADA">Sin pendientes</button></div></div>
+            <div class="acciones" id="chipsPaso" role="group" aria-labelledby="rotPaso"><button class="chip" data-f="PASO_PDF">Conseguir el PDF</button><button class="chip" data-f="PASO_LEER">Leer</button><button class="chip" data-f="PASO_CONTROLAR">Controlar</button><button class="chip" data-f="PASO_PADRON">Confirmar en el Padrón</button><button class="chip" data-f="PASO_SIN_RES">Sin resolución</button><button class="chip" data-f="PASO_CERRADO" title="trámite anulado, archivado, suspendido o emplazado sin respuesta: no se cuenta">Anulado o archivado</button><button class="chip" data-f="PASO_NADA">Sin pendientes</button></div></div>
           <div class="caja-f caja-res" id="masFiltros">
             <div class="grupo"><label for="fRes">Resolución</label><select id="fRes" title="Con resolución: leída, o registrada en la planilla de trámites o en el inventario. Sin resolución: no la registran ni la planilla ni el inventario"><option value="">Con o sin</option><option value="CON_RESOLUCION">Con resolución</option><option value="SIN_RESOLUCION">Sin resolución</option></select></div>
-            <div class="grupo"><label for="fTram">Trámite</label><select id="fTram" title="Suspendido: por la planilla de trámites o por la resolución que lo suspende. Ninguno se cuenta"><option value="">Cualquiera</option><option value="SUSPENDIDO">Suspendido</option><option value="ANULADO_ARCHIVADO">Anulado o archivado</option></select></div>
+            <div class="grupo"><label for="fTram">Trámite</label><select id="fTram" title="Suspendido: por la planilla de trámites o por la resolución que lo suspende. Emplazado, sin respuesta: en el disco, el último acto es un emplazamiento bajo apercibimiento de archivo. Ninguno se cuenta"><option value="">Cualquiera</option><option value="SUSPENDIDO">Suspendido</option><option value="EMPLAZADO" hidden>Emplazado, sin respuesta</option><option value="ANULADO_ARCHIVADO">Anulado o archivado</option></select></div>
             <div class="grupo oculto" id="grupoPvd"><label for="fPvd">Planilla contra el disco</label><select id="fPvd" title="La resolución leída por texto en el disco, sin controlar, contra la estimación de la planilla, con el criterio configurado"><option value="">Cualquiera</option><option value="CAMBIA">Cambia el resultado</option><option value="PL_ELEGIBLE">La planilla, elegible; el disco, no</option><option value="PL_NO_ELEGIBLE">La planilla, no elegible; el disco, sí</option></select></div>
             <div class="grupo"><label for="fInsc">Registro</label><select id="fInsc"><option value="">Cualquiera</option><option value="INSCRIPTA">Inscripta</option><option value="TRABADA">Provisoria u observada</option><option value="NO_FIGURA_EN_PADRON">No figura en el Padrón</option><option value="AMBIGUO">Ambigua</option><option value="SIN_RESOLUCION">Sin resolución según la planilla</option><option value="SIN">Sin cruzar</option></select></div>
             <div class="anios-f"><div class="grupo"><label for="fAnioD">Resolución: desde</label><select id="fAnioD"><option value="">—</option></select></div>
@@ -2631,16 +2632,23 @@ details.con-cuidado .acciones{margin-top:12px}
   }
   /**
    * Si el trámite no sigue: 'ANULADO' o 'ARCHIVADO' (la planilla), 'SUSPENDIDO' (la planilla, o la resolución que lo
-   * suspende) o null. No se cuenta como elegible ni como no elegible; si después hay una resolución que ordena la
-   * inscripción, manda esa (es otro registro: marcarRepetidos).
+   * suspende), 'EMPLAZADO' o null. No se cuenta como elegible ni como no elegible; si después hay una resolución que
+   * ordena la inscripción, manda esa (es otro registro: marcarRepetidos).
+   * EMPLAZADO: en el disco de SIPO, el último acto con contenido del expediente es un emplazamiento bajo apercibimiento de
+   * archivo, sin respuesta (d.emplazado, que pone la web con el diagnóstico del disco: emplazadoEn de pierri_disco.js). Solo
+   * si no hay una resolución leída que lo resuelva: vale para lo estimado con la planilla y para lo leído que no evalúa
+   * nada (de trámite, una cédula, sin tipo); la leída que ordena la inscripción, desestima, cancela o suspende manda.
    */
+  const RESUELVEN = ['RESOLUCION_INSCRIPCION', 'RESOLUCION_RECTIFICA', 'RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'RESOLUCION_SUSPENDE'];
   function estadoCerrado(d) {
     if (!d) return null;
-    return d.tramite_cerrado || (d.tipo_documento === 'RESOLUCION_SUSPENDE' ? 'SUSPENDIDO' : null);
+    return d.tramite_cerrado || (d.tipo_documento === 'RESOLUCION_SUSPENDE' ? 'SUSPENDIDO' : null)
+      || (d.emplazado && !RESUELVEN.includes(d.tipo_documento) ? 'EMPLAZADO' : null);
   }
   function clasificar(d) {
     if (!d) return 'NO_APLICA';
     if (TIPOS_NO_EVALUABLES.includes(d.tipo_documento)) return 'NO_APLICA';
+    if (estadoCerrado(d)) return 'NO_APLICA';
     // Un trámite que la planilla de la UEST da por anulado, archivado o suspendido (tramite_cerrado, pierri_sia.js) tampoco
     // se evalúa: no es elegible ni no elegible. El Tablero lo nombra "Trámite anulado", "Trámite archivado" o "Trámite
     // suspendido" (este último, también por la resolución que lo suspende: RESOLUCION_SUSPENDE, arriba).
@@ -3438,8 +3446,10 @@ async function cargarDesdeServidor(volverATraer, fresca){
   if(WEB) $('subInstr').textContent = res.instrucciones_modelo ? 'instrucciones cargadas' : 'faltan: sin ellas no se puede usar la IA (se cargan una sola vez)';
   if(d.config){ ponerCriterio(d.config); $('modelo').value = d.config.modelo || 'claude-haiku-4-5-20251001'; if(d.config.key) $('apiKey').value = d.config.key; }
   const antes = fresca ? null : estadoFicha();
+  aplicarEmplazados();
   pintarTodo();
   if(antes) reponerFicha(antes);
+  pedirEmplazados();
 }
 /** Lo que hay en la ficha abierta: de qué expediente es, lo escrito en el control y dónde estaba el foco. */
 function estadoFicha(){
@@ -3645,7 +3655,7 @@ async function cargarArchivo(f){
       if(todo && todo.config && typeof todo.config === 'object') cfgCopia = todo.config; }
     catch(e){ lista = txt.split('\n').filter(l => l.trim()).map(l => { try{ return JSON.parse(l); }catch(e2){ return null; } }).filter(Boolean); }
     if(lista.length && lista[0] && lista[0].resultados) lista = lista[0].resultados;
-    registros = unificarDepartamentos(lista.filter(r => r && r.derivado && !r.repetido_de)); rehacerGrupo();
+    registros = unificarDepartamentos(lista.filter(r => r && r.derivado && !r.repetido_de)); rehacerGrupo(); aplicarEmplazados();
     if(!registros.length){ avisar('Ese archivo no tiene resoluciones adentro. Acá solo entra el resultados.jsonl o la copia de respaldo (.json). Para cargar PDF hay que abrir el programa con 2_abrir.bat y entrar a http://localhost:3777.', true); return; }
     origenNombre = f.name;
     $('origen').innerHTML = `<span>Archivo <b>${esc(f.name)}</b></span><span><b>${registros.length}</b> resoluciones</span>`;
@@ -4314,7 +4324,7 @@ async function mostrarPaginaOjo(){
     $('ojoArch').innerHTML = (r.archivos > 1 ? `Archivo ${esc(r.nombre)} (${miles(r.archivo)} de ${miles(r.archivos)})` : `Archivo ${esc(r.nombre)}`)
       + (r.archivos > 1 && r.enArchivo === 1 ? '' : ` · página ${miles(r.enArchivo)} del archivo`)
       + (r.lado ? ` · ${r.lado === 'dorso' ? 'dorso' : 'frente'}` : '') + (r.enBlanco ? ' · probablemente en blanco' : '')
-      + (c.desde != null ? (marcada ? (c.tema === 'ia' ? ' · <span class="ojo-marca">la página que dijo la IA (piloto, sin controlar)</span>' : ` · <span class="ojo-marca">marcada por el texto como ${c.tema === 'ddjj' ? 'la declaración jurada' : c.tema === 'documento' ? 'este documento' : 'la resolución'}</span>`) : ' · fuera de lo marcado') : '')
+      + (c.desde != null ? (marcada ? (c.tema === 'ia' ? ' · <span class="ojo-marca">la página que dijo la IA (piloto, sin controlar)</span>' : ` · <span class="ojo-marca">marcada por el texto como ${c.tema === 'ddjj' ? 'la declaración jurada' : c.tema === 'documento' ? 'este documento' : c.tema === 'emplazamiento' ? 'el emplazamiento' : 'la resolución'}</span>`) : ' · fuera de lo marcado') : '')
       + (fh && fh.ubicada && n === fh.pagina ? ' · <span class="ojo-marca">acá leyó la fecha de posesión</span>' : '');
   }catch(err){
     if(yo !== OJO.tarea) return;
@@ -4761,18 +4771,32 @@ const claveGrupo = d => agrupacion === 'departamento' ? dep(d) : agrupacion === 
  * o que una resolución leída suspende (RESOLUCION_SUSPENDE): se ve en Expedientes como "Trámite anulado", "Trámite
  * archivado" o "Trámite suspendido", pero no se cuenta (ni elegible, ni no elegible, ni evaluable). P.estadoCerrado.
  */
-const CERRADO_NOMBRE = { ANULADO: 'Trámite anulado', ARCHIVADO: 'Trámite archivado', SUSPENDIDO: 'Trámite suspendido' };
+const CERRADO_NOMBRE = { ANULADO: 'Trámite anulado', ARCHIVADO: 'Trámite archivado', SUSPENDIDO: 'Trámite suspendido', EMPLAZADO: 'Emplazado, sin respuesta' };
 const cerrado = d => !!P.estadoCerrado(d);
 const suspendido = d => P.estadoCerrado(d) === 'SUSPENDIDO';
+/*
+ * «Emplazado, sin respuesta»: en el disco de SIPO, el último acto con contenido del expediente es un emplazamiento bajo
+ * apercibimiento de archivo y no hay nada después (d.emplazado, que pone pedirEmplazados con el diagnóstico del disco;
+ * solo el administrador en la web). Nunca «archivado» (no se sabe si se dictó el archivo) ni «no acreditó la posesión».
+ */
+const emplazado = d => P.estadoCerrado(d) === 'EMPLAZADO';
 const nombreCerrado = d => CERRADO_NOMBRE[P.estadoCerrado(d)] || 'Trámite anulado o archivado';
-/** De dónde sale: la planilla lo registra así, o la resolución leída suspende el trámite. */
-const porQueCerrado = d => d.tipo_documento === 'PLANILLA_UEST' ? `la planilla de trámites lo registra como ${nombreCerrado(d).toLowerCase()}` : 'la resolución suspende el trámite';
-/** «anulado», «archivado» o «suspendido», para las frases («trámite suspendido»). */
-const palabraCerrado = d => nombreCerrado(d).replace(/^Trámite /, '');
-/** ¿Hay algún suspendido? Se actualiza en pintarFiltrado; con alguno, las frases de lo que no se cuenta lo nombran. */
-let HAY_SUSP = false;
-/** «anulado o archivado» / «anulados o archivados», o con suspendidos «anulado, archivado o suspendido» / «…suspendidos». */
-const palCerr = n => n === 1 ? (HAY_SUSP ? 'anulado, archivado o suspendido' : 'anulado o archivado') : (HAY_SUSP ? 'anulados, archivados o suspendidos' : 'anulados o archivados');
+/** La página del emplazamiento en el expediente, desde 1. */
+const pagEmplazamiento = d => (d.emplazado && Number.isInteger(d.emplazado.global) ? d.emplazado.global + 1 : null);
+/** De dónde sale: la planilla lo registra así, la resolución leída suspende el trámite, o el disco (el emplazamiento). */
+const porQueCerrado = d => emplazado(d) ? `el último acto es un emplazamiento bajo apercibimiento de archivo${pagEmplazamiento(d) ? ', pág. ' + miles(pagEmplazamiento(d)) : ''}, sin nada después (disco de SIPO)`
+  : d.tipo_documento === 'PLANILLA_UEST' ? `la planilla de trámites lo registra como ${nombreCerrado(d).toLowerCase()}` : 'la resolución suspende el trámite';
+/** «anulado», «archivado», «suspendido» o «emplazado, sin respuesta», para las frases («trámite suspendido»). */
+const palabraCerrado = d => emplazado(d) ? 'emplazado, sin respuesta' : nombreCerrado(d).replace(/^Trámite /, '');
+/** De dónde sale, en las frases: «según la planilla», «según la resolución» o «según el disco». */
+const segunCerrado = d => emplazado(d) ? 'el disco' : d.tipo_documento === 'PLANILLA_UEST' ? 'la planilla' : 'la resolución';
+/** ¿Hay algún suspendido o emplazado? Se actualiza en pintarFiltrado; con alguno, las frases de lo que no se cuenta lo nombran. */
+let HAY_SUSP = false, HAY_EMP = false;
+/** «anulado o archivado» / «anulados o archivados»; con suspendidos o emplazados, «anulado, archivado, suspendido o emplazado sin respuesta». */
+function palCerr(n){
+  const w = ['anulado', 'archivado'].concat(HAY_SUSP ? ['suspendido'] : [], HAY_EMP ? ['emplazado sin respuesta'] : []).map(x => n === 1 ? x : x.replace(/^(\S+)/, '$1s'));
+  return w.slice(0, -1).join(', ') + ' o ' + w[w.length - 1];
+}
 /** Lo que ordena la inscripción o la estima la planilla de la UEST: entra en los desplegables de Lugar (con lo que cuenta el Resumen). */
 const evaluable = d => !cerrado(d) && (d.tipo_documento === 'RESOLUCION_INSCRIPCION' || d.tipo_documento === 'PLANILLA_UEST');
 const deLaPlanilla = r => r.fuente === 'planilla';
@@ -5150,7 +5174,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
   if(fv.loc && loc(d) !== fv.loc) return false;
   if(fv.sec && sec(d) !== fv.sec) return false;
   // Trámite: los suspendidos (para retomarlos), o los anulados o archivados.
-  if(fv.tram && (fv.tram === 'SUSPENDIDO' ? !suspendido(d) : !cerrado(d) || suspendido(d))) return false;
+  if(fv.tram){ const ec = P.estadoCerrado(d); if(fv.tram === 'SUSPENDIDO' || fv.tram === 'EMPLAZADO' ? ec !== fv.tram : !ec || ec === 'SUSPENDIDO' || ec === 'EMPLAZADO') return false; }
   if(fv.insc && estadoInsc(d) !== fv.insc) return false;   // un trámite anulado o archivado ('CERRADO') no entra en ninguna
   if(fv.pvd && !pasaPvd(d, fv.pvd)) return false;   // la planilla contra el disco: los que cambian de lado del corte
   const ar = Number(d.resolucion_anio);
@@ -5190,6 +5214,8 @@ function pintarFiltrado(){
   document.querySelectorAll('#filtros .chips-res .chip .n').forEach(n => { n.textContent = miles(cuentaRes[n.parentElement.dataset.f] || 0); });
   const hayPlan = registros.some(deLaPlanilla), hayCerrados = registros.some(r => cerrado(r.derivado));
   HAY_SUSP = hayCerrados && registros.some(r => suspendido(r.derivado));
+  HAY_EMP = hayCerrados && registros.some(r => emplazado(r.derivado));
+  { const op = $('fTram').querySelector('option[value="EMPLAZADO"]'); if(op) op.hidden = !HAY_EMP && $('fTram').value !== 'EMPLAZADO'; }
   document.querySelectorAll('#chipsPaso .chip').forEach(b => { const p = b.dataset.f.slice(5);
     b.innerHTML = `${esc(pasoCorto(p))}<span class="n">${miles(cuentaPasos[p])}</span>`;
     // Los que dan 0 no aparecen (salvo el que está puesto). Sin la planilla (en el kit y en el modo suelto) tampoco
@@ -5354,7 +5380,7 @@ const PADRON_CORTO = { INSCRIPTA: 'inscripta', PROVISORIA: 'provisoria', OBSERVA
 function padronTexto(d, corto){
   const i = d.inscripcion;
   // Un trámite anulado, archivado o suspendido no se cuenta: su cruce no pide nada (ni confirmar un "no figura").
-  if(cerrado(d) && (i || hayPadron())) return corto ? `no se cuenta (${nombreCerrado(d).toLowerCase()})` : `no se cuenta: según la ${d.tipo_documento === 'PLANILLA_UEST' ? 'planilla' : 'resolución'}, el trámite está ${palabraCerrado(d)}`;
+  if(cerrado(d) && (i || hayPadron())) return corto ? `no se cuenta (${nombreCerrado(d).toLowerCase()})` : `no se cuenta: según ${segunCerrado(d)}, el trámite está ${palabraCerrado(d)}`;
   if(!i) return hayPadron() ? 'sin cruzar' : 'no cargado';
   const e = i.estado, base = PADRON_CORTO[e] || String(e || '').replace(/_/g, ' ').toLowerCase();
   if(e === 'NO_FIGURA_EN_PADRON') return base + (sinResolucionPlanilla(d) ? (corto ? ' (sin resolución)' : ' (la planilla no registra resolución)') : corto ? '' : ' (el cruce es por nombre: falta confirmarlo)');
@@ -5637,15 +5663,16 @@ function contarResumen(){
   // Cada resultado partido por certeza y, aparte, el PDF que todavía no se pudo leer (el texto no alcanzó): certeza() lo da
   // por leído, pero no lo está (el pie lo cuenta «para leer» y la ficha dice «Leído: falta»).
   const vacio3 = () => ({ controlado: 0, leido: 0, estimado: 0, sinLeer: 0 });
-  const o = { T: { ELEGIBLE: vacio3(), NO_ELEGIBLE: vacio3(), SIN_DATO: vacio3() }, noAplica: 0, cerrados: 0, anulados: 0, suspendidos: 0, leidas: 0, total: 0, nPlan: 0,
+  const o = { T: { ELEGIBLE: vacio3(), NO_ELEGIBLE: vacio3(), SIN_DATO: vacio3() }, noAplica: 0, cerrados: 0, anulados: 0, suspendidos: 0, emplazados: 0, leidas: 0, total: 0, nPlan: 0,
     borde: { eleg: 0, no: 0, est: 0, lei: 0, sinLeer: 0, ctrl: 0 }, pasos: {}, deps: new Map(), fuera: new Map(), sinDep: 0, RL: [], DP: [] };
   PASOS.forEach(p => o.pasos[p] = 0);
   for(const r of registros){
     const d = r.derivado, est = deLaPlanilla(r);
     // Resolución leída: no un PDF que todavía no se pudo leer, ni una cédula (que no es una resolución).
     const res = !est && r.fuente !== 'texto_incompleto' && (!d.tipo_documento || String(d.tipo_documento).startsWith('RESOLUCION'));
-    // Los que no se cuentan, aparte: anulados o archivados (la planilla) y suspendidos (la planilla o la resolución).
-    if(cerrado(d)){ if(suspendido(d)) o.suspendidos++; else { o.cerrados++; if(P.estadoCerrado(d) === 'ANULADO') o.anulados++; } }
+    // Los que no se cuentan, aparte: anulados o archivados (la planilla), suspendidos (la planilla o la resolución) y
+    // emplazados sin respuesta (el disco).
+    if(cerrado(d)){ if(suspendido(d)) o.suspendidos++; else if(emplazado(d)) o.emplazados++; else { o.cerrados++; if(P.estadoCerrado(d) === 'ANULADO') o.anulados++; } }
     if(est){ o.DP.push(d); o.nPlan++; } else { o.RL.push(d); if(res) o.leidas++; }
     if(!d.sigue_estimada) o.total++;
     const p = proximoPaso(r); if(p) o.pasos[p]++;
@@ -5683,9 +5710,10 @@ function pintarMetricas(){
   $('rsCrit').classList.toggle('oculto', vacio);
   $('rsCritTxt').textContent = 'Solo la antigüedad de la posesión · ' + (cfg.regla === 'CORTE_FIJO' ? 'corte ' + isoATexto(cfg.fechaCorte) : 'diez años al día de hoy');
   $('rsCritAclara').textContent = queEsElegible();
-  const noCuentan = [o.cerrados && plural(o.cerrados, 'anulado o archivado', 'anulados o archivados'), o.suspendidos && plural(o.suspendidos, 'suspendido', 'suspendidos')].filter(Boolean);
+  const noCuentan = [o.cerrados && plural(o.cerrados, 'anulado o archivado', 'anulados o archivados'), o.suspendidos && plural(o.suspendidos, 'suspendido', 'suspendidos'),
+    o.emplazados && plural(o.emplazados, 'emplazado sin respuesta', 'emplazados sin respuesta')].filter(Boolean);
   $('avisoCorte').textContent = vacio ? '' : [!SERVIDOR && origenNombre ? 'archivo ' + origenNombre : null,
-    plural(o.total, 'expediente', 'expedientes') + (noCuentan.length ? ` (${noCuentan.join(' y ')} no se ${o.cerrados + o.suspendidos === 1 ? 'cuenta' : 'cuentan'})` : ''),
+    plural(o.total, 'expediente', 'expedientes') + (noCuentan.length ? ` (${noCuentan.slice(0, -1).join(', ') + (noCuentan.length > 1 ? ' y ' : '') + noCuentan[noCuentan.length - 1]} no se ${o.cerrados + o.suspendidos + o.emplazados === 1 ? 'cuenta' : 'cuentan'})` : ''),
     plural(o.leidas, 'resolución leída', 'resoluciones leídas'),
     cfg.regla === 'CORTE_FIJO' ? `corte: posesión anterior al ${isoATexto(cfg.fechaCorte)}` : 'criterio: diez años de posesión al día de hoy'].filter(Boolean).join(' · ');
   // Sin nada cargado, el Resumen dice por dónde empezar en vez de mostrar ceros (un solo botón principal).
@@ -5762,7 +5790,7 @@ function pintarRespuesta(o, M, nPlan){
   $('protagonista').innerHTML = RES_RESUMEN.map(tarjeta).join('');
 }
 /**
- * NO SE CUENTAN: ni elegibles ni no elegibles. Anulados, archivados y suspendidos, cada uno con su ícono y su cifra (cada
+ * NO SE CUENTAN: ni elegibles ni no elegibles. Anulados, archivados, suspendidos y emplazados sin respuesta, cada uno con su ícono y su cifra (cada
  * uno abre Expedientes con el filtro Trámite: los anulados y los archivados van juntos en ese filtro), y las resoluciones
  * leídas que no ordenan la inscripción (sin lista propia).
  */
@@ -5774,6 +5802,7 @@ function pintarNoCuentan(o){
   const filas = fila(o.anulados, 'anulado', o.anulados === 1 ? 'Anulado' : 'Anulados', 'TRAM:ANULADO_ARCHIVADO', `Trámites que la planilla registra como anulados. ${ver}${arch ? juntos : ''}`)
     + fila(arch, 'archivado', arch === 1 ? 'Archivado' : 'Archivados', 'TRAM:ANULADO_ARCHIVADO', `Trámites que la planilla registra como archivados. ${ver}${o.anulados ? juntos : ''}`)
     + fila(o.suspendidos, 'suspendido', o.suspendidos === 1 ? 'Suspendido' : 'Suspendidos', 'TRAM:SUSPENDIDO', `Trámites suspendidos, por la planilla o por la resolución que los suspende. ${ver}`)
+    + fila(o.emplazados, 'emplazado', o.emplazados === 1 ? 'Emplazado, sin respuesta' : 'Emplazados, sin respuesta', 'TRAM:EMPLAZADO', `En el disco, el último acto es un emplazamiento bajo apercibimiento de archivo, sin nada después. ${ver}`)
     + fila(o.noAplica, 'resol', o.noAplica === 1 ? 'Resolución que no ordena la inscripción' : 'Resoluciones que no ordenan la inscripción', null, 'Resoluciones leídas que no ordenan la inscripción: no se cuentan');
   $('rsNoCuentan').classList.toggle('oculto', !filas);
   $('rsNoCuentan').innerHTML = filas ? `<h2 id="hNoCuentan">No se cuentan</h2><p class="rs-q">Ni elegibles ni no elegibles.</p><div class="rs-nc">${filas}</div>` : '';
@@ -6459,7 +6488,7 @@ window.PierriMapaResumen = {
  */
 function fraseFuera(f){
   const nf = f.n - f.doc;
-  const q = HAY_SUSP ? ['anulado, archivado, suspendido o que no ordena la inscripción', 'anulados, archivados, suspendidos o que no ordenan la inscripción'] : ['anulado, archivado o que no ordena la inscripción', 'anulados, archivados o que no ordenan la inscripción'];
+  const q = [palCerr(1).replace(/ o (?=[^,]*$)/, ', ') + ' o que no ordena la inscripción', palCerr(2).replace(/ o (?=[^,]*$)/, ', ') + ' o que no ordenan la inscripción'];
   return `${miles(f.n)} que no se ${f.n === 1 ? 'cuenta' : 'cuentan'}: ` + (!f.doc ? (f.n === 1 ? q[0] : q[1])
     : [nf && plural(nf, q[0], q[1]), plural(f.doc, 'documento que va', 'documentos que van') + ' con la estimación de su expediente'].filter(Boolean).join(' y '));
 }
@@ -6596,7 +6625,7 @@ function pintarUltimos(){
  * Con d: un trámite que la planilla da por anulado o archivado dice eso, punteado (sale de la planilla), y "no se cuenta".
  */
 function tagDe(c, est, ctrl, d, sinLeer){
-  if(d && cerrado(d)) return `<span class="tag r-fuera${d.tipo_documento === 'PLANILLA_UEST' ? ' tag-est' : ''}" title="${esc(porQueCerrado(d))}: no se cuenta como elegible ni como no elegible">${suspendido(d) ? ico('suspendido', 's ico-tag') : ''}${esc(nombreCerrado(d))}</span> <span class="mini">no se cuenta</span>`;
+  if(d && cerrado(d)) return `<span class="tag r-fuera${d.tipo_documento === 'PLANILLA_UEST' ? ' tag-est' : ''}" title="${esc(porQueCerrado(d))}: no se cuenta como elegible ni como no elegible">${suspendido(d) ? ico('suspendido', 's ico-tag') : emplazado(d) ? ico('emplazado', 's ico-tag') : ''}${esc(nombreCerrado(d))}</span> <span class="mini">no se cuenta</span>`;
   // Celeste elegible · rojo no elegible · gris sin fecha · dorado en el borde · gris claro hueco lo que no se cuenta.
   const [col, texto] = c === 'ELEGIBLE' ? ['r-eleg', 'Elegible'] : c === 'ELEGIBLE_BORDE' ? ['r-borde', 'Elegible, en el borde'] : c === 'NO_ELEGIBLE_BORDE' ? ['r-borde', 'No elegible, en el borde']
     : c === 'NO_ELEGIBLE' ? ['r-no', 'No elegible'] : c === 'NO_APLICA' ? ['r-fuera', 'No aplica'] : ['r-sin', 'Sin fecha'];
@@ -6698,7 +6727,7 @@ function pintarTabla(){
     return `<tr class="fila ${d.revision && d.revision.revisado ? 'rev' : ''}" data-i="${registros.indexOf(r)}">
       <td class="exp"><div class="fila-nombre${d.rogante_principal ? '' : ' sin-nom'}">${d.rogante_principal ? nombreHTML(d.rogante_principal) : 'Sin nombre'}${d.cantidad_rogantes > 1 ? ` <span class="mini">+${d.cantidad_rogantes - 1}</span>` : ''}</div><button type="button" class="nro" aria-label="Abrir la ficha del expediente ${esc(d.expediente || 'sin número')}">${esc(d.expediente || '—')}</button><div class="fila-tiene" data-tiene="${esc(d.expediente || '')}">${tieneHTML(r, null)}</div>${marcas ? `<div class="mini">${esc(marcas)}</div>` : ''}<div class="mini fila-lugar">${lugar ? `<span>${lugar}</span>` : ''}${donde ? `<span class="donde">${esc(donde)}</span>` : ''}<span>${verMapa}</span></div></td>
       <td class="res">${tagDe(c, est, certeza(r) === 'controlado', d, marcaDe(r) === 'sinLeer')}${conDudas(r) ? ' <span class="tag p-r">Con dudas</span>' : ''}${desde ? `<div class="mini fila-desde">${aprox ? `${esc(desde.replace(/, año aprox\.$/, ''))}, <span class="anio-aprox" title="${esc(AÑO_APROX[est ? 'est' : 'lei'])}">año aprox.</span>` : esc(desde)}</div>` : ''}${tagInsc(d)}${!est && chocaConPlanilla(r) ? `<span class="nota-roja">la planilla estimaba ${esc(nombreClase(pe.clasificacion))}${pe.posee_desde ? ' (' + esc(pe.posee_desde.slice(0, 4)) + ')' : ''}</span>` : ''}</td>
-      <td class="paso">${pildoraPaso(proximoPaso(r))}</td>
+      <td class="paso">${pildoraPaso(proximoPaso(r), r.derivado)}</td>
     </tr>`;
   }).join('');
   navRevisar();   // la ficha que estaba abierta ya no está: su «atrás» se saca
@@ -6738,8 +6767,9 @@ async function pintarTiene(){
 const PASO_PILDORA = { PDF: 'pp-falta', LEER: 'pp-falta', PADRON: 'pp-falta', CONTROLAR: 'pp-ctrl', SIN_RES: 'pp-nada', CERRADO: 'pp-nada', NADA: 'pp-listo' };
 /** El próximo paso en la lista: un cuadrado con su ícono; el texto entero va en el cartel y para el lector (y en la leyenda de la ficha). */
 const PASO_ICO = { PDF: 'subir', LEER: 'resol', CONTROLAR: 'controlar', PADRON: 'padron', SIN_RES: 'tramite', CERRADO: 'suspendido', NADA: 'listo' };
-const pildoraPaso = p => { const t = pasoCorto(p);
-  return `<span class="pildora paso-ic ${PASO_PILDORA[p] || 'pp-nada'}" role="img" aria-label="Próximo paso: ${esc(t)}" title="${esc(t)}">${ico(PASO_ICO[p] || 'tramite')}<span class="vh">${esc(t)}</span></span>`; };
+// De lo que no se cuenta, lo suyo («No se cuenta: emplazado, sin respuesta»), no el nombre del paso entero.
+const pildoraPaso = (p, d) => { const t = p === 'CERRADO' && d ? 'No se cuenta: ' + palabraCerrado(d) : pasoCorto(p);
+  return `<span class="pildora paso-ic ${PASO_PILDORA[p] || 'pp-nada'}" role="img" aria-label="Próximo paso: ${esc(t)}" title="${esc(t)}">${ico(p === 'CERRADO' && d && emplazado(d) ? 'emplazado' : PASO_ICO[p] || 'tramite')}<span class="vh">${esc(t)}</span></span>`; };
 /** Paginación con números: con miles de resoluciones, Anterior/Siguiente no alcanza. */
 function pintarPaginacion(total){
   const paginas = Math.ceil(total / POR_PAG) || 1;
@@ -7023,7 +7053,7 @@ function indiceDe(x){
 /** El ícono de un tramo del índice: la resolución, la cédula, la declaración jurada o el del tipo de documento. */
 const ICO_DOC = { DDJJ_POSESION: 'ddjj', BOLETO_COMPRAVENTA: 'boleto', CESION_POSESORIA: 'boleto', DOC_SUCESORIO: 'boleto', TITULO_ANTECEDENTE: 'boleto', RECIBO: 'recibo', BOLETA_TRIBUTO: 'recibo',
   SERVICIO: 'recibo', RESOLUCION: 'resol', RESOLUCION_TRAMITE: 'resol', INFORME_CATASTRO: 'catastro', PLANO_CROQUIS: 'catastro', REQUERIMIENTO: 'cedula', EDICTO_NOTIFICACION: 'cedula' };
-const icoTramo = it => it.que === 'res' ? 'resol' : it.que === 'ced' ? 'cedula' : it.que === 'ddjj' || it.ddjj ? 'ddjj' : it.que === 'doc' ? ICO_DOC[it.y.t] || 'tramite' : it.k === 'blanco' ? 'blanco' : 'tramite';
+const icoTramo = it => it.que === 'emp' ? 'emplazado' : it.que === 'res' ? 'resol' : it.que === 'ced' ? 'cedula' : it.que === 'ddjj' || it.ddjj ? 'ddjj' : it.que === 'doc' ? ICO_DOC[it.y.t] || 'tramite' : it.k === 'blanco' ? 'blanco' : 'tramite';
 function htmlDocsFicha(r, x){
   const D = window.PierriDocumentos, est = deLaPlanilla(r), d = r.derivado;
   if(!x) return '<p class="mini fd-estado">Todavía no se miró el disco de SIPO.</p>';
@@ -7044,6 +7074,8 @@ function htmlDocsFicha(r, x){
   // Los saltos: la resolución, la declaración jurada, las cédulas y los documentos aportados que traen fecha; solo los que hay.
   const grupos = new Map(), sumar = (nombre, t) => { if(!grupos.has(nombre)) grupos.set(nombre, []); grupos.get(nombre).push(t); };
   for(const t of tramos.filter(t => t.it.que === 'res')) sumar('Resolución', t);
+  // El emplazamiento que es el último acto (no se cuenta: «Emplazado, sin respuesta»).
+  if(Number.isInteger(x.emplazado)) sumar('Último acto: emplazamiento', { d: x.emplazado, h: x.emplazado, it: { que: 'emp' } });
   for(const t of tramos.filter(t => t.it.que === 'ddjj' || t.it.ddjj)) sumar('Declaración jurada', t);
   for(const t of tramos.filter(t => t.it.que === 'ced')) sumar('Cédulas', t);
   for(const t of tramos.filter(t => t.it.que === 'doc' && !t.it.ddjj && D.esAporte(t.it.y.t) && (t.it.y.f || []).length)) sumar(D.nombreTipo(t.it.y.t), t);
@@ -7190,7 +7222,7 @@ function registroFicha(r){
   const d = r.derivado, i = d.inscripcion, e = i && i.estado, sinRes = sinResolucionPlanilla(d);
   const PR = fuenteTag('Padrón del Registro'), PL = fuenteTag('planilla SIA');
   let t, det = '', src = PR, cls = '';
-  if(cerrado(d)){ t = 'no se cuenta'; det = `trámite ${palabraCerrado(d)}`; src = d.tipo_documento === 'PLANILLA_UEST' ? PL : fuenteResolucion(r); cls = 'rg-nada'; }
+  if(cerrado(d)){ t = 'no se cuenta'; det = `trámite ${palabraCerrado(d)}`; src = emplazado(d) ? fuenteTag('disco de SIPO', pagEmplazamiento(d) ? 'pág. ' + miles(pagEmplazamiento(d)) : '') : d.tipo_documento === 'PLANILLA_UEST' ? PL : fuenteResolucion(r); cls = 'rg-nada'; }
   else if(!i){ t = hayPadron() ? 'Sin cruzar' : 'Padrón sin cargar'; src = hayPadron() ? PR : null; cls = 'rg-nada'; }
   else if(sinRes){ t = 'Sin resolución'; det = 'nada que inscribir' + (e === 'INSCRIPTA' || e === 'PROVISORIA' || e === 'OBSERVADA' || e === 'AMBIGUO' ? '; el nombre figura en el Padrón (puede ser un homónimo)' : ''); src = PL; cls = 'rg-nada'; }
   else if(e === 'INSCRIPTA' || e === 'PROVISORIA' || e === 'OBSERVADA'){ t = { INSCRIPTA: 'Inscripta', PROVISORIA: 'Provisoria', OBSERVADA: 'Observada' }[e]; det = trozosReg([i.diario && 'diario ' + i.diario, 'cruce por nombre']); cls = e === 'INSCRIPTA' ? 'rg-si' : 'rg-tr'; }
@@ -7199,7 +7231,7 @@ function registroFicha(r){
     + (i.candidatas && i.candidatas.length ? ' · ' + i.candidatas.map(x => `diario ${x.diario} (${String(REGISTRO_EXCEL[x.estado] || x.estado || '').toLowerCase()})`).join(', ') : ''); cls = 'rg-amb'; }
   else if(e === 'SIN_NOMBRE_PARA_CRUZAR'){ t = 'Sin cruzar'; det = 'no hay nombre legible'; cls = 'rg-nada'; }
   else t = String(e || '').replace(/_/g, ' ').toLowerCase();
-  const ri = cerrado(d) ? (suspendido(d) ? 'suspendido' : '') : !i ? '' : ICO_REG[e] || '';
+  const ri = cerrado(d) ? (suspendido(d) ? 'suspendido' : emplazado(d) ? 'emplazado' : '') : !i ? '' : ICO_REG[e] || '';
   const chip = `${ri ? ico(ri) : ''}Registro: <b class="rg-est">${esc(t)}</b>`;
   if(!det && !src) return { boton: `<span class="reg-chip ${cls}">${chip}</span>`, caja: '' };
   const id = plgId();
@@ -7595,6 +7627,38 @@ function pasaPvd(d, v){
 window.addEventListener('pierri-disco', () => {
   if(!PVD_T.cargado || PVD_T.espera || (vistaActual() !== 'planilla' && !$('fPvd').value)) return;
   PVD_T.espera = setTimeout(() => { PVD_T.espera = null; pedirPvd(); }, 3000);
+});
+/*
+ * LOS EMPLAZADOS SIN RESPUESTA (solo el administrador en la web, con el diagnóstico del disco): de lo mirado, los
+ * expedientes cuyo último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después
+ * (PierriDisco.emplazadosDe, en pierri_web.js). Quedan en la memoria de la página y se ponen en d.emplazado (nunca se
+ * guardan ni van al respaldo): P.estadoCerrado los da por 'EMPLAZADO' y no se cuentan. Se piden al traer los datos y
+ * cuando el disco avisa que cambió, si no está mirando (al terminar avisa de nuevo).
+ */
+var EMP_T = { mapa: new Map(), tarea: 0, espera: null, firma: '' };   // var: cargarDesdeServidor puede correr antes de llegar acá
+function aplicarEmplazados(){
+  const S = window.PierriSIA, m = EMP_T && EMP_T.mapa;
+  for(const r of registros){
+    const d = r.derivado, e = m && m.size && S ? m.get(S.canonExpediente(d.expediente)) : null;
+    if(e) d.emplazado = e; else if(d.emplazado) delete d.emplazado;
+  }
+}
+async function pedirEmplazados(){
+  if(!EMP_T || !puedeDocsFicha() || !discoWeb().emplazados) return;
+  const yo = ++EMP_T.tarea; let l = null;
+  try{ l = await discoWeb().emplazados(); }catch(e){ l = null; }
+  if(yo !== EMP_T.tarea || !Array.isArray(l)) return;
+  const firma = JSON.stringify(l);
+  if(firma === EMP_T.firma) return;
+  EMP_T.firma = firma; EMP_T.mapa = new Map(l.map(x => [x.expediente, { global: x.global, pagina: x.pagina, ruta: x.ruta }]));
+  const antes = estadoFicha();
+  aplicarEmplazados(); pintarTodo();
+  if(antes) reponerFicha(antes);
+}
+// Solo con lo del disco abierto: sin la llave (o cerrado) no hay nada que pedir, y pedirlo avisaría de nuevo.
+window.addEventListener('pierri-disco', e => {
+  if(EMP_T.espera || !puedeDocsFicha() || !e.detail || e.detail.estado !== 'listo' || (discoWeb().trabajando && discoWeb().trabajando())) return;
+  EMP_T.espera = setTimeout(() => { EMP_T.espera = null; pedirEmplazados(); }, 3000);
 });
 /** El bloque «Contra el disco», debajo del acierto de los PDF cargados: corto, solo cifras. */
 function pintarPvd(){
@@ -8562,7 +8626,7 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-ver-
   const s = $('fLoc'), v = a.dataset.verLoc; $('fDep').value = ''; $('fSec').value = ''; if(![...s.options].some(o => o.value === v)) s.add(new Option(v, v)); s.value = v;
   ir('expedientes'); pagina = 0; pintarFiltrado(); }); });
 
-$('expJson').addEventListener('click', () => descargar(JSON.stringify({ sistema: 'Relevamiento Ley Pierri', autor: 'Baltasar Corna Fantin', organismo: 'Escribanía General de Gobierno de Córdoba', fecha: new Date().toISOString(), origen: origenNombre, config: config(), resumen: resumenSrv, resultados: registros }, null, 1), 'relevamiento_ley_pierri.json', 'application/json'));
+$('expJson').addEventListener('click', () => descargar(JSON.stringify({ sistema: 'Relevamiento Ley Pierri', autor: 'Baltasar Corna Fantin', organismo: 'Escribanía General de Gobierno de Córdoba', fecha: new Date().toISOString(), origen: origenNombre, config: config(), resumen: resumenSrv, resultados: registros }, (k, v) => k === 'emplazado' ? undefined : v, 1), 'relevamiento_ley_pierri.json', 'application/json'));
 /**
  * El .kml para Google Maps baja lo mismo que dibuja el mapa (con la parcela). Cada punto lleva el color del resultado,
  * más claro si incluye estimados o un PDF sin leer, y la certeza en el nombre: "estimado", "incluye estimados", "PDF sin

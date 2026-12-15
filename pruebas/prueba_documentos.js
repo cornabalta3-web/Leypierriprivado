@@ -162,6 +162,19 @@ for (const [t, esp, que] of [
   ['El interesado manifiesta que se encuentra en el inmueble desde hace muchos años.', 'NO_IDENTIFICADO', 'sin marca: no se sabe'],
 ]) controlar(tipo(t) === esp, `página suelta: ${que} → ${Docs.nombreTipo(esp)}`, tipo(t));
 
+// El emplazamiento bajo apercibimiento de archivo (la marca EMPLAZA del corte) es «Requerimiento, emplazamiento o cédula»,
+// también si pide completar la declaración jurada (antes salía «Declaración jurada de posesión») o empieza «Providencia»; la
+// cédula sin título que empieza «Se hace saber a Ud.», también. Un emplazamiento y después una presentación: dos documentos.
+const PROV = `PROVIDENCIA. Expte. N° ${EXP}. Advirtiendo el proveyente que no se acredito la antiguedad de la posesion, previo a proseguir el tramite se EMPLAZA al rogante para que `
+  + `en el termino de 20 dias acompañe documentacion y complete la Declaracion Jurada de posesion, bajo apercibimlento de archivo de las actuaciones. Notifiquese.${relleno}`;
+const PRES = `Sr. Jefe de Area: la que suscribe, ANA EJEMPLO, en el expediente ${EXP}, acompaña la documentacion requerida y el recibo de la luz. Saluda atentamente.${relleno}`;
+const conEmp = Docs.leerDocumentos({ textos: [textos[0], PROV, PRES], paginas: [pag(2), pag(2), pag(2)], expediente: EXP }, { T });
+const cE = conEmp.docs.map(x => [x.t, x.d, x.h]);
+controlar(cE.length === 3 && igual(cE[1], ['REQUERIMIENTO', 1, 1]) && cE[2][1] === 2 && cE[2][0] !== 'REQUERIMIENTO',
+  'el emplazamiento (que nombra la declaración jurada y empieza «Providencia») es un requerimiento; la presentación que sigue, otro documento', JSON.stringify(conEmp.docs.map(x => [x.t, x.d, x.h])));
+controlar(T.MARCAS.EMPLAZA === 128 && T.marcasPagina(PROV) & T.MARCAS.EMPLAZA && !(T.marcasPagina(PRES) & T.MARCAS.EMPLAZA), 'la marca EMPLAZA de la página');
+controlar(tipo(`Se hace saber a Ud. lo dispuesto en el expediente de referencia.${relleno}`) === 'REQUERIMIENTO', 'página suelta: «Se hace saber a Ud.» → Requerimiento, emplazamiento o cédula');
+
 // ── 5. Qué páginas se vuelven a abrir ──
 let plan = Docs.planLectura({ carpeta: false }, paginas);
 controlar(igual(plan.archivos, [{ k: 0, desde: 0, locales: [0, 1, 3, 4, 5, 7, 8, 9, 10] }]) && !plan.todos, 'un PDF suelto: solo las páginas con algo de texto (no el dorso en blanco ni la foja sin OCR)', JSON.stringify(plan));
@@ -182,15 +195,21 @@ controlar(Docs.yaLeido(regDocs, regDiag), 'al día con las mismas reglas y lo mi
 controlar(!Docs.yaLeido(regDocs, Object.assign({}, regDiag, { huella: 'otra' })) && !Docs.yaLeido(Object.assign({}, regDocs, { v: 'docs-0' }), regDiag)
   && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'falla' }), regDiag) && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'lectura' }), regDiag),
   'se vuelve a leer si el diagnóstico miró otra cosa, si cambian estas reglas o si falló');
-controlar(D.VERSION_REGLAS === 'disco-6', 'el diagnóstico sigue con sus reglas (disco-6): esta pasada no obliga a volver a mirar el disco');
+controlar(D.VERSION_REGLAS === 'disco-7', 'el diagnóstico sigue con sus reglas (disco-7): esta pasada no obliga a volver a mirar el disco');
 // docs-2 (la cédula que transcribe y los pases): lo leído con docs-1 sigue al día si no tiene ninguna página que pueda
 // cambiar («No se sabe», «Carátula, pase…», «Resolución», «Resolución de trámite»); si el diagnóstico volvió a mirar el
 // expediente (disco-6, otra base), se vuelve a leer.
 const d1 = docs => ({ v: 'docs-1', base: Docs.baseDe(regDiag), estado: 'ok', docs });
-controlar(Docs.VERSION_DOCS === 'docs-2' && Docs.yaLeido(d1([{ t: 'BOLETO_COMPRAVENTA' }, { t: 'SIN_TEXTO' }, { t: 'DDJJ_POSESION' }]), regDiag)
+controlar(Docs.VERSION_DOCS === 'docs-3' && Docs.yaLeido(d1([{ t: 'BOLETO_COMPRAVENTA' }, { t: 'SIN_TEXTO' }, { t: 'DDJJ_POSESION' }]), regDiag)
   && ['NO_IDENTIFICADO', 'TRAMITE_INTERNO', 'RESOLUCION', 'RESOLUCION_TRAMITE'].every(t => !Docs.yaLeido(d1([{ t: 'BOLETO_COMPRAVENTA' }, { t }]), regDiag))
   && !Docs.yaLeido({ v: 'docs-1', base: Docs.baseDe(Object.assign({}, regDiag, { v: 'disco-5' })), estado: 'ok', docs: [] }, regDiag),
   'docs-1 sigue al día solo sin páginas que puedan cambiar y sobre lo mismo mirado; lo demás se vuelve a leer');
+// docs-3 (el emplazamiento y «Se hace saber a Ud.»): lo de docs-2 sigue al día sobre lo mismo mirado; si el diagnóstico
+// vuelve a mirar el expediente (disco-7: el que puede quedar emplazado), cambia la base y se vuelve a leer.
+const d2 = docs => ({ v: 'docs-2', base: Docs.baseDe(regDiag), estado: 'ok', docs });
+controlar(Docs.yaLeido(d2([{ t: 'DDJJ_POSESION', c: 'm' }, { t: 'NO_IDENTIFICADO' }]), regDiag)
+  && !Docs.yaLeido({ v: 'docs-2', base: Docs.baseDe(Object.assign({}, regDiag, { v: 'disco-6' })), estado: 'ok', docs: [] }, regDiag),
+  'docs-2 sigue al día sobre lo mismo mirado; con el diagnóstico vuelto a mirar, se vuelve a leer');
 
 // ── 7. El resumen de indicios de un expediente (propuesto) ──
 const ind = Docs.indiciosDe(leido.docs, { limite: '2006-01-01', posee: '2001-01-01', poseeDe: 'la estimación' });

@@ -37,6 +37,9 @@
  *   fechaDeRegistro(resolucion, P)           la misma fecha, guardada en el registro desde disco-6, sin volver al disco
  *   posesionesLeidas(registros)              de cada expediente, la resolución leída entera con la fecha guardada: para
  *                                            comparar con la planilla (compararConDisco de pierri_sia.js; el punto 16)
+ *   emplazadoEn(registros) / emplazadosDe(registros)   el expediente cuyo último acto con contenido es un emplazamiento
+ *                                            bajo apercibimiento de archivo, sin nada después (disco-7): «Emplazado, sin
+ *                                            respuesta» en el Tablero, el grupo K y el punto 9
  *
  * El texto de las páginas se saca, se usa y se tira: no se guarda ni se devuelve. Del PDF quedan medidas, conteos,
  * marcas (bits) y el número de expediente.
@@ -54,9 +57,22 @@
    * La versión de las reglas del diagnóstico. Al retomar, un archivo con otra versión se vuelve a mirar. Hay que cambiarla
    * si cambia algo que mide este archivo o las reglas del modo expediente (pierri_tomos.js) o de lectura (pierri_texto.js).
    */
-  const VERSION_REGLAS = 'disco-6';
+  const VERSION_REGLAS = 'disco-7';
   /*
    * Lo mirado con reglas anteriores que las de ahora no cambian, y que por eso no se vuelve a mirar.
+   * De disco-6 a disco-7 (el emplazamiento sin respuesta):
+   *  - cada página guarda una marca más, EMPLAZA: un emplazamiento bajo apercibimiento de archivo (marcasEmplazamiento de
+   *    pierri_texto.js), suelto o transcripto en una cédula, y de ahí sale si es el último acto del expediente (emplazadoEn);
+   *  - la cédula que empieza «Se hace saber a Ud.» se reconoce como cédula (una marca fuerte más de quien notifica), y el
+   *    emplazamiento leído solo es una resolución de trámite (no queda sin tipo).
+   * Solo puede cambiar el expediente que puede quedar emplazado: sin una resolución encontrada que ordene la inscripción
+   * (si la hay, manda esa) y con texto útil en su última página con contenido (si es una imagen sin texto, no se sabe qué
+   * es y no se marca nada: puedeSerEmplazado). Además se vuelve a mirar la resolución encontrada que no ordena la
+   * inscripción (suspende, desestima, cancela, de trámite o sin tipo): puede ser una cédula que empieza «Se hace saber a
+   * Ud.», y su tipo cuenta (la que suspende no se cuenta). La que ordena la inscripción y lo que termina en una página sin
+   * texto útil siguen valiendo: la cédula nueva solo podría cambiar ahí si la que ordena es leída o «solo una cédula que la
+   * transcribe» (la misma fecha) y, en el punto 9, cuántas cédulas transcriben; queda con la regla anterior hasta que se lo
+   * vuelva a mirar.
    * De disco-5 a disco-6 cambiaron dos cosas, y las dos son de la resolución encontrada:
    *  - la cédula que transcribe una resolución se reconoce mejor (las marcas de quien notifica antes de la resolución
    *    transcripta, con el OCR sucio: marcasNotificacion de pierri_texto.js): deja de tomarse por la resolución, y su tipo
@@ -70,8 +86,9 @@
    * tener la fecha. De disco-4, lo mismo (disco-5 también cambió solo lo de la resolución encontrada).
    */
   const SIGUEN_VALIENDO = Object.freeze({
-    'disco-5': reg => !reg.resolucion,
-    'disco-4': reg => !reg.resolucion,
+    'disco-6': reg => !puedeSerEmplazado(reg) && !(reg.resolucion && !reg.resolucion.ordena),
+    'disco-5': reg => !reg.resolucion && !puedeSerEmplazado(reg),
+    'disco-4': reg => !reg.resolucion && !puedeSerEmplazado(reg),
   });
   const vigente = reg => !!reg && (reg.v === VERSION_REGLAS || (Object.prototype.hasOwnProperty.call(SIGUEN_VALIENDO, reg.v) && SIGUEN_VALIENDO[reg.v](reg)));
   // Umbrales a calibrar con el disco real [C]
@@ -234,8 +251,9 @@
   // Cada página son 21 bytes (en el registro van en base64, `pp`):
   //   0-1 ancho y 2-3 alto, en puntos · 4: rotación (2 bits), calidad del texto (2), clase (2), en blanco (1), sin perfil (1)
   //   5-6 caracteres de texto · 7 imágenes · 8: filtro de la mayor (3 bits), grises o color (2), bits por componente (3)
-  //   9-10 y 11-12 ancho y alto en píxeles · 13-16 bytes · 17-18 ppp · 19: marcas (7 bits) y error de la página (1)
-  //   20: la cara, por el nombre del archivo (2 bits: 0 no se sabe, 1 frente, 2 dorso) y si es la primera de su archivo (1)
+  //   9-10 y 11-12 ancho y alto en píxeles · 13-16 bytes · 17-18 ppp · 19: marcas (las 7 primeras) y error de la página (1)
+  //   20: la cara, por el nombre del archivo (2 bits: 0 no se sabe, 1 frente, 2 dorso), si es la primera de su archivo (1)
+  //   y la marca EMPLAZA (1, desde disco-7)
   // Las reglas hasta disco-3 guardaban 20 bytes, sin el último (ver paginasDe).
   const BYTES_POR_PAGINA = 21;
   const CLASES = ['VACIA', 'TEXTO', 'IMAGEN', 'IMAGEN_OCR'];
@@ -254,8 +272,9 @@
       dv.setUint16(o + 9, tope(p.imgAncho, 65535), true); dv.setUint16(o + 11, tope(p.imgAlto, 65535), true);
       dv.setUint32(o + 13, tope(p.imgBytes, 4294967295), true);
       dv.setUint16(o + 17, tope(p.ppp, 65535), true);
-      u8[o + 19] = (tope(p.marcas, 127)) | (p.error ? 128 : 0);
-      u8[o + 20] = Math.max(0, LADOS.indexOf(p.lado || null)) | (p.primera ? 4 : 0);
+      const mk = tope(p.marcas, 255);
+      u8[o + 19] = (mk & 127) | (p.error ? 128 : 0);
+      u8[o + 20] = Math.max(0, LADOS.indexOf(p.lado || null)) | (p.primera ? 4 : 0) | (mk & MK.EMPLAZA ? 8 : 0);
     });
     return u8;
   }
@@ -267,7 +286,7 @@
         clase: CLASES[(b4 >> 4) & 3], enBlanco: !!(b4 & 64), sinPerfil: !!(b4 & 128), caracteres: dv.getUint16(o + 5, true),
         imagenes: u8[o + 7], filtro: FILTROS[b8 & 7] || null, color: COLORES[(b8 >> 3) & 3] || null, bpc: BPC[(b8 >> 5) & 7] || null,
         imgAncho: dv.getUint16(o + 9, true), imgAlto: dv.getUint16(o + 11, true), imgBytes: dv.getUint32(o + 13, true),
-        ppp: dv.getUint16(o + 17, true), marcas: u8[o + 19] & 127, error: !!(u8[o + 19] & 128),
+        ppp: dv.getUint16(o + 17, true), marcas: (u8[o + 19] & 127) | (paso > 20 && u8[o + 20] & 8 ? MK.EMPLAZA : 0), error: !!(u8[o + 19] & 128),
         lado: paso > 20 ? LADOS[u8[o + 20] & 3] || null : null, primera: paso > 20 ? !!(u8[o + 20] & 4) : false });
     }
     return out;
@@ -291,7 +310,7 @@
   // ───────────────────────────── La declaración jurada ─────────────────────────────
   // Los bits de las marcas de cada página: los de MARCAS de pierri_tomos.js (la prueba controla que sean los mismos). Acá
   // hacen falta sin las reglas a mano: ddjjDe corre sobre lo guardado, también donde no se cargó pierri_tomos.js.
-  const MK = Object.freeze({ INICIO: 1, DISPOSITIVA: 2, FIN: 4, ORDENA: 8, CEDULA: 16, DDJJ: 32 });
+  const MK = Object.freeze({ INICIO: 1, DISPOSITIVA: 2, FIN: 4, ORDENA: 8, CEDULA: 16, DDJJ: 32, EMPLAZA: 128 });
   const NO_ES_DDJJ = MK.INICIO | MK.DISPOSITIVA | MK.ORDENA | MK.CEDULA;
   // Una resolución que no quedó guardada (las de trámite: el registro guarda cuántas, no dónde): una página que la empieza
   // (INICIO) y la primera que dispone o cierra (DISPOSITIVA o FIN), sin otra que empiece en el medio y en no más de 10
@@ -883,6 +902,7 @@
         g.resolucion = Object.assign({}, r, { archivo: elegido, fin: r.fin + despues, k: r.k + despues });
       }
       g.situacion = situacion(g);
+      g.emplazado = ok.length === archivos.length ? emplazadoEn(ok) : null;
       out.push(g);
     }
     return out.sort((a, b) => compararRutas(a.archivos[0].ruta, b.archivos[0].ruta));
@@ -922,6 +942,65 @@
       else sinGuardar++;
     }
     return { lecturas, sinGuardar };
+  }
+  // ───────────────────────────── El emplazamiento sin respuesta (disco-7) ─────────────────────────────
+  /*
+   * «Emplazado, sin respuesta»: el último acto con contenido del expediente es un emplazamiento bajo apercibimiento de
+   * archivo (la marca EMPLAZA de su página) y después no hay nada que muestre una respuesta. Sale de lo guardado (las
+   * marcas de cada página), sin volver al disco. Conservador: no se marca
+   *  - si el expediente tiene una resolución encontrada que ordena la inscripción (manda esa);
+   *  - si alguno de sus archivos no se pudo abrir, o de una carpeta de páginas faltan archivos (no se sabe qué hay);
+   *  - si después del emplazamiento hay una página con contenido que no es la cédula que lo notifica: una presentación, un
+   *    documento, otra resolución, o una página sin texto útil (una imagen: no se sabe qué es). La cédula que lo notifica
+   *    es una página marcada CÉDULA que no transcribe otra resolución (sin INICIO, DISPOSITIVA ni ORDENA).
+   * No dice que el expediente se archivó (no se sabe si se dictó el archivo) ni que no se acreditó la posesión.
+   */
+  /** ¿Lo mirado con reglas anteriores puede quedar emplazado? Sin la que ordena y con texto útil en la última página con contenido. */
+  function puedeSerEmplazado(reg) {
+    if (!reg || reg.estado !== 'ok' || (reg.resolucion && reg.resolucion.ordena)) return false;
+    const pags = paginasDe(reg);
+    for (let i = pags.length - 1; i >= 0; i--) if (conContenido(pags[i])) return pags[i].calidad === 2 && !pags[i].error;
+    return false;
+  }
+  /**
+   * De los registros de un expediente: { ruta, archivo, pagina, global } del emplazamiento que es el último acto (archivo:
+   * cuál, en el orden de las rutas; pagina: en ese archivo; global: en el expediente entero; desde 0), o null.
+   */
+  function emplazadoEn(registros) {
+    const lista = (registros || []).slice().sort((a, b) => compararRutas(a.ruta, b.ruta));
+    if (!lista.length || lista.some(r => r.estado !== 'ok' || r.archivos_mal)) return null;
+    if (lista.some(r => r.resolucion && r.resolucion.ordena)) return null;
+    const todas = [];
+    lista.forEach((r, k) => paginasDe(r).forEach((p, i) => todas.push({ k, i, p })));
+    let ultima = -1, e = -1;
+    for (let j = todas.length - 1; j >= 0 && ultima < 0; j--) if (conContenido(todas[j].p)) ultima = j;
+    for (let j = ultima; j >= 0 && e < 0; j--) if (todas[j].p.marcas & MK.EMPLAZA) e = j;
+    if (e < 0) return null;
+    for (let j = e + 1; j <= ultima; j++) {
+      const p = todas[j].p;
+      if (!conContenido(p)) continue;
+      if (p.calidad !== 2 || p.error || !(p.marcas & MK.CEDULA) || (p.marcas & (MK.INICIO | MK.DISPOSITIVA | MK.ORDENA))) return null;
+    }
+    const x = todas[e];
+    return { ruta: lista[x.k].ruta, archivo: x.k, pagina: x.i, global: e };
+  }
+  /**
+   * Para el Tablero (sin abrir el disco): los expedientes emplazados sin respuesta, { expediente, ruta, pagina, global }
+   * (las páginas desde 0). Solo los que tienen el número de expediente.
+   */
+  function emplazadosDe(registros) {
+    const mapa = new Map();
+    for (const r of registros || []) {
+      if (!r || !r.expediente) continue;
+      if (!mapa.has(r.expediente)) mapa.set(r.expediente, []);
+      mapa.get(r.expediente).push(r);
+    }
+    const out = [];
+    for (const [expediente, lista] of mapa) {
+      const e = emplazadoEn(lista);
+      if (e) out.push({ expediente, ruta: e.ruta, pagina: e.pagina, global: e.global });
+    }
+    return out.sort((a, b) => compararRutas(a.expediente, b.expediente));
   }
   /**
    * Qué pasó con la resolución en un expediente, por texto:
@@ -1544,6 +1623,11 @@
         + ` (no están en la planilla: ${miles(encontradas.filter(g => grupoDe(g.planilla) === 'no_esta').length)})`);
     }
     linea(`- Lectura por reglas: completa ${miles(sit.get('leida') || 0)} · incompleta ${miles(sit.get('incompleta') || 0)} · ordena la inscripción: ${miles(encontradas.filter(g => g.resolucion.ordena).length)}`);
+    // Los emplazados sin respuesta (disco-7): no se cuentan como elegibles ni como no elegibles. De ellos, los que la
+    // planilla da con resolución (es probable que registre el emplazamiento como la resolución).
+    const emp = grupos.filter(g => g.emplazado);
+    linea(`- Emplazados sin respuesta (el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; no se cuentan): ${miles(emp.length)}`
+      + (E.planilla || R.some(r => r.planilla !== undefined) ? ` · de ellos, con resolución según la planilla: ${miles(emp.filter(g => grupoDe(g.planilla) === 'con_resolucion').length)}` : ''));
     const fines = encontradas.map(g => g.resolucion.fin);
     const tramosFin = [[0, 2, '0 a 2'], [3, 5, '3 a 5'], [6, 8, '6 a 8'], [9, 15, '9 a 15'], [16, Infinity, '16 o más']];
     // «En el medio»: la resolución empieza en la primera mitad de las páginas con contenido del expediente.
@@ -1700,7 +1784,7 @@
    * jurada, que son dos preguntas distintas. Del resultado sale solo el recuento, en el resumen (§6.4, punto 14).
    */
   // Cuántos casos por grupo: se cambian acá.
-  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15, I: 10, J: 10 };
+  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15, I: 10, J: 10, K: 10 };
   // tipo 'pagina': se pregunta por las páginas marcadas · 'expediente': se pregunta si está, y en qué página.
   const GRUPOS_REVISION = [
     { g: 'A', tema: 'resolucion', tipo: 'pagina', titulo: 'Resolución encontrada, y la planilla no la registra' },
@@ -1720,6 +1804,8 @@
     // Lo leído con IA en el piloto (pierri_piloto.js): una pregunta por expediente, sobre la página que dijo la IA. Los casos
     // los arma la página (casosJ, con la lectura guardada); acá se les ponen las rutas y las páginas.
     { g: 'J', tema: 'ia', tipo: 'pagina', titulo: 'Lectura con IA del piloto: ¿es la que dice la página?' },
+    // Los emplazados sin respuesta (emplazadoEn): la página es la del emplazamiento; antes y después se pasan las páginas.
+    { g: 'K', tema: 'emplazamiento', tipo: 'pagina', titulo: 'Emplazado, sin respuesta: el último acto es un emplazamiento bajo apercibimiento de archivo' },
   ];
   // Los tipos que no evalúan la posesión: los no evaluables de pierri_texto.js (no traen fecha que preguntar).
   const TIPOS_SIN_POSESION = ['SUSPENDE', 'DESESTIMA', 'CANCELA', 'TRAMITE', 'CEDULA'];
@@ -1745,6 +1831,7 @@
     if (gr === 'con_resolucion' && g.situacion === 'no_aparece_todo_con_texto') out.push('F');
     if (hEvaluable(r)) out.push('H');
     if (r && r.tipo === 'SUSPENDE') out.push('I');
+    if (g.emplazado) out.push('K');
     return out;
   }
   /**
@@ -1815,6 +1902,7 @@
         const c = { id: k + '|' + clave, g: k, expediente: g.expediente || null, rutas: ok.map(r => r.ruta), paginas, total, desde: null, hasta: null, orden };
         const r = g.resolucion;
         if ('ABCHI'.includes(k)) { c.desde = antes[r.archivo] + r.desde; c.hasta = antes[r.archivo] + r.hasta; }
+        if (k === 'K') c.desde = c.hasta = antes[g.emplazado.archivo] + g.emplazado.pagina;
         // H con la posesión guardada (disco-6): la fecha sale de acá, sin volver al disco (fechaDeRegistro), y su página.
         if (k === 'H' && r.posesion) { c.posesion = datosPosesion(r.posesion); c.paginaFecha = Number.isInteger(r.posesion.pagina) ? antes[r.archivo] + r.posesion.pagina : null; }
         if (k === 'D') {
@@ -1850,6 +1938,7 @@
           : def.tema === 'ia' ? c.preguntaIA || '¿La lectura con IA es la que dice la página?'
           : def.tema === 'fecha' ? preguntaFecha(null)
           : def.tema === 'suspension' ? (c.hasta > c.desde ? '¿Estas páginas son una resolución que suspende el trámite?' : '¿Esta página es una resolución que suspende el trámite?')
+          : def.tema === 'emplazamiento' ? '¿El último acto es un emplazamiento sin respuesta?'
           : def.tema === 'ddjj' ? '¿Esta página es la declaración jurada?' : c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?';
         casos.push(c);
       }
@@ -2003,6 +2092,7 @@
     modoResumen, modoDelResumen, intentado, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
     muestraRevision, muestraDeGrupos, recuentoRevision, lineasRevision, gruposDeRevision, preguntaDocumento, preguntaFecha, respuestaDe,
     ddjjDe, paginaDdjj, fechaPosesion, fechaDeLectura, fechaDeRegistro, posesionesLeidas, lineasContraPlanilla, elegirResolucion,
+    emplazadoEn, emplazadosDe, puedeSerEmplazado,
     fechaEnTexto, miles, dec, huellaDe, yaMirado, vigente, hEvaluable,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_REGLAS,

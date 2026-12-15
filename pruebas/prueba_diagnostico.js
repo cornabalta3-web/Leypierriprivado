@@ -107,15 +107,20 @@ function control() {
   controlar(D.yaMirado(reg, { tamano: reg.tamano, fechaMod: undefined }) && !D.yaMirado(reg, { tamano: reg.tamano + 1 }) && !D.yaMirado(Object.assign({}, reg, { v: 'disco-0' }), reg)
     && !D.yaMirado(Object.assign({}, reg, { estado: 'falla' }), reg) && !D.yaMirado(Object.assign({}, reg, { fechaMod: 5 }), { tamano: reg.tamano, fechaMod: 6 }) && !D.yaMirado(null, reg),
     'al retomar: mismo tamaño, misma fecha y mismas reglas; lo que falló se vuelve a mirar');
-  // De disco-4 y de disco-5 sigue valiendo lo que disco-6 no toca: el expediente sin resolución encontrada. Todo lo que
-  // tiene una se vuelve a mirar una vez (puede ser una cédula; si no, puede tener la fecha); lo mirado con disco-6, no.
-  const deV = (v, res) => Object.assign({}, reg, { v, resolucion: res });
+  // De disco-4 y de disco-5 sigue valiendo lo que no tiene resolución encontrada y termina en una página sin texto útil
+  // (no puede quedar emplazado). Todo lo que tiene una se vuelve a mirar una vez (puede ser una cédula; si no, puede tener
+  // la fecha), y lo que termina con texto (puede ser un emplazamiento). De disco-6: lo que puede quedar emplazado (sin la
+  // que ordena y con texto al final) y la resolución que no ordena la inscripción (puede ser una cédula, y el tipo cuenta).
+  const sinTexto = regs.find(r => r.estado === 'ok' && !r.resolucion && !D.puedeSerEmplazado(r));
+  const deV = (v, res, r) => Object.assign({}, r || reg, { v, resolucion: res });
   const r5 = Object.assign({}, reg.resolucion); delete r5.posesion;
-  const variantes = [r5, Object.assign({}, r5, { lectura: 'incompleta' }), Object.assign({}, r5, { con_fecha: false }), Object.assign({}, r5, { tipo: 'SUSPENDE', ordena: false }),
-    Object.assign({}, r5, { tipo: 'DESESTIMA', ordena: false }), Object.assign({}, r5, { dudosa: true })];
-  controlar(['disco-4', 'disco-5'].every(v => D.yaMirado(deV(v, null), reg) && D.vigente(deV(v, null)) && variantes.every(x => !D.yaMirado(deV(v, x), reg)))
-    && variantes.every(x => D.yaMirado(deV('disco-6', x), reg)) && !D.vigente(Object.assign({}, reg, { v: 'disco-3', resolucion: null })),
-    'de disco-4 y disco-5 se vuelve a mirar una sola vez lo que tiene una resolución encontrada; sin resolución, y lo de disco-6, no');
+  const ordenan = [r5, Object.assign({}, r5, { lectura: 'incompleta' }), Object.assign({}, r5, { con_fecha: false }), Object.assign({}, r5, { dudosa: true })];
+  const noOrdenan = [Object.assign({}, r5, { tipo: 'SUSPENDE', ordena: false }), Object.assign({}, r5, { tipo: 'DESESTIMA', ordena: false })];
+  controlar(sinTexto && ['disco-4', 'disco-5', 'disco-6'].every(v => D.yaMirado(deV(v, null, sinTexto), sinTexto) && D.vigente(deV(v, null, sinTexto)) && !D.vigente(deV(v, null)))
+    && ['disco-4', 'disco-5'].every(v => ordenan.concat(noOrdenan).every(x => !D.yaMirado(deV(v, x), reg)))
+    && ordenan.every(x => D.yaMirado(deV('disco-6', x), reg)) && noOrdenan.every(x => !D.yaMirado(deV('disco-6', x), reg))
+    && !D.vigente(Object.assign({}, reg, { v: 'disco-3', resolucion: null })),
+    'de disco-4 y disco-5 se vuelve a mirar lo que tiene una resolución o termina con texto; de disco-6, lo que puede quedar emplazado y la que no ordena; lo demás sigue valiendo');
   controlar(D.miles(1492065) === '1.492.065' && D.miles(35007) === '35.007' && D.miles(999) === '999' && D.dec(131.42, 1) === '131,4' && D.dec(1234.5, 2) === '1.234,50', 'miles y decimales');
 }
 
@@ -136,8 +141,9 @@ function revisionAOjo() {
   const m = D.muestraRevision(regs, extra, {});
   const porG = g => m.casos.filter(c => c.g === g);
   // G (los documentos leídos por texto) no tiene casos sin esa pasada: lo prueba pruebas/prueba_documentos.js. J (lo leído
-  // con IA en el piloto), tampoco sin el piloto: lo prueba pruebas/prueba_piloto_ia.js.
-  controlar(Object.entries(D.CUPOS_REVISION).every(([g, n]) => porG(g).length === Math.min(n, m.grupos.find(x => x.g === g).elegibles)) && m.grupos.every(x => x.elegibles > 0 || x.g === 'G' || x.g === 'J'),
+  // con IA en el piloto), tampoco sin el piloto: lo prueba pruebas/prueba_piloto_ia.js. K (los emplazados), tampoco: estos
+  // registros no tienen la marca; lo prueba emplazamientos(), más abajo.
+  controlar(Object.entries(D.CUPOS_REVISION).every(([g, n]) => porG(g).length === Math.min(n, m.grupos.find(x => x.g === g).elegibles)) && m.grupos.every(x => x.elegibles > 0 || x.g === 'G' || x.g === 'J' || x.g === 'K'),
     'revisión: cada grupo con su cupo (' + m.grupos.map(x => `${x.g} ${x.casos} de ${x.elegibles}`).join(', ') + ')');
   const R = new Map(regs.map(r => [r.ruta, r]));
   const de = c => R.get(c.rutas[0]);
@@ -569,10 +575,10 @@ function cuartaRevision() {
   const viejos = registrosInventados(120).map((r, i) => (i % 3 === 0 ? Object.assign({}, r, { v: 'disco-5' }) : r));
   // Uno que no se pudo mirar con disco-4 (se vuelve a probar) y uno de disco-5 sin resolución (sigue valiendo).
   viejos[1] = Object.assign({}, viejos[1], { v: 'disco-4', estado: 'falla', lectura: true });
-  const sinRes = viejos.findIndex((r, i) => i % 3 === 0 && !r.resolucion);
+  const sinRes = viejos.findIndex((r, i) => i % 3 === 0 && !r.resolucion && !D.puedeSerEmplazado(r));
   const unid = viejos.map(r => ({ ruta: r.ruta, tamano: r.tamano, fechaMod: r.fechaMod }));
   const porRuta = new Map(viejos.map(r => [r.ruta, r]));
-  const esperados = viejos.filter(r => r.v === 'disco-4' || (r.v === 'disco-5' && r.resolucion)).length;
+  const esperados = viejos.filter(r => r.v === 'disco-4' || (r.v === 'disco-5' && (r.resolucion || D.puedeSerEmplazado(r)))).length;
   const mR = new Set(D.elegirMuestra(unid.map(x => x.ruta), 20));
   const dTodo = D.modoDelResumen(unid, ruta => porRuta.get(ruta), mR);
   const dParte = D.modoDelResumen(unid, ruta => (ruta === viejos[5].ruta ? null : porRuta.get(ruta)), mR);
@@ -894,6 +900,108 @@ function contraPlanilla() {
 }
 
 /**
+ * El emplazamiento sin respuesta (disco-7). Textos inventados, con el OCR sucio: la cédula que transcribe un emplazamiento
+ * bajo apercibimiento de archivo («Se hace saber a Ud.», como la del disco, con otros datos), la providencia suelta, el
+ * emplazamiento seguido de una presentación (no se marca), seguido de la resolución que ordena la inscripción (manda la
+ * resolución), con las páginas del final sin texto (no se sabe: no se marca), y partido entre dos fojas.
+ */
+async function emplazamientos() {
+  const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
+    + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
+  const base = E => Array.from({ length: 30 }, (_, k) => `Expte. ${E} - foja ${k + 1} - ` + REL + REL);
+  const cedula = E => `CEDULA DE NOTIFlCACI0N — UNIDAD EJECUTORA DE SANEAMIENTO DE TITULOS – DOMICILIO Calle Inventada 100 SEÑOR/RA: PRUEBA ANA — DOMICILIO: Pasaje Falso 2 — `
+    + `Se hace saber a Ud. Que en el expediente caratulado: Nro. ${E} PRUEBA ANA SOLICITA INSCRIPCION EN EL REGISTRO DE POSESION" Se ha dictado la siguiente resolucion: `
+    + 'Cordoba, 30 de Abril de 2014. Advirtiendo el proveyente que el Sr/a PRUEBA ANA, no ha acreditado lo dispuesto en el art. 10 inc. c en cuanto dispone: "c) de la Antiguedad del '
+    + 'Ejercicio de la Posesion", de las constancias de autos no se justifica con documentacion alguna lo dispuesto supra asi como copias de DNI de poseedor y testigos, es por ello '
+    + 'que previo a proseguir el presente tramite se EMPLAZA al rogante para que en el termino de 20 dias corridos acompañe documentacion fehaciente que acredite la posesion '
+    + 'declarada (Art. 10 y 6 ley 9150). Asimismo se emplaza para que el mismo plazo complete la Declaracion Jurada. Todo bajo apercibimlento de archivo de las actuaciones. '
+    + 'Notifiquese. Fdo. Jefa de Area.-';
+  const providencia = E => `Ref. Expte. N° ${E}. Cordoba, 3 de junio de 2013. Advirtiendo el proveyente que no se acompaño la documentacion requerida, previo a proseguir el `
+    + 'tramite EMPLACESE al rogante para que en el plazo de 15 dias acompañe el plano de mensura, bajo apercibimiento de archivo de las actuaciones. Notifiquese. ' + REL;
+  const presentacion = E => `Sr. Jefe de Area: quien suscribe, en el expediente ${E}, se presenta y acompaña la documentacion requerida: boleto de compraventa, recibos de luz `
+    + 'y la declaracion de los testigos. Saluda atentamente. ' + REL;
+  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. `
+    + 'Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015. ' + REL;
+  const inscribe = E => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores del inmueble, expediente N° ${E}. `
+    + 'ARTICULO 2°.- PROTOCOLICESE. ' + REL;
+  const E = ['0999-420001/2004', '0999-420002/2004', '0999-420003/2004', '0999-420004/2004', '0999-420005/2004', '0999-420006/2004', '0999-420007/2004'];
+  const exps = E.map(base);
+  // 1: la cédula del emplazamiento es lo último; 2: la providencia suelta y, después, su cédula sin título («Se hace saber a Ud.»).
+  exps[0][29] = cedula(E[0]);
+  exps[1][28] = providencia(E[1]); exps[1][29] = `Sr. PRUEBA ANA Domicilio: Pasaje Falso 2. Se hace saber a Ud. lo dispuesto en el expediente ${E[1]}. En el dia de la fecha me constitui en el domicilio. Recibi copia. ` + REL;
+  // 3: el emplazamiento y, después, la presentación del rogante: no se marca.
+  exps[2][27] = cedula(E[2]); exps[2][28] = presentacion(E[2]); exps[2] = exps[2].slice(0, 29);
+  // 4: el emplazamiento y, después, la resolución que ordena la inscripción: manda la resolución.
+  exps[3][25] = providencia(E[3]); exps[3][28] = visto(E[3]); exps[3][29] = inscribe(E[3]);
+  // 5: el emplazamiento y, después, dos páginas sin texto (una imagen sin OCR: no se sabe qué es): no se marca.
+  exps[4][27] = cedula(E[4]); exps[4][28] = ''; exps[4][29] = '';
+  // 6: partido entre dos fojas («EMPLACESE…» en una y «…bajo apercibimiento de archivo» en la otra).
+  exps[5][28] = `Ref. Expte. N° ${E[5]}. Advirtiendo el proveyente que falta el plano, previo a proseguir EMPLACESE al rogante para que acompañe el plano de mensura. ` + REL;
+  exps[5][29] = 'dentro del plazo de diez dias, todo bajo apercibimiento de archivo de las actuaciones. Notifiquese. ' + REL;
+  // 7: sin emplazamiento (la carátula y pases): no se marca.
+  const bytes = Buffer.from('%PDF-1.4\n% inventado\n');
+  const regs = [];
+  for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes, ruta: `documento_${E[i].replace('/', '-')}_em.pdf` }, { pdfjsLib: pdfjsFalso(exps[i]), PDFLib: null, T, X, S }));
+  const em = regs.map(r => D.emplazadoEn([r]));
+  const M = T.MARCAS, mk = (r, p) => D.paginasDe(r)[p].marcas;
+  controlar(regs.every(r => r.v === 'disco-7') && D.VERSION_REGLAS === 'disco-7', 'las reglas son disco-7');
+  controlar(em[0] && em[0].pagina === 29 && em[0].global === 29 && mk(regs[0], 29) & M.EMPLAZA && mk(regs[0], 29) & M.CEDULA,
+    `la cédula del emplazamiento («Se hace saber a Ud.»), lo último: emplazado, en su página (${JSON.stringify(em[0])})`);
+  controlar(em[1] && em[1].pagina === 28 && mk(regs[1], 29) & M.CEDULA && !(mk(regs[1], 29) & M.EMPLAZA),
+    `la providencia suelta y su cédula sin título: emplazado, en la página de la providencia (${JSON.stringify(em[1])})`);
+  controlar(em[2] === null && mk(regs[2], 27) & M.EMPLAZA, 'el emplazamiento seguido de una presentación: no se marca');
+  controlar(em[3] === null && regs[3].resolucion && regs[3].resolucion.ordena && mk(regs[3], 25) & M.EMPLAZA, 'seguido de la resolución que ordena la inscripción: manda la resolución');
+  controlar(em[4] === null && mk(regs[4], 27) & M.EMPLAZA, 'con las páginas del final sin texto: no se sabe, no se marca');
+  controlar(em[5] && em[5].pagina === 29 && !(mk(regs[5], 28) & M.EMPLAZA) && mk(regs[5], 29) & M.EMPLAZA, 'partido entre dos fojas: se marca la segunda');
+  controlar(em[6] === null && !D.paginasDe(regs[6]).some(p => p.marcas & M.EMPLAZA), 'sin emplazamiento: nada');
+  controlar(!/EMPLAZ|apercib|PRUEBA ANA/i.test(JSON.stringify(regs)), 'el registro no lleva el texto (la marca va en los bits de la página)');
+  // La marca se guarda empaquetada y vuelve igual (en el byte de la cara, que tenía bits libres).
+  const pg = D.paginasDe(regs[0]);
+  controlar(igual(D.desempaquetarPaginas(D.empaquetarPaginas(pg)).map(p => p.marcas), pg.map(p => p.marcas)) && pg[29].marcas > 127, 'la marca EMPLAZA se guarda y se lee igual');
+  // El tipo del emplazamiento leído solo: de trámite (no queda sin tipo); la cédula, cédula.
+  controlar(X.extraerDeTexto(providencia(E[1])).extraido.tipo_documento === 'RESOLUCION_TRAMITE' && X.extraerDeTexto(cedula(E[0])).extraido.tipo_documento === 'CEDULA_NOTIFICACION',
+    'leído solo: la providencia es de trámite; la cédula, cédula');
+  // Las marcas una por una: hacen falta el apercibimiento de archivo y otra.
+  const casos = [
+    ['solo el apercibimiento', 'Todo bajo apercibimiento de archivo de las actuaciones.', false],
+    ['solo el verbo', 'Se emplaza al rogante para que acompañe el plano.', false],
+    ['el verbo y el apercibimiento, con el OCR sucio', 'EMPLACESE al rogante, bajo apercibimlento de archivo.', true],
+    ['«previo a proseguir» y el apercibimiento', 'previo a proseguir, acompañe el plano bajo apercibimiento de disponer el archivo.', true],
+    ['«el proveyente» y el apercibimiento', 'Advirtiendo el proveyente la falta del plano, bajo apercibimiento de archivo.', true],
+    ['la que hace efectivo el apercibimiento', 'Vencido el plazo, hacer efectivo el apercibimiento de archivo: ARCHIVENSE las actuaciones.', false],
+    ['la que ordena la inscripción y cuenta el emplazamiento', 'Que se emplazo al rogante bajo apercibimiento de archivo y cumplio. RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores.', false],
+  ];
+  for (const [que, t, espera] of casos) controlar(!!X.marcasEmplazamiento(t) === espera, `emplazamiento: ${que} → ${espera ? 'sí' : 'no'}`);
+  controlar(X.esCedulaTexto('Se hace saber a Ud. lo resuelto: VISTO: El expediente') && !X.esCedulaTexto('Se hace saber que el plazo vence el lunes.'), 'cédula: «Se hace saber a Ud.» sí; «se hace saber» sin a quién, no');
+  // Por expediente, la revisión a ojo (K) y el punto 9.
+  const planilla = new Map(E.map((e, i) => [e, { grupo: i < 2 ? 'con_resolucion' : 'sin_resolucion' }]));
+  const grupos = D.porExpediente(regs), gDe = e => grupos.find(g => g.expediente === e);
+  controlar(D.gruposDeRevision(gDe(E[0])).includes('K') && D.gruposDeRevision(gDe(E[1])).includes('K') && !D.gruposDeRevision(gDe(E[2])).includes('K') && !D.gruposDeRevision(gDe(E[3])).includes('K'),
+    'K: los emplazados sin respuesta, nada más');
+  const mu = D.muestraRevision(regs, {}, { ['K|' + E[0]]: { r: 'si' } }), k = mu.casos.filter(c => c.g === 'K');
+  controlar(k.length === 3 && k[0].desde === 29 && k[0].hasta === 29 && k[0].pregunta === '¿El último acto es un emplazamiento sin respuesta?' && k.every(c => c.id === 'K|' + c.expediente),
+    `K: el caso con la página del emplazamiento y su pregunta (${JSON.stringify(k.map(c => [c.expediente, c.desde]))})`);
+  const res = D.resumenDiagnostico(regs, { modo: 'todo', planilla, revision: { ['K|' + E[0]]: { r: 'si' } } }), p14 = res.slice(res.indexOf('\n14. '));
+  controlar(D.controlResumen(res).ok && /- Emplazados sin respuesta \(el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; no se cuentan\): 3 · de ellos, con resolución según la planilla: 2\n/.test(res)
+    && /- K\. Emplazado, sin respuesta: el último acto es un emplazamiento bajo apercibimiento de archivo: 3 casos \(de 3\) · sí 1 · no 0 · no sé 0 · sin responder 2/.test(p14),
+    'el resumen: los emplazados en el punto 9 (con los que la planilla da con resolución) y K en el 14, y pasa el control');
+  const lista = D.emplazadosDe(regs);
+  controlar(igual(lista.map(x => [x.expediente, x.global]), [[E[0], 29], [E[1], 28], [E[5], 29]]), 'para el Tablero: los emplazados con su página, sin texto');
+  // Un expediente partido en dos archivos: el último acto es el del último archivo; si uno no se pudo abrir, no se sabe.
+  const parte1 = Object.assign({}, regs[0], { ruta: 'a/1_' + regs[0].ruta }), parte2 = Object.assign({}, regs[6], { ruta: 'a/2_x.pdf', expediente: E[0] });
+  controlar(D.emplazadoEn([parte2, parte1]) === null && D.emplazadoEn([parte1, Object.assign({}, parte2, { ruta: 'a/0_x.pdf' })]).global === 59
+    && D.emplazadoEn([parte1, Object.assign({}, parte2, { ruta: 'a/0_x.pdf', estado: 'danado' })]) === null,
+    'partido en archivos: cuenta el orden de las rutas; con uno que no abre, no se marca');
+  // Lo que se vuelve a mirar de disco-6: lo que puede quedar emplazado (sin la que ordena y con texto en la última página
+  // con contenido) y la resolución que no ordena; lo demás sigue valiendo.
+  const de6 = r => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-6'; const pg = D.paginasDe(o).map(p => Object.assign(p, { marcas: p.marcas & 127 })); o.pp = Buffer.from(D.empaquetarPaginas(pg)).toString('base64'); return o; };
+  const x = r => ({ tamano: r.tamano, fechaMod: r.fechaMod });
+  controlar(regs.map(r => D.yaMirado(de6(r), x(r))).join() === 'false,false,false,true,true,false,false',
+    `de disco-6 se vuelve a mirar lo que puede quedar emplazado; la que ordena y lo que termina sin texto, no (${regs.map(r => D.yaMirado(de6(r), x(r))).join()})`);
+  controlar(D.puedeSerEmplazado(de6(regs[6])) && !D.puedeSerEmplazado(de6(regs[3])) && !D.puedeSerEmplazado(de6(regs[4])), 'puedeSerEmplazado: con texto al final y sin la que ordena');
+}
+
+/**
  * La cédula que transcribe una resolución (disco-6): no es la resolución ni lleva su tipo. Textos inventados con el OCR
  * sucio (sin tildes, «VlSTO», «notlfica», «NOTIFlCACI0N»): cédulas que transcriben una de inscripción, una de suspensión
  * y una de desestimación (con y sin título, con las fórmulas de quien notifica); una resolución original que dice
@@ -1058,7 +1166,7 @@ async function declaracionJurada() {
       controlar(f2 && f2.fecha === esperada(a) && f2.pagina === 1, `H, ${a.caso}: la fecha en la segunda página (${f2 && f2.pagina})`);
       // disco-6: el registro guarda lo que leyeron las reglas de la posesión, y da la misma fecha y la misma página sin el disco.
       const g = D.fechaDeRegistro(x.reg.resolucion, P), pos = x.reg.resolucion.posesion || {};
-      controlar(x.reg.v === 'disco-6' && g && g.fecha === f.fecha && g.mostrar === f.mostrar && g.pagina === a.resolucion.desde - 1 + f.pagina
+      controlar(x.reg.v === D.VERSION_REGLAS && g && g.fecha === f.fecha && g.mostrar === f.mostrar && g.pagina === a.resolucion.desde - 1 + f.pagina
         && Object.keys(pos).every(k => ['fecha_inicio_declarada', 'fecha_referencia', 'antiguedad_anios', 'antiguedad_meses', 'pagina'].includes(k)) && !/[A-Za-z]{4,}/.test(Object.values(pos).join(' ')),
         `H, ${a.caso}: disco-6 guarda la fecha que leen las reglas, con su página, sin texto (${JSON.stringify(pos)})`);
     }
@@ -1090,6 +1198,7 @@ async function declaracionJurada() {
   await suspensiones();
   contraPlanilla();
   await cedulas();
+  await emplazamientos();
   nombresEntrega();
   await mismoDiagnostico();
   listado();

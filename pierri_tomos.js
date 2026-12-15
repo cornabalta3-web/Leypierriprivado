@@ -187,7 +187,8 @@
   }
 
   /** Las marcas de una página, como bits: se guardan así, nunca como texto. */
-  const MARCAS = Object.freeze({ INICIO: 1, DISPOSITIVA: 2, FIN: 4, ORDENA: 8, CEDULA: 16, DDJJ: 32, DOC_FECHA: 64 });
+  // EMPLAZA: un emplazamiento bajo apercibimiento de archivo (marcasEmplazamiento de pierri_texto.js), suelto o en una cédula.
+  const MARCAS = Object.freeze({ INICIO: 1, DISPOSITIVA: 2, FIN: 4, ORDENA: 8, CEDULA: 16, DDJJ: 32, DOC_FECHA: 64, EMPLAZA: 128 });
   /** Los nombres de las marcas prendidas en `bits`, en el orden de MARCAS. */
   function nombresMarcas(bits) { return Object.keys(MARCAS).filter(k => bits & MARCAS[k]); }
 
@@ -346,6 +347,7 @@
     if (ic.cedula) m |= MARCAS.CEDULA;
     if (hayDDJJ(s)) m |= MARCAS.DDJJ;
     if (!(m & (MARCAS.INICIO | MARCAS.DISPOSITIVA | MARCAS.CEDULA)) && hayDocumentoConFecha(s)) m |= MARCAS.DOC_FECHA;
+    if (PierriTexto.marcasEmplazamiento(s)) m |= MARCAS.EMPLAZA;
     return m;
   }
   /**
@@ -373,6 +375,13 @@
     const n = pags.length;
     const txt = pags.map(t => esTextoUtil(t) ? String(t).replace(/\s+/g, ' ').trim() : '');
     const marcas = txt.map(marcasPagina);
+    // El emplazamiento partido entre dos fojas («se EMPLAZA…» en una y «…bajo apercibimiento de archivo» en la que sigue,
+    // salteando un dorso en blanco): se marca la segunda, que es donde termina.
+    for (let p = 0; p < n; p++) {
+      if (!txt[p] || (marcas[p] & MARCAS.EMPLAZA)) continue;
+      const q = p + 1 < n && !txt[p + 1] ? p + 2 : p + 1;
+      if (q < n && txt[q] && !(marcas[q] & MARCAS.EMPLAZA) && PierriTexto.marcasEmplazamiento(txt[p] + ' ' + txt[q])) marcas[q] |= MARCAS.EMPLAZA;
+    }
     const sinTexto = [];
     txt.forEach((t, p) => { if (!t) sinTexto.push(p); });
     const expDe = t => { const m = t.match(RE_EXP); return m ? `${m[1]}-${m[2]}/${m[3]}` : null; };
