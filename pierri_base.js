@@ -18,7 +18,7 @@
  *   parcelaDesdeCatastro    ubicarInventario: la fila de la tabla parcelas a partir de lo que devuelve Catastro
  *   resumenInventario       resumenInventario: invResumen, invUbicadas, invPendientes, invLeidos e invPorEstado
  *   inventarioPorLocalidad  invPorLocalidad: el inventario agrupado por localidad, para el mapa
- *   marcarRepetidos         marcarRepetidos: la resolución más nueva de cada expediente es la válida
+ *   marcarRepetidos         marcarRepetidos: la válida de cada expediente es la que fija la posesión, la más nueva
  *   aplicarRevision         aplicarRevision: la corrección manual manda sobre lo leído
  *   archivosDesde           GET /api/archivos: qué pasó con cada archivo cargado
  *   parsearCSV / normalizarExpediente / fechaISO / expInventario / claveNombre / plausible / ESTADO_PADRON
@@ -187,15 +187,16 @@
     }
   }
   /**
-   * Un expediente con varias resoluciones: la de fecha más nueva es la válida; las otras quedan repetidas, con
-   * repetido_de = archivo de la que queda. A igual fecha y carga, manda el orden de registros. Devuelve cuántas cambiaron.
+   * Un expediente con varias resoluciones: la válida es la que fija la posesión y, del mismo lado, la más nueva
+   * (PierriCore.ordenarDelExpediente, que anota la que suspende, desestima o cancela después como estado en la UEST); las
+   * otras quedan repetidas, con repetido_de = archivo de la que queda. A igual fecha y carga, manda el orden de registros. Devuelve cuántas cambiaron.
    */
   function marcarRepetidos(registros) {
     const porExp = new Map();
     for (const r of registros) { if (!r.derivado || !r.derivado.expediente || r.error) continue; if (!porExp.has(r.derivado.expediente)) porExp.set(r.derivado.expediente, []); porExp.get(r.derivado.expediente).push(r); }
     let n = 0;
     for (const lista of porExp.values()) {
-      lista.sort((a, b) => String(b.derivado.resolucion_fecha || '').localeCompare(String(a.derivado.resolucion_fecha || '')) || String(b.cargado_en || '').localeCompare(String(a.cargado_en || '')));
+      PierriCore.ordenarDelExpediente(lista);   // primero la que fija la posesión; del mismo lado, la más nueva
       lista.forEach((r, i) => { const antes = !!r.repetido_de; r.repetido_de = i === 0 ? null : lista[0].archivo; if (antes !== !!r.repetido_de) n++; });
     }
     return n;

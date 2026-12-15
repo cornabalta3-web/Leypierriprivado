@@ -5,16 +5,19 @@
  * Diseño y desarrollo: Baltasar Corna Fantin, 2026.
  */
 /**
- * pruebas/prueba_suspendidos.js — el trámite suspendido, de punta a punta, con datos inventados (ningún expediente,
- * nombre ni número es de nadie):
- *   - en Node: la resolución que suspende el trámite (pierri_texto.js) no se evalúa (clasificar: NO_APLICA) y es un
- *     «Trámite suspendido» (estadoCerrado), en pierri_core.js y en su copia del Tablero; la planilla con ESTADO TRAMITE
- *     que empieza con SUSPEND (sin importar mayúsculas ni tildes), lo mismo; si el expediente tiene después la que ordena
- *     la inscripción, manda esa (marcarRepetidos, en pierri_base.js);
- *   - en Chromium, con el Tablero servido como el kit (/api falso): el encabezado del Resumen cuenta los suspendidos
- *     aparte de los anulados o archivados; ninguno entra en las cifras (ni como «no ordena la inscripción»); en
- *     Expedientes, «Trámite suspendido» con «no se cuenta», el filtro «Trámite: Suspendido» (también en la dirección), el
- *     paso «Anulado, archivado o suspendido» y la ficha; sin planilla, igual. Claro y oscuro, 1360 y 390, sin errores.
+ * pruebas/prueba_suspendidos.js — el trámite suspendido (y anulado o archivado), de punta a punta, con datos inventados
+ * (ningún expediente, nombre ni número es de nadie). Desde el 15/12/2026 el estado en la UEST es contexto, nunca exclusión:
+ *   - en Node: la resolución que suspende el trámite (pierri_texto.js) no fija la posesión (clasificar: NO_APLICA, el
+ *     documento) y es «suspendido» en la UEST (estadoUEST), en pierri_core.js y en su copia del Tablero; la planilla con
+ *     ESTADO TRAMITE que empieza con SUSPEND (sin importar mayúsculas ni tildes) lleva el estado y se evalúa igual; la que
+ *     fija la posesión manda sobre la que suspende, sea antes o después (marcarRepetidos), y la que suspende después queda
+ *     como estado en la UEST;
+ *   - en Chromium, con el Tablero servido como el kit (/api falso): las tres tarjetas del Resumen suman todos los
+ *     expedientes (ningún estado de la UEST saca a nadie: la cuenta aparte, hecha acá), la base del porcentaje lo dice, el
+ *     encabezado no habla de «no se cuentan» y «Estado en la UEST» trae suspendidos, anulados y archivados como contexto;
+ *     en Expedientes, el resultado de siempre y debajo la línea gris «En la UEST: suspendido» con su fuente, el filtro
+ *     «Trámite en la UEST» (también en la dirección: tram=) que filtra por el estado, sin el paso «Anulado o archivado», y
+ *     la ficha con su renglón «Trámite en la UEST»; sin planilla, igual. Claro y oscuro, 1360 y 390, sin errores.
  *
  * Uso:  node pruebas/prueba_suspendidos.js
  * Necesita Playwright con su Chromium, instalado aparte y fuera de package.json (ver pruebas/prueba_panel_disco.js).
@@ -51,27 +54,54 @@ function enNode() {
   const t = `RESOLUCION Nro. 999 VISTO: El expediente N° ${E}. EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: 1°.- SUSPENDASE el tramite del Expediente N°${E}, sin perjuicio que el rogante pueda solicitar la continuidad del mismo. 2°.- PROTOCOLICESE.`;
   const lect = X.extraerDeTexto(t);
   const d = P.procesarRegistro(lect.extraido, { regla: 'CORTE_FIJO', fechaCorte: '2006-01-01' }, null, new Set(), {});
-  control('la resolución que suspende: se lee entera, no se evalúa y es un trámite suspendido',
-    lect.suficiente && d.tipo_documento === 'RESOLUCION_SUSPENDE' && P.clasificar(d) === 'NO_APLICA' && P.estadoCerrado(d) === 'SUSPENDIDO', `${d.tipo_documento} · ${P.clasificar(d)}`);
+  control('la resolución que suspende: se lee entera, no fija la posesión y en la UEST es «suspendido»',
+    lect.suficiente && d.tipo_documento === 'RESOLUCION_SUSPENDE' && P.clasificar(d) === 'NO_APLICA' && P.estadoUEST(d) === 'SUSPENDIDO', `${d.tipo_documento} · ${P.clasificar(d)}`);
   // La copia de pierri_core.js que va adentro del Tablero: la misma respuesta.
   const html = fs.readFileSync(path.join(R, 'tablero_pierri.html'), 'utf8');
   const i = html.indexOf('(function (root, factory)', html.indexOf('pierri_core.js — lógica compartida'));
   const j = html.indexOf('</script>', i);
   const caja = { self: {} }; vm.runInNewContext(html.slice(i, j).replace(/typeof self !== 'undefined' \? self : this/, 'self'), caja);
   const PT = caja.self.PierriCore;
-  control('la copia del Tablero: lo mismo', PT && PT.clasificar(d) === 'NO_APLICA' && PT.estadoCerrado(d) === 'SUSPENDIDO' && PT.estadoCerrado({ tramite_cerrado: 'ANULADO' }) === 'ANULADO' && PT.estadoCerrado({ tipo_documento: 'RESOLUCION_INSCRIPCION' }) === null);
+  control('la copia del Tablero: lo mismo, y no hay estadoCerrado', PT && PT.clasificar(d) === 'NO_APLICA' && PT.estadoUEST(d) === 'SUSPENDIDO' && PT.estadoUEST({ tramite_cerrado: 'ANULADO' }) === 'ANULADO'
+    && PT.estadoUEST({ tipo_documento: 'RESOLUCION_INSCRIPCION' }) === null && PT.estadoUEST({ tipo_documento: 'RESOLUCION_DESESTIMA' }) === 'DESESTIMADO' && !PT.estadoCerrado && !P.estadoCerrado);
+  // Ningún estado de la UEST saca al expediente de la evaluación: la planilla anulada, archivada o suspendida se evalúa igual.
+  const ev = estado => P.clasificar({ tipo_documento: 'PLANILLA_UEST', tramite_cerrado: estado, elegibilidad: { estado: 'ELEGIBLE', borde: false } });
+  control('ningún estado de la UEST cambia el resultado: anulado, archivado, suspendido y emplazado siguen elegibles',
+    ['ANULADO', 'ARCHIVADO', 'SUSPENDIDO'].every(x => ev(x) === 'ELEGIBLE') && P.clasificar({ tipo_documento: 'PLANILLA_UEST', emplazado: { global: 3 }, elegibilidad: { estado: 'NO_ELEGIBLE' } }) === 'NO_ELEGIBLE');
   // La planilla: ESTADO TRAMITE que empieza con SUSPEND, sin importar mayúsculas ni tildes.
   control('la planilla: «Suspendido», «SUSPENDIDO - falta plano» y «suspendído» dan SUSPENDIDO; los demás estados, lo de siempre',
     ['Suspendido', 'SUSPENDIDO - falta plano', 'suspendído', ' Suspendida'].every(x => S.tramiteCerrado(x) === 'SUSPENDIDO') && S.tramiteCerrado('Anulado') === 'ANULADO'
       && S.tramiteCerrado('ARCHIVADO') === 'ARCHIVADO' && S.tramiteCerrado('INC-Incompleto') === null && S.tramiteCerrado('') === null);
   const f = { expediente: '0999-400002/2005', fecha_ingreso: '2012-03-14', antiguedad: 25, estado: 'SUSPENDIDO', cuenta: null };
   const rp = S.registroDePlanilla(f, { regla: 'CORTE_FIJO', fechaCorte: '2006-01-01' }, null, {});
-  control('la planilla: el registro lleva tramite_cerrado SUSPENDIDO y no se evalúa', rp.derivado.tramite_cerrado === 'SUSPENDIDO' && P.clasificar(rp.derivado) === 'NO_APLICA');
-  // Si después el expediente tiene la que ordena la inscripción, manda esa.
+  control('la planilla: el registro lleva el estado SUSPENDIDO y se evalúa con su estimación (elegible: 1987)', rp.derivado.tramite_cerrado === 'SUSPENDIDO'
+    && P.estadoUEST(rp.derivado) === 'SUSPENDIDO' && P.clasificar(rp.derivado) === 'ELEGIBLE', P.clasificar(rp.derivado));
+  // La que fija la posesión manda, antes o después de la que suspende; la que suspende después queda como estado en la UEST.
   const leida = (tipo, fecha, h) => ({ hash: h, archivo: h + '.pdf', cargado_en: '2026-11-01T10:00:00Z', derivado: { expediente: E, tipo_documento: tipo, resolucion_fecha: fecha } });
   const regs = [leida('RESOLUCION_SUSPENDE', '2010-05-04', 'a'), leida('RESOLUCION_INSCRIPCION', '2015-05-04', 'b')];
   B.marcarRepetidos(regs);
-  control('con la que ordena la inscripción después, manda esa', !regs[1].repetido_de && regs[0].repetido_de === 'b.pdf');
+  control('con la que ordena la inscripción después, manda esa, sin estado en la UEST', !regs[1].repetido_de && regs[0].repetido_de === 'b.pdf' && P.estadoUEST(regs[1].derivado) === null);
+  const regs2 = [leida('RESOLUCION_INSCRIPCION', '2010-05-04', 'c'), leida('RESOLUCION_SUSPENDE', '2015-05-04', 'e')];
+  B.marcarRepetidos(regs2);
+  control('con la que ordena la inscripción antes, manda igual esa, y la que suspende después es el estado en la UEST',
+    !regs2[0].repetido_de && regs2[1].repetido_de === 'c.pdf' && P.estadoUEST(regs2[0].derivado) === 'SUSPENDIDO' && regs2[0].derivado.uest_res.hash === 'e', JSON.stringify(regs2[0].derivado.uest_res));
+  B.marcarRepetidos(regs2.reverse());
+  control('al volver a marcar, el estado no se duplica ni queda en la repetida', !regs2.find(r => r.repetido_de).derivado.uest_tipo);
+  // La web (planillaEnVista de pierri_web.js, tomada del archivo): la leída que suspende no reemplaza a la estimación; va
+  // con ella, que lleva el estado en la UEST. La que ordena la inscripción, sí. Un archivado de la planilla se evalúa igual.
+  const w = fs.readFileSync(path.join(R, 'web', 'pierri_web.js'), 'utf8'), a = w.indexOf('  function planillaEnVista('), b = w.indexOf('\n  }\n', a) + 4;
+  const planillaEnVista = new Function('window', 'ubicarPorLocalidadRapido', w.slice(a, b) + '\nreturn planillaEnVista;')({ PierriCore: P, PierriSIA: S }, () => false);
+  const cfg = { regla: 'CORTE_FIJO', fechaCorte: '2006-01-01', margenBordeMeses: 12 }, ex = ['0999-400011/2005', '0999-400012/2005', '0999-400013/2005'].map(S.canonExpediente);
+  const filasW = ex.map((e, k) => ({ expediente: e, fecha_ingreso: '2012-03-14', antiguedad: 25, estado: k === 2 ? 'ARCHIVADO' : 'EN TRAMITE', resolucion_numero: String(70 + k) }));
+  const lw = (e, tipo, h) => ({ hash: h, archivo: h + '.pdf', fuente: 'texto', tomo: { archivo: h + '.pdf', desde: 2, hasta: 3 }, derivado: { expediente: e, tipo_documento: tipo, resolucion_numero: '99', resolucion_fecha: '2016-02-01',
+    elegibilidad: tipo === 'RESOLUCION_INSCRIPCION' ? { estado: 'NO_ELEGIBLE', borde: false } : { estado: 'SIN_DATO' }, posee_desde: tipo === 'RESOLUCION_INSCRIPCION' ? '2010-01-01' : null } });
+  const todosW = [lw(ex[0], 'RESOLUCION_SUSPENDE', 'w1'), lw(ex[1], 'RESOLUCION_INSCRIPCION', 'w2')];
+  const vw = planillaEnVista(todosW, { filas: filasW, archivo: 'planilla_inventada.xlsx' }, cfg, null, {}, null), por = e => vw.registros.find(r => r.derivado.expediente === e);
+  const e1 = por(ex[0]), e3 = por(ex[2]);
+  control('la web: la que suspende va con la estimación (que sigue, elegible y con «suspendido» por esa resolución, pág. 3); la que ordena la inscripción reemplaza a la suya',
+    vw.registros.length === 2 && !por(ex[1]) && todosW[0].derivado.sigue_estimada === true && !todosW[1].derivado.sigue_estimada && e1 && P.clasificar(e1.derivado) === 'ELEGIBLE'
+      && P.estadoUEST(e1.derivado) === 'SUSPENDIDO' && e1.derivado.uest_res.hash === 'w1' && e1.derivado.uest_res.desde === 2 && e1.leida_aparte.tipo === 'RESOLUCION_SUSPENDE'
+      && e3 && P.estadoUEST(e3.derivado) === 'ARCHIVADO' && P.clasificar(e3.derivado) === 'ELEGIBLE' && vw.resumen.con_lectura === 1, JSON.stringify(vw.registros.map(r => [r.derivado.expediente, P.clasificar(r.derivado), P.estadoUEST(r.derivado)])));
 }
 
 // ───────────────────────────── Los datos inventados ─────────────────────────────
@@ -147,68 +177,125 @@ const totalLista = pg => pg.evaluate(() => Number((document.querySelector('#subT
 const filas = pg => pg.evaluate(() => [...document.querySelectorAll('#filas tr.fila')].map(tr => tr.textContent.replace(/\s+/g, ' ')));
 const elegirTramite = (pg, v) => pg.evaluate(v => { const s = document.getElementById('fTram'); s.value = v; s.dispatchEvent(new Event('change')); }, v);
 
+/** La cuenta aparte, sin el Tablero: el resultado de cada expediente (lo que no fija la posesión, sin fecha) y su estado en la UEST. */
+function cuentaAparte(regs) {
+  const o = { ELEGIBLE: 0, NO_ELEGIBLE: 0, SIN_DATO: 0, uest: {}, suspElegibles: 0 };
+  for (const r of regs) {
+    const c = P.clasificar(r.derivado), g = c === 'NO_APLICA' ? 'SIN_DATO' : c.startsWith('ELEGIBLE') ? 'ELEGIBLE' : c.startsWith('NO_ELEGIBLE') ? 'NO_ELEGIBLE' : 'SIN_DATO';
+    o[g]++; const e = P.estadoUEST(r.derivado); if (e) { o.uest[e] = (o.uest[e] || 0) + 1; if (e === 'SUSPENDIDO' && g === 'ELEGIBLE') o.suspElegibles++; }
+  }
+  return o;
+}
 async function recorrido(nav, { rol, ancho, oscuro, conPlanilla }) {
   const et = `${conPlanilla ? 'con planilla' : 'sin planilla'} · ${rol} · ${ancho}${oscuro ? ' · oscuro' : ''}`;
-  const regs = registros(conPlanilla), D = datos(regs);
-  const nSusp = conPlanilla ? 5 : 3, nCerr = conPlanilla ? 3 : 0;
+  const regs = registros(conPlanilla), D = datos(regs), A = cuentaAparte(regs);
+  const nSusp = conPlanilla ? 5 : 3, nCerr = conPlanilla ? 3 : 0, total = regs.length;
   let pg = await abrir(nav, { rol, D, ancho, oscuro });
-  // ── El Resumen: los suspendidos aparte, junto a los anulados o archivados ──
-  const r = await pg.evaluate(() => ({ aviso: document.getElementById('avisoCorte').textContent, notas: [...document.querySelectorAll('#v-resumen .rs-nota, #rsNoCuentan')].map(x => x.textContent).join(' | '),
-    susp: (f => f ? { n: f.querySelector('b').textContent, t: f.querySelector('.rs-nc-t').textContent, lista: f.dataset.lista } : null)(document.querySelector('#rsNoCuentan .rs-nc-f:has(use[href="#ic-suspendido"])')) }));
-  const total = regs.length;
-  const esperado = `${total} expedientes (${nCerr ? `${nCerr} anulados o archivados y ` : ''}${nSusp} suspendidos no se cuentan) · ${conPlanilla ? 13 : 13} resoluciones leídas · corte: posesión anterior al 01/01/2006`;
-  control(`${et}: el encabezado cuenta los suspendidos aparte`, r.aviso === esperado, r.aviso);
-  control(`${et}: las que suspenden no se cuentan como «no ordena la inscripción»`, !/no ordena/.test(r.notas), r.notas);
-  control(`${et}: «No se cuentan» trae los suspendidos aparte, con su ícono, y abre el filtro «Trámite: Suspendido»`, !!r.susp && Number(r.susp.n) === nSusp && r.susp.t === 'Suspendidos' && r.susp.lista === 'TRAM:SUSPENDIDO', JSON.stringify(r.susp));
-  await pg.click('#rsNoCuentan a.rs-nc-f:has(use[href="#ic-suspendido"])'); await pg.waitForTimeout(500);
+  // ── El Resumen: todos en las tres tarjetas; el estado en la UEST, aparte y como contexto ──
+  const r = await pg.evaluate(() => { const q = s => document.querySelector(s), num = t => Number(String(t || '').replace(/\D/g, ''));
+    const tarj = k => { const a = q(`#protagonista [data-lista="${k}"]`); return a ? { n: num(a.querySelector('.rs-n').textContent), pct: a.querySelector('.rs-pct').textContent, t: a.title } : null; };
+    return { aviso: document.getElementById('avisoCorte').textContent, E: tarj('ELEGIBLE'), N: tarj('NO_ELEGIBLE'), S: tarj('SIN_DATO'),
+      uestTxt: (q('#rsUEST') || {}).innerText || '', noCuentan: !!q('#rsNoCuentan'),
+      uest: [...document.querySelectorAll('#rsUEST .rs-nc-f')].map(f => ({ n: num(f.querySelector('b').textContent), t: f.querySelector('.rs-nc-t').textContent, lista: f.dataset.lista, ico: (f.querySelector('use') || { getAttribute: () => '' }).getAttribute('href') })) }; });
+  const esperado = `${total} expedientes · 13 resoluciones leídas · corte: posesión anterior al 01/01/2006`;
+  control(`${et}: el encabezado dice todos los expedientes, sin «no se cuentan»`, r.aviso === esperado, r.aviso);
+  control(`${et}: las tres tarjetas suman todos los expedientes (ningún estado de la UEST saca a nadie), con la cuenta aparte`,
+    r.E && r.N && r.S && r.E.n === A.ELEGIBLE && r.N.n === A.NO_ELEGIBLE && r.S.n === A.SIN_DATO && r.E.n + r.N.n + r.S.n === total, `${r.E && r.E.n}/${r.N && r.N.n}/${r.S && r.S.n} · aparte ${A.ELEGIBLE}/${A.NO_ELEGIBLE}/${A.SIN_DATO} · ${total}`);
+  control(`${et}: la base del porcentaje son todos los expedientes, y el cartel lo dice`, r.E && r.E.pct === `${Math.round(A.ELEGIBLE / total * 100)} % de ${total} expedientes`
+    && [r.E, r.N, r.S].every(x => /La base del porcentaje: todos los expedientes \(elegibles, no elegibles y sin fecha\), también los que tienen un estado en la UEST/.test(x.t)), r.E && [r.E.pct, r.E.t].join(' | '));
+  const uSusp = r.uest.find(f => f.lista === 'TRAM:SUSPENDIDO');
+  control(`${et}: «Estado en la UEST» (no «No se cuentan»), como contexto, con los suspendidos y su ícono, que abren el filtro`, !r.noCuentan && /^Estado en la UEST/.test(r.uestTxt) && /Contexto/.test(r.uestTxt)
+    && !!uSusp && uSusp.n === nSusp && uSusp.t === 'Suspendidos' && uSusp.ico === '#ic-suspendido', JSON.stringify(r.uest));
+  if (conPlanilla) control(`${et}: «Estado en la UEST» trae los anulados y los archivados por separado`, (r.uest.find(f => f.lista === 'TRAM:ANULADO') || {}).n === 2 && (r.uest.find(f => f.lista === 'TRAM:ARCHIVADO') || {}).n === 1, JSON.stringify(r.uest));
+  await pg.click('#rsUEST a.rs-nc-f[data-lista="TRAM:SUSPENDIDO"]'); await pg.waitForTimeout(500);
   const ns = await pg.evaluate(() => [location.hash, document.getElementById('fTram').value]);
-  control(`${et}: tocar Suspendidos abre Expedientes con «Trámite: Suspendido»`, /^#expedientes\?.*tram=SUSPENDIDO/.test(ns[0]) && ns[1] === 'SUSPENDIDO' && await totalLista(pg) === nSusp, ns.join(' · '));
+  control(`${et}: tocar Suspendidos abre Expedientes con «Trámite en la UEST: Suspendido»`, /^#expedientes\?.*tram=SUSPENDIDO/.test(ns[0]) && ns[1] === 'SUSPENDIDO' && await totalLista(pg) === nSusp, ns.join(' · '));
   await pg.evaluate(() => document.getElementById('fLimpiar').click()); await pg.waitForTimeout(300);
   await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
-  // ── Expedientes: el filtro «Trámite: Suspendido» ──
+  // ── Expedientes: el filtro «Trámite en la UEST» ──
   await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(500);
-  const visible = await pg.evaluate(() => { const g = document.getElementById('fTram').closest('.grupo'); return !g.classList.contains('oculto'); });
-  control(`${et}: el filtro «Trámite» está, porque hay suspendidos`, visible);
+  const visible = await pg.evaluate(() => { const g = document.getElementById('fTram').closest('.grupo'); return !g.classList.contains('oculto') && g.querySelector('label').textContent; });
+  control(`${et}: el filtro «Trámite en la UEST» está, porque hay suspendidos`, visible === 'Trámite en la UEST', String(visible));
   await elegirTramite(pg, 'SUSPENDIDO'); await pg.waitForTimeout(500);
   const f1 = await filas(pg), n1 = await totalLista(pg);
+  const uestLineas = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.fila')].map(tr => { const u = tr.querySelector('.fila-uest'), t = tr.querySelector('td.res .tag');
+    return { u: u ? u.textContent : '', titulo: u ? u.title : '', tag: t ? t.textContent : '', rojo: u ? getComputedStyle(u).color : '' }; }));
   const etiq = await pg.evaluate(() => document.getElementById('etiquetasF').textContent);
-  control(`${et}: «Trámite: Suspendido» trae los ${nSusp}, cada uno «Trámite suspendido» y «no se cuenta» (nunca «No ordena la inscripción»)`,
-    n1 === nSusp && f1.length === nSusp && f1.every(t => /Trámite suspendido/.test(t) && /no se cuenta/.test(t) && !/No ordena|No aplica/.test(t)), `${n1} · ${f1.slice(0, 2).join(' || ')}`);
-  control(`${et}: el filtro puesto se ve como etiqueta y va en la dirección`, /Trámite: suspendido/.test(etiq) && /[?&]tram=SUSPENDIDO/.test(await pg.evaluate(() => location.hash)), etiq);
-  // El paso: «Anulado, archivado o suspendido», con todos los que no se cuentan.
-  const paso = await pg.evaluate(() => { const b = document.querySelector('#chipsPaso [data-f="PASO_CERRADO"]'); return { t: b.textContent, oculto: b.classList.contains('oculto') }; });
-  control(`${et}: el paso «Anulado, archivado o suspendido» está y los cuenta`, !paso.oculto && paso.t.replace(/\s+/g, ' ').startsWith('Anulado, archivado o suspendido'), JSON.stringify(paso));
-  if (conPlanilla) {
-    await elegirTramite(pg, 'ANULADO_ARCHIVADO'); await pg.waitForTimeout(400);
-    control(`${et}: «Trámite: Anulado o archivado» trae los ${nCerr}, sin los suspendidos`, (await totalLista(pg)) === nCerr);
+  control(`${et}: «Trámite en la UEST: Suspendido» trae los ${nSusp}, con su resultado y, debajo, «En la UEST: suspendido» con la fuente en el cartel (nunca «no se cuenta»)`,
+    n1 === nSusp && f1.length === nSusp && uestLineas.every(x => x.u === 'En la UEST: suspendido' && /Fuente: (planilla SIA|resolución)/.test(x.titulo) && /^(Elegible|No elegible|Sin fecha)/.test(x.tag))
+      && f1.every(t => !/no se cuenta|No ordena|No aplica|Trámite suspendido/.test(t)), `${n1} · ${JSON.stringify(uestLineas.slice(0, 2))}`);
+  if (rol === 'admin' && ancho > 700 && !oscuro) {
+    // El Excel y el .kml suman «Estado en la UEST», con su fuente.
+    const [baja] = await Promise.all([pg.waitForEvent('download'), pg.click('#expCsv')]);
+    const csv = fs.readFileSync(await baja.path(), 'utf8').replace(/^\ufeff/, '').split('\r\n').filter(Boolean), cab = csv[0].split(';'), iu = cab.indexOf('Estado en la UEST'), ir = cab.indexOf('Resultado');
+    const vals = csv.slice(1).map(l => l.split(';'));
+    control(`${et}: el Excel suma la columna «Estado en la UEST», con su fuente, al lado del resultado de siempre`, iu === ir + 1 && vals.length === nSusp
+      && vals.every(c => /^Suspendido \((planilla SIA|resolución)/.test(c[iu]) && /^(Elegible|No elegible|Sin fecha)/.test(c[ir])), `${cab.slice(0, 5).join(';')} · ${vals.map(c => c[iu] + ' / ' + c[ir]).slice(0, 3).join(' | ')}`);
+    await pg.evaluate(() => { location.hash = '#mapa' + location.hash.slice(location.hash.indexOf('?')); }); await pg.waitForTimeout(700);
+    const [bk] = await Promise.all([pg.waitForEvent('download'), pg.evaluate(() => document.getElementById('expKml').click())]);
+    const kml = fs.readFileSync(await bk.path(), 'utf8');
+    control(`${et}: el .kml dice el estado en la UEST de cada uno, con su fuente`, (kml.match(/Estado en la UEST: suspendido \((planilla SIA|resolución)/g) || []).length === nSusp, (kml.match(/<description>[^<]{0,200}/) || [''])[0]);
+    await pg.evaluate(() => { location.hash = '#expedientes' + location.hash.slice(location.hash.indexOf('?')); }); await pg.waitForTimeout(500);
   }
-  // La ficha de una leída que suspende: el resultado, el Registro y lo que sigue lo dicen; ni elegible ni «no ordena».
+  control(`${et}: el filtro puesto se ve como etiqueta y va en la dirección`, /En la UEST: suspendido/.test(etiq) && /[?&]tram=SUSPENDIDO/.test(await pg.evaluate(() => location.hash)), etiq);
+  // El estado no es un paso: no hay «Anulado o archivado» en Próximo paso.
+  control(`${et}: el paso «Anulado o archivado» ya no existe`, await pg.evaluate(() => !document.querySelector('#chipsPaso [data-f="PASO_CERRADO"]') && !window.PierriPasos.PASOS.includes('CERRADO')));
+  if (conPlanilla) {
+    control(`${et}: los suspendidos por la planilla cuentan en Elegibles: con Resultado «Elegibles» quedan ${A.suspElegibles}`,
+      await pg.evaluate(() => { document.querySelector('#filtros .chips-res .chip[data-f="ELEGIBLE"]').click(); return true; }) && (await pg.waitForTimeout(300), (await totalLista(pg)) === A.suspElegibles));
+    await pg.evaluate(() => document.querySelector('#filtros .chips-res .chip[data-f="ELEGIBLE"]').click()); await pg.waitForTimeout(200);
+    // El paso de un suspendido por la planilla es el de su certeza: conseguir el PDF de su resolución.
+    const pasos = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.fila td.paso .pildora')].map(x => x.getAttribute('aria-label')));
+    control(`${et}: el paso de los estimados suspendidos es el de su certeza («Conseguir el PDF»); el de las leídas que suspenden, «Sin pendientes»`,
+      pasos.filter(x => /Conseguir el PDF|Falta el PDF/.test(x)).length === 2 && pasos.filter(x => /Sin pendientes/.test(x)).length === 3, pasos.join(' | '));
+    await elegirTramite(pg, 'ANULADO'); await pg.waitForTimeout(400);
+    const nA = await totalLista(pg);
+    await elegirTramite(pg, 'ARCHIVADO'); await pg.waitForTimeout(400);
+    control(`${et}: «Anulado» trae los 2 y «Archivado» el 1, sin los suspendidos`, nA === 2 && (await totalLista(pg)) === 1);
+  }
+  // La ficha de una leída que suspende: sin fecha (no fija la posesión), y el renglón «Trámite en la UEST» con su fuente.
   await elegirTramite(pg, 'SUSPENDIDO'); await pg.waitForTimeout(300);
   const e = SUSP_LEIDAS(conPlanilla)[0];
   await pg.fill('#buscar', e); await pg.waitForTimeout(450);
   await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
-  // En la ficha «M»: el ⓘ del resultado dice «no se cuenta» y despliega por qué («La resolución suspende el trámite»); el
-  // Registro dice «no se cuenta» con la resolución como fuente; «Lo que sigue», que el trámite está suspendido.
   const fi = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); if(!d) return null;
     const q = s => (d.querySelector(s) || {}).textContent || '';
-    return { txt: d.textContent.replace(/\s+/g, ' '), res: q('.res-caja .rc-res'), i: q('.res-caja .fi-i-t'), aclara: q('.res-caja .rc-aclara'), reg: q('.reg-chip').replace(/\s+/g, ' '), regDet: q('.rg-det'), sigue: q('.lo-que-sigue') }; });
-  control(`${et}: la ficha dice «Trámite suspendido», que no se cuenta y que lo dice la resolución`, fi && /Trámite suspendido/.test(fi.res) && fi.i === 'no se cuenta'
-    && /^La resolución suspende el trámite: no se cuenta como elegible ni como no elegible\.$/.test(fi.aclara) && /no se cuenta/.test(fi.reg) && /Trámite suspendido\. Fuente: resolución/.test(fi.regDet)
-    && /el trámite está suspendido/.test(fi.sigue) && !/No ordena la inscripción|Elegible|según la planilla/.test(fi.txt), fi ? JSON.stringify(fi).slice(0, 400) : 'sin ficha');
-  // La dirección trae el filtro de vuelta (un enlace pasado, o recargar).
+    const dt = [...d.querySelectorAll('dl.ficha-datos dt')].find(x => x.textContent.trim() === 'Trámite en la UEST'), dd = dt && dt.nextElementSibling;
+    return { txt: d.textContent.replace(/\s+/g, ' '), res: q('.res-caja .rc-res'), i: q('.res-caja .fi-i-t'), fecha: q('.res-caja .fm-nota'), sigue: q('.lo-que-sigue'),
+      uest: dd ? dd.querySelector('button.df').textContent : null, fuente: dd ? dd.querySelector('.df-ic').getAttribute('aria-label') : null }; });
+  control(`${et}: la ficha de la que suspende: «Sin fecha» (no fija la posesión), «Trámite en la UEST: suspendido» con la resolución como fuente`,
+    fi && fi.res === 'Sin fecha' && fi.i === 'solo la antigüedad de la posesión' && /no fija la posesión \(suspende el trámite\)/.test(fi.fecha) && fi.uest === 'suspendido' && /^Fuente: resolución/.test(fi.fuente)
+      && /Sin pendientes/.test(fi.sigue) && !/no se cuenta|No ordena la inscripción/.test(fi.txt), fi ? JSON.stringify(fi).slice(0, 500) : 'sin ficha');
+  if (conPlanilla) {
+    // La ficha de un suspendido por la planilla: el resultado estimado y el estado con la planilla como fuente.
+    await pg.fill('#buscar', exp(24)); await pg.waitForTimeout(450);
+    await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
+    const fp = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); if(!d) return null;
+      const dt = [...d.querySelectorAll('dl.ficha-datos dt')].find(x => x.textContent.trim() === 'Trámite en la UEST'), dd = dt && dt.nextElementSibling;
+      return { res: (d.querySelector('.res-caja .rc-res') || {}).textContent, uest: dd ? dd.querySelector('button.df').textContent : null, fuente: dd ? dd.querySelector('.df-ic').getAttribute('aria-label') : null }; });
+    control(`${et}: la ficha de un suspendido por la planilla: «No elegible» estimado, y el estado con la planilla como fuente`,
+      fp && fp.res === 'No elegible' && fp.uest === 'suspendido' && /^Fuente: planilla SIA: estado del trámite: SUSPENDIDO/.test(fp.fuente), JSON.stringify(fp));
+  }
+  // La dirección trae el filtro de vuelta (un enlace pasado, o recargar); el de antes, «anulado o archivado», también.
   await pg.context().close();
   pg = await abrir(nav, { rol, D, ancho, oscuro, hash: '#expedientes?tram=SUSPENDIDO' });
   control(`${et}: con #expedientes?tram=SUSPENDIDO, la lista abre con el filtro`, (await totalLista(pg)) === nSusp && (await pg.evaluate(() => document.getElementById('fTram').value)) === 'SUSPENDIDO');
   control(`${et}: no se corre de costado`, (await corrido(pg)) <= 0);
   control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
   await pg.context().close();
+  if (conPlanilla && ancho > 700) {
+    pg = await abrir(nav, { rol, D, ancho, oscuro, hash: '#expedientes?tram=ANULADO_ARCHIVADO' });
+    control(`${et}: un enlace de antes, tram=ANULADO_ARCHIVADO, trae los ${nCerr} juntos`, (await totalLista(pg)) === nCerr && (await pg.evaluate(() => document.getElementById('fTram').value)) === 'ANULADO_ARCHIVADO');
+    await pg.context().close();
+  }
 }
-/** Sin ningún suspendido ni anulado: el filtro «Trámite» no aparece y el encabezado es el de siempre. */
+/** Sin ningún suspendido ni anulado: el filtro «Trámite en la UEST» y la tarjeta «Estado en la UEST» no aparecen. */
 async function sinSuspendidos(nav) {
   const regs = registros(false).filter(r => r.derivado.tipo_documento !== 'RESOLUCION_SUSPENDE');
   const pg = await abrir(nav, { rol: 'admin', D: datos(regs), ancho: 1360, oscuro: false, hash: '#expedientes' });
-  const x = await pg.evaluate(() => ({ oculto: document.getElementById('fTram').closest('.grupo').classList.contains('oculto'), aviso: document.getElementById('avisoCorte').textContent }));
-  control('sin suspendidos: el filtro «Trámite» no aparece y el encabezado no los nombra', x.oculto && !/suspendid|anulad/.test(x.aviso), x.aviso);
+  const x = await pg.evaluate(() => ({ oculto: document.getElementById('fTram').closest('.grupo').classList.contains('oculto'), aviso: document.getElementById('avisoCorte').textContent,
+    uest: document.getElementById('rsUEST').classList.contains('oculto') }));
+  control('sin suspendidos: el filtro «Trámite en la UEST» y «Estado en la UEST» no aparecen, y el encabezado no los nombra', x.oculto && x.uest && !/suspendid|anulad/.test(x.aviso), x.aviso);
   control('sin suspendidos: sin errores de JavaScript', !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
   await pg.context().close();
 }

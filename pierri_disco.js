@@ -69,7 +69,7 @@
    * (si la hay, manda esa) y con texto útil en su última página con contenido (si es una imagen sin texto, no se sabe qué
    * es y no se marca nada: puedeSerEmplazado). Además se vuelve a mirar la resolución encontrada que no ordena la
    * inscripción (suspende, desestima, cancela, de trámite o sin tipo): puede ser una cédula que empieza «Se hace saber a
-   * Ud.», y su tipo cuenta (la que suspende no se cuenta). La que ordena la inscripción y lo que termina en una página sin
+   * Ud.», y su tipo cuenta (la que suspende no da el resultado). La que ordena la inscripción y lo que termina en una página sin
    * texto útil siguen valiendo: la cédula nueva solo podría cambiar ahí si la que ordena es leída o «solo una cédula que la
    * transcribe» (la misma fecha) y, en el punto 9, cuántas cédulas transcriben; queda con la regla anterior hasta que se lo
    * vuelva a mirar.
@@ -1600,8 +1600,8 @@
     const buscadas = grupos.filter(g => !['no_abre', 'sin_texto'].includes(g.situacion));
     const encontradas = grupos.filter(g => g.resolucion);
     linea(`- Buscadas (con algo de texto útil): ${miles(buscadas.length)} · encontradas: ${miles(encontradas.length)} · solo una cédula que la transcribe: ${miles(sit.get('solo_transcripcion') || 0)}`);
-    // De las encontradas, las que no evalúan la posesión, por el tipo que leyó el texto (no se cuentan como elegibles ni
-    // como no elegibles). Lo mirado con las reglas anteriores que sigue valiendo no guarda el tipo. (Sin la palabra del
+    // De las encontradas, las que no evalúan la posesión, por el tipo que leyó el texto (no dan el resultado: el
+    // expediente va con la estimación o sin fecha, y la que suspende, desestima o cancela es el estado en la UEST). Lo mirado con las reglas anteriores que sigue valiendo no guarda el tipo. (Sin la palabra del
     // título del listado de SIPO: el control de prueba_diagnostico.js la busca.)
     const tipoDe = t => encontradas.filter(g => g.resolucion.tipo === t).length;
     const sinTipo = encontradas.filter(g => g.resolucion.tipo === undefined).length;
@@ -1623,10 +1623,10 @@
         + ` (no están en la planilla: ${miles(encontradas.filter(g => grupoDe(g.planilla) === 'no_esta').length)})`);
     }
     linea(`- Lectura por reglas: completa ${miles(sit.get('leida') || 0)} · incompleta ${miles(sit.get('incompleta') || 0)} · ordena la inscripción: ${miles(encontradas.filter(g => g.resolucion.ordena).length)}`);
-    // Los emplazados sin respuesta (disco-7): no se cuentan como elegibles ni como no elegibles. De ellos, los que la
+    // Los emplazados sin respuesta (disco-7): es el estado en la UEST, contexto; el expediente se evalúa igual. De ellos, los que la
     // planilla da con resolución (es probable que registre el emplazamiento como la resolución).
     const emp = grupos.filter(g => g.emplazado);
-    linea(`- Emplazados sin respuesta (el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; no se cuentan): ${miles(emp.length)}`
+    linea(`- Emplazados sin respuesta (el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; contexto, se evalúan igual): ${miles(emp.length)}`
       + (E.planilla || R.some(r => r.planilla !== undefined) ? ` · de ellos, con resolución según la planilla: ${miles(emp.filter(g => grupoDe(g.planilla) === 'con_resolucion').length)}` : ''));
     const fines = encontradas.map(g => g.resolucion.fin);
     const tramosFin = [[0, 2, '0 a 2'], [3, 5, '3 a 5'], [6, 8, '6 a 8'], [9, 15, '9 a 15'], [16, Infinity, '16 o más']];
@@ -1799,7 +1799,7 @@
     // guarda (posesion); lo mirado antes, el panel la vuelve a leer del disco al abrir el caso (fechaPosesion). Va con la respuesta.
     // Solo las que evalúan la posesión (hEvaluable): la que suspende el trámite, desestima, cancela o es de trámite no la dice.
     { g: 'H', tema: 'fecha', tipo: 'pagina', titulo: 'La fecha de posesión que leyó el texto, en la resolución leída entera' },
-    // Las que el texto leyó como que suspenden el trámite: no se cuentan, y se pueden retomar.
+    // Las que el texto leyó como que suspenden el trámite (el estado en la UEST: contexto), que se pueden retomar.
     { g: 'I', tema: 'suspension', tipo: 'pagina', titulo: 'Resolución de suspensión, según el texto' },
     // Lo leído con IA en el piloto (pierri_piloto.js): una pregunta por expediente, sobre la página que dijo la IA. Los casos
     // los arma la página (casosJ, con la lectura guardada); acá se les ponen las rutas y las páginas.

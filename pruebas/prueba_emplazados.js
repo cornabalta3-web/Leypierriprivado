@@ -13,10 +13,12 @@
  * Qué controla:
  *   - el diagnóstico marca solo la cédula del emplazamiento al final y la providencia suelta al final; no el emplazamiento
  *     seguido de una presentación ni el seguido de la resolución que ordena la inscripción, ni el expediente sin emplazamiento;
- *   - el Resumen: los dos dejan de contarse como elegibles; el encabezado y «No se cuentan» los nombran aparte
- *     («Emplazados, sin respuesta»), y la fila abre Expedientes con «Trámite: Emplazado, sin respuesta» (tram=EMPLAZADO);
- *   - Expedientes: la etiqueta «Emplazado, sin respuesta» con «no se cuenta» (nunca «archivado» ni «no acreditó»); la ficha,
- *     el indicio con su página y el Registro con su fuente; el índice, el salto «Último acto: emplazamiento»;
+ *   - el Resumen: el estado en la UEST es contexto, no exclusión (desde el 15/12/2026): los dos siguen en Elegibles (los
+ *     cinco, el 100 %), el encabezado no los saca, y «Estado en la UEST» los nombra («Emplazados, sin respuesta»), con la
+ *     fila que abre Expedientes con «Trámite en la UEST: Emplazado, sin respuesta» (tram=EMPLAZADO);
+ *   - Expedientes: el resultado de siempre y debajo «En la UEST: emplazado, sin respuesta» con su fuente (nunca «archivado»,
+ *     «no acreditó» ni «no se cuenta»), y el paso de su certeza; la ficha, el renglón «Trámite en la UEST» con la página y
+ *     la fuente, y el indicio para la antigüedad, a revisar; el índice, el salto «Último acto: emplazamiento»;
  *   - al recargar, tram=EMPLAZADO vuelve de la dirección cuando llega lo del disco;
  *   - «Revisar a ojo», el grupo K con la página del emplazamiento; el resumen, la cifra en el punto 9 y K en el 14;
  *   - Consulta (sin el disco) no tiene la marca, sin errores;
@@ -156,7 +158,7 @@ async function main() {
     }
     const corrido = pg => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const resumen = pg => pg.evaluate(() => {
-      const f = document.querySelector('#rsNoCuentan .rs-nc-f:has(use[href="#ic-emplazado"])');
+      const f = document.querySelector('#rsUEST .rs-nc-f:has(use[href="#ic-emplazado"])');
       const tarjeta = [...document.querySelectorAll('#protagonista *')].map(x => x.textContent).join(' ');
       return { aviso: document.getElementById('avisoCorte').textContent, fila: f ? { n: f.querySelector('b').textContent, t: f.querySelector('.rs-nc-t').textContent, lista: f.dataset.lista } : null,
         elegibles: (document.querySelector('#protagonista') || { textContent: '' }).textContent.replace(/\s+/g, ' ').slice(0, 200), tarjeta: tarjeta.length };
@@ -178,7 +180,7 @@ async function main() {
       await esperar(pg, () => window.PIERRI_WEB.disco.foto().conPlanilla === true, null, 60000);
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(600);
       const antes = await resumen(pg);
-      control('antes de mirar el disco: ningún emplazado, los cinco se cuentan', !antes.fila && !/emplazad/i.test(antes.aviso), antes.aviso);
+      control('antes de mirar el disco: ningún emplazado', !antes.fila && !/emplazad/i.test(antes.aviso), antes.aviso);
       await pg.evaluate(async lista => {
         const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('disco', { create: true });
         for (const r of lista) {
@@ -203,14 +205,14 @@ async function main() {
       const deLaWeb = await pg.evaluate(() => window.PIERRI_WEB.disco.emplazados());
       control('la web los da al Tablero sin volver al disco, y sin texto', JSON.stringify(deLaWeb.map(x => x.expediente)) === JSON.stringify(Object.keys(EMPLAZADOS)) && !/EMPLAZ|PRUEBA/.test(JSON.stringify(deLaWeb)), JSON.stringify(deLaWeb));
 
-      // 3. El Resumen: aparte, y fuera de los elegibles.
+      // 3. El Resumen: el estado en la UEST, como contexto; los emplazados siguen en su resultado.
       await pg.evaluate(() => { location.hash = '#resumen'; });
-      await esperar(pg, () => !!document.querySelector('#rsNoCuentan use[href="#ic-emplazado"]'), null, 60000).catch(() => {});
+      await esperar(pg, () => !!document.querySelector('#rsUEST use[href="#ic-emplazado"]'), null, 60000).catch(() => {});
       const r1 = await resumen(pg);
-      control('el encabezado del Resumen cuenta los emplazados aparte', /^5 expedientes \(2 emplazados sin respuesta no se cuentan\) · /.test(r1.aviso), r1.aviso);
-      control('«No se cuentan»: «Emplazados, sin respuesta», con su ícono y su cifra, que abre el filtro «Trámite»', r1.fila && r1.fila.n === '2' && r1.fila.t === 'Emplazados, sin respuesta' && r1.fila.lista === 'TRAM:EMPLAZADO', JSON.stringify(r1.fila));
+      control('el encabezado del Resumen no saca a los emplazados', /^5 expedientes · /.test(r1.aviso) && !/no se cuenta/.test(r1.aviso), r1.aviso);
+      control('«Estado en la UEST»: «Emplazados, sin respuesta», con su ícono y su cifra, que abre el filtro «Trámite en la UEST»', r1.fila && r1.fila.n === '2' && r1.fila.t === 'Emplazados, sin respuesta' && r1.fila.lista === 'TRAM:EMPLAZADO', JSON.stringify(r1.fila));
       const nEleg = await pg.evaluate(() => { const t = [...document.querySelectorAll('#protagonista [data-lista], #protagonista a, #protagonista button')].find(x => /Elegibles/.test(x.textContent)); return t ? t.textContent.replace(/\s+/g, ' ') : document.getElementById('protagonista').textContent.replace(/\s+/g, ' '); });
-      control('los emplazados dejan de contarse como elegibles: quedan 3, el 100 % de 3', /3\s*100 % de 3 expedientes/.test(nEleg), nEleg.slice(0, 160));
+      control('los emplazados siguen en Elegibles (estimados): son 5, el 100 % de 5', /5\s*100 % de 5 expedientes/.test(nEleg), nEleg.slice(0, 160));
       for (const [ancho, oscuro] of [[1360, false], [390, true]]) {
         await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
         control(`el Resumen a ${ancho} px${oscuro ? ' y en oscuro' : ''} no se corre de costado`, (await corrido(pg)) <= 0);
@@ -219,20 +221,28 @@ async function main() {
       await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' });
 
       // 4. Expedientes: el filtro, la etiqueta y la ficha.
-      await pg.click('#rsNoCuentan a.rs-nc-f:has(use[href="#ic-emplazado"])'); await pg.waitForTimeout(600);
+      await pg.click('#rsUEST a.rs-nc-f:has(use[href="#ic-emplazado"])'); await pg.waitForTimeout(600);
       const ex = await pg.evaluate(() => ({ hash: location.hash, tram: document.getElementById('fTram').value, etiq: document.getElementById('etiquetasF').textContent,
         opcion: !document.querySelector('#fTram option[value="EMPLAZADO"]').hidden }));
       const fs1 = await filasTxt(pg);
-      control('la fila abre Expedientes con «Trámite: Emplazado, sin respuesta» (tram=EMPLAZADO), con los dos', /^#expedientes\?.*tram=EMPLAZADO/.test(ex.hash) && ex.tram === 'EMPLAZADO' && ex.opcion && fs1.length === 2
-        && /Trámite: emplazado, sin respuesta/i.test(ex.etiq) && !/0999/.test(ex.hash), `${ex.hash} · ${fs1.length} · ${ex.etiq}`);
-      control('cada uno dice «Emplazado, sin respuesta» y «no se cuenta», nunca «archivado» ni «no acreditó»', fs1.every(t => /Emplazado, sin respuesta/.test(t) && /no se cuenta/.test(t) && !/archivad|acredit|Elegible/i.test(t)), fs1.join(' || ').slice(0, 300));
+      control('la fila abre Expedientes con «Trámite en la UEST: Emplazado, sin respuesta» (tram=EMPLAZADO), con los dos', /^#expedientes\?.*tram=EMPLAZADO/.test(ex.hash) && ex.tram === 'EMPLAZADO' && ex.opcion && fs1.length === 2
+        && /En la UEST: emplazado, sin respuesta/i.test(ex.etiq) && !/0999/.test(ex.hash), `${ex.hash} · ${fs1.length} · ${ex.etiq}`);
+      const lin = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.fila')].map(tr => ({ tag: (tr.querySelector('td.res .tag') || {}).textContent, u: (tr.querySelector('.fila-uest') || {}).textContent,
+        t: (tr.querySelector('.fila-uest') || {}).title, paso: (tr.querySelector('td.paso .pildora') || { getAttribute: () => '' }).getAttribute('aria-label') })));
+      control('cada uno: su resultado (Elegible, estimado) y debajo «En la UEST: emplazado, sin respuesta» con el disco como fuente; nunca «archivado», «no acreditó» ni «no se cuenta»',
+        lin.every(x => x.tag === 'Elegible (estimado)' && x.u === 'En la UEST: emplazado, sin respuesta' && /Fuente: disco de SIPO: pág\. 6/.test(x.t)) && fs1.every(t => !/archivad|acredit|no se cuenta/i.test(t)), JSON.stringify(lin).slice(0, 400));
+      control('el paso es el de su certeza: «Conseguir el PDF» el que tiene la resolución en la planilla y «Sin resolución» el otro',
+        lin.map(x => x.paso).sort().join(' | ') === 'Próximo paso: Conseguir el PDF | Próximo paso: Sin resolución', lin.map(x => x.paso).join(' | '));
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(500);
       const fi = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); if(!d) return null; const q = s => ((d.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ').trim();
-        return { exp: d.dataset.hash, res: q('.res-caja .rc-res'), i: q('.res-caja .fi-i-t'), aclara: q('.res-caja .rc-aclara'), reg: q('.reg-chip'), regDet: q('.rg-det'), txt: d.textContent.replace(/\s+/g, ' ') }; });
+        const dt = [...d.querySelectorAll('dl.ficha-datos dt')].find(x => x.textContent.trim() === 'Trámite en la UEST'), dd = dt && dt.nextElementSibling;
+        return { exp: d.dataset.hash, res: q('.res-caja .rc-res'), i: q('.res-caja .fi-i-t'), reg: q('.reg-chip'), uest: dd ? dd.querySelector('button.df').textContent : null,
+          fuente: dd ? dd.querySelector('.df-ic').getAttribute('aria-label') : null, ind: dd ? ((dd.querySelector('.uest-ind') || {}).textContent || '') : '', txt: d.textContent.replace(/\s+/g, ' ') }; });
       const pag1 = EMPLAZADOS['0999-440001/2004'];
-      control('la ficha: «Emplazado, sin respuesta», «no se cuenta» y el indicio con su página', fi && /Emplazado, sin respuesta/.test(fi.res) && fi.i === 'no se cuenta'
-        && fi.aclara === `El último acto es un emplazamiento bajo apercibimiento de archivo, pág. ${pag1}, sin nada después (disco de SIPO): no se cuenta como elegible ni como no elegible.`
-        && /no se cuenta/.test(fi.reg) && /Trámite emplazado, sin respuesta\. Fuente: disco de SIPO: pág\. 6\./.test(fi.regDet) && !/archivad|acredit/i.test(fi.res + fi.reg), fi ? JSON.stringify(fi).slice(0, 500) : 'sin ficha');
+      control('la ficha: el resultado (Elegible), «Trámite en la UEST: emplazado, sin respuesta · pág. 6» con el disco como fuente, y el indicio para la antigüedad, a revisar',
+        fi && fi.res === 'Elegible' && fi.i === 'solo la antigüedad de la posesión' && fi.uest === `emplazado, sin respuesta · pág. ${pag1}` && fi.fuente === `Fuente: disco de SIPO: pág. ${pag1}`
+        && fi.ind === `Indicio para la antigüedad, a revisar: la UEST emplazó por falta de documentación de la posesión (pág. ${pag1}).` && !/no se cuenta/.test(fi.reg + fi.txt) && !/archivad|acredit/i.test(fi.res + fi.reg + fi.uest),
+        fi ? JSON.stringify(fi).slice(0, 500) : 'sin ficha');
       await pg.click('#filas tr.det [data-pest="indice"]').catch(() => {});
       await esperar(pg, () => /Último acto: emplazamiento/.test((document.querySelector('#filas tr.det .ix-saltos') || {}).textContent || ''), null, 30000).catch(() => {});
       const ix = await pg.evaluate(() => { const s = [...document.querySelectorAll('#filas tr.det .ix-salto')].find(x => /Último acto/.test(x.textContent)); const b = s && s.querySelector('[data-doc-ver]');
@@ -262,7 +272,7 @@ async function main() {
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.resumen && f.resumen.firma === f.firma && !(f.avance && f.avance.que === 'resumen'); }, null, 120000);
       const res = (await pg.evaluate(() => window.PIERRI_WEB.disco.foto().resumen)) || {}, txt = String(res.texto || '');
       control('el resumen: los emplazados en el punto 9 (de ellos, con resolución según la planilla) y K en el 14, y pasa su control', res.ok && D.controlResumen(txt).ok
-        && /- Emplazados sin respuesta \(el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; no se cuentan\): 2 · de ellos, con resolución según la planilla: 1/.test(txt)
+        && /- Emplazados sin respuesta \(el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; contexto, se evalúan igual\): 2 · de ellos, con resolución según la planilla: 1/.test(txt)
         && /- K\. Emplazado, sin respuesta: el último acto es un emplazamiento bajo apercibimiento de archivo: 2 casos \(de 2\) · sí 1 · no 0 · no sé 0 · sin responder 1/.test(txt) && !/0999/.test(txt), `${res.ok} · ${D.controlResumen(txt).problemas.join(' | ')} · ${(txt.match(/- K\.[^\n]*/) || [''])[0]}`);
 
       // 7. Consulta: sin el disco, no tiene la marca (es del administrador en la computadora del disco), y sin errores.
@@ -271,7 +281,7 @@ async function main() {
       await ingresar(pgC, 'consulta', 'clave-de-consulta-1', '#resumen');
       await pgC.waitForTimeout(800);
       const rc = await resumen(pgC);
-      control('Consulta: sin la marca del disco (los cinco se cuentan), sin errores', !rc.fila && !/emplazad/i.test(rc.aviso), rc.aviso);
+      control('Consulta: sin la marca del disco, sin errores', !rc.fila && !/emplazad/i.test(rc.aviso), rc.aviso);
       await ctxC.close();
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));

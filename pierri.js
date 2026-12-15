@@ -231,13 +231,13 @@ function aplicarRevision(r, cfg) {
   }
 }
 
-/** Un expediente con varias resoluciones: la de fecha más nueva es la válida; las otras quedan repetidas. */
+/** Un expediente con varias resoluciones: la válida es la que fija la posesión y, del mismo lado, la más nueva (PierriCore.ordenarDelExpediente); las otras quedan repetidas. */
 function marcarRepetidos(registros) {
   const porExp = new Map();
   for (const r of registros) { if (!r.derivado || !r.derivado.expediente || r.error) continue; if (!porExp.has(r.derivado.expediente)) porExp.set(r.derivado.expediente, []); porExp.get(r.derivado.expediente).push(r); }
   let n = 0;
   for (const lista of porExp.values()) {
-    lista.sort((a, b) => String(b.derivado.resolucion_fecha || '').localeCompare(String(a.derivado.resolucion_fecha || '')) || String(b.cargado_en || '').localeCompare(String(a.cargado_en || '')));
+    PierriCore.ordenarDelExpediente(lista);   // primero la que fija la posesión; del mismo lado, la más nueva
     lista.forEach((r, i) => { const antes = !!r.repetido_de; r.repetido_de = i === 0 ? null : lista[0].archivo; if (antes !== !!r.repetido_de) n++; q.setValida.run(i === 0 ? 1 : 0, r.hash); });
   }
   return n;

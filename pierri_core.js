@@ -566,28 +566,50 @@
     return true;
   }
   /**
-   * Si el trámite no sigue: 'ANULADO' o 'ARCHIVADO' (la planilla), 'SUSPENDIDO' (la planilla, o la resolución que lo
-   * suspende), 'EMPLAZADO' o null. No se cuenta como elegible ni como no elegible; si después hay una resolución que
-   * ordena la inscripción, manda esa (es otro registro: marcarRepetidos).
+   * El estado del trámite en la UEST (Ley 9150): 'ANULADO' o 'ARCHIVADO' (la planilla), 'SUSPENDIDO' (la planilla o la
+   * resolución que lo suspende), 'DESESTIMADO' o 'CANCELADO' (la resolución leída), 'EMPLAZADO' (el disco) o null.
+   * Es contexto, nunca exclusión: cómo terminó el trámite en la UEST no dice si la persona cumple la antigüedad de la
+   * Ley 24.374, y el expediente se evalúa igual (clasificar). Hasta el 15/12/2026 estos no se contaban; Balta decidió que sí.
+   * d.uest_tipo: la resolución que desestima, cancela o suspende y no da el resultado del expediente (va con la estimación
+   * de la planilla, o es más nueva que la que fija la posesión: ordenarDelExpediente); d.uest_res dice cuál es.
    * EMPLAZADO: en el disco de SIPO, el último acto con contenido del expediente es un emplazamiento bajo apercibimiento de
-   * archivo, sin respuesta (d.emplazado, que pone la web con el diagnóstico del disco: emplazadoEn de pierri_disco.js). Solo
-   * si no hay una resolución leída que lo resuelva: vale para lo estimado con la planilla y para lo leído que no evalúa
-   * nada (de trámite, una cédula, sin tipo); la leída que ordena la inscripción, desestima, cancela o suspende manda.
+   * archivo, sin respuesta (d.emplazado, que pone la web con el diagnóstico del disco: emplazadoEn de pierri_disco.js); no
+   * con una resolución leída que lo resuelve.
    */
   const RESUELVEN = ['RESOLUCION_INSCRIPCION', 'RESOLUCION_RECTIFICA', 'RESOLUCION_DESESTIMA', 'RESOLUCION_CANCELA', 'RESOLUCION_SUSPENDE'];
-  function estadoCerrado(d) {
+  const UEST_DE_TIPO = { RESOLUCION_SUSPENDE: 'SUSPENDIDO', RESOLUCION_DESESTIMA: 'DESESTIMADO', RESOLUCION_CANCELA: 'CANCELADO' };
+  function estadoUEST(d) {
     if (!d) return null;
-    return d.tramite_cerrado || (d.tipo_documento === 'RESOLUCION_SUSPENDE' ? 'SUSPENDIDO' : null)
+    return d.tramite_cerrado || UEST_DE_TIPO[d.tipo_documento] || UEST_DE_TIPO[d.uest_tipo]
       || (d.emplazado && !RESUELVEN.includes(d.tipo_documento) ? 'EMPLAZADO' : null);
   }
+  /**
+   * Las resoluciones de un mismo expediente, en orden: la primera es la válida (las demás quedan repetidas). Primero la que
+   * fija la posesión —la que desestima, cancela o suspende, la de trámite y la cédula no la fijan: no dan el resultado— y,
+   * del mismo lado, la más nueva. Si una que desestima, cancela o suspende es más nueva que la válida, es el estado del
+   * trámite en la UEST (d.uest_tipo, d.uest_res: contexto). La usan marcarRepetidos de pierri.js y de pierri_base.js.
+   */
+  const refResolucion = r => ({ hash: r.hash || null, archivo: (r.tomo && r.tomo.archivo) || r.archivo || null, desde: r.tomo ? Number(r.tomo.desde) || 0 : null,
+    hasta: r.tomo ? Number(r.tomo.hasta) || 0 : null, numero: r.derivado.resolucion_numero || null, fecha: r.derivado.resolucion_fecha || null });
+  function ordenarDelExpediente(lista) {
+    const fija = r => (TIPOS_NO_EVALUABLES.includes(r.derivado.tipo_documento) ? 0 : 1), fecha = r => String(r.derivado.resolucion_fecha || '');
+    lista.sort((a, b) => fija(b) - fija(a) || fecha(b).localeCompare(fecha(a)) || String(b.cargado_en || '').localeCompare(String(a.cargado_en || '')));
+    for (const r of lista) { delete r.derivado.uest_tipo; delete r.derivado.uest_res; }
+    const v = lista[0];
+    if (v && fija(v)) {
+      const x = lista.find(r => UEST_DE_TIPO[r.derivado.tipo_documento] && fecha(r) && fecha(v) && fecha(r) > fecha(v));
+      if (x) { v.derivado.uest_tipo = x.derivado.tipo_documento; v.derivado.uest_res = refResolucion(x); }
+    }
+    return lista;
+  }
+  /**
+   * El resultado de lo que dice el documento. Lo que no fija la posesión (TIPOS_NO_EVALUABLES) da NO_APLICA: no da el
+   * resultado del expediente, que va con la estimación de la planilla o queda sin fecha (lo decide el Tablero). El estado
+   * en la UEST no cambia nada (estadoUEST).
+   */
   function clasificar(d) {
     if (!d) return 'NO_APLICA';
     if (TIPOS_NO_EVALUABLES.includes(d.tipo_documento)) return 'NO_APLICA';
-    if (estadoCerrado(d)) return 'NO_APLICA';
-    // Un trámite que la planilla de la UEST da por anulado, archivado o suspendido (tramite_cerrado, pierri_sia.js) tampoco
-    // se evalúa: no es elegible ni no elegible. El Tablero lo nombra "Trámite anulado", "Trámite archivado" o "Trámite
-    // suspendido" (este último, también por la resolución que lo suspende: RESOLUCION_SUSPENDE, arriba).
-    if (d.tramite_cerrado) return 'NO_APLICA';
     const e = d.elegibilidad || {};
     // Sin tipo es que no se pudo leer: no se sabe qué ordena. No se la da por "no aplica": queda para revisar.
     if (!d.tipo_documento && e.estado !== 'ELEGIBLE' && e.estado !== 'NO_ELEGIBLE') return 'REVISAR';
@@ -822,7 +844,7 @@ ${JSON.stringify(EJEMPLOS[2], null, 1)}`;
     calcularPoseeDesde, evaluarElegibilidad, decodificarCuenta,
     normalizarTexto, mismoNombre, validarCUIL, validarExpediente, validarDNI,
     senalVivienda, claveDomicilio, procesarRegistro, detectarClusters, resumenGeo,
-    decodificarNomenclatura, consultarCatastro, enriquecerConCatastro, importarEstadosInscripcion, ubicarPorLocalidad, normLocalidad, clasificar, estadoCerrado, aFilaPlanilla, aCSV, COLUMNAS_PLANILLA, CATASTRO_WFS,
+    decodificarNomenclatura, consultarCatastro, enriquecerConCatastro, importarEstadosInscripcion, ubicarPorLocalidad, normLocalidad, clasificar, estadoUEST, ordenarDelExpediente, UEST_DE_TIPO, refResolucion, TIPOS_NO_EVALUABLES, aFilaPlanilla, aCSV, COLUMNAS_PLANILLA, CATASTRO_WFS,
     CAMPOS_CONTROL, compararLecturas, resumirComparaciones,
     ESQUEMA_VACIO, EJEMPLOS, EJEMPLO_SALIDA: EJEMPLOS[0], PROMPT_SISTEMA, PROMPT_USUARIO, parsearJSON,
   };

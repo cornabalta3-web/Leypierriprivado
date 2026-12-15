@@ -982,7 +982,7 @@ async function emplazamientos() {
   controlar(k.length === 3 && k[0].desde === 29 && k[0].hasta === 29 && k[0].pregunta === '¿El último acto es un emplazamiento sin respuesta?' && k.every(c => c.id === 'K|' + c.expediente),
     `K: el caso con la página del emplazamiento y su pregunta (${JSON.stringify(k.map(c => [c.expediente, c.desde]))})`);
   const res = D.resumenDiagnostico(regs, { modo: 'todo', planilla, revision: { ['K|' + E[0]]: { r: 'si' } } }), p14 = res.slice(res.indexOf('\n14. '));
-  controlar(D.controlResumen(res).ok && /- Emplazados sin respuesta \(el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; no se cuentan\): 3 · de ellos, con resolución según la planilla: 2\n/.test(res)
+  controlar(D.controlResumen(res).ok && /- Emplazados sin respuesta \(el último acto con contenido es un emplazamiento bajo apercibimiento de archivo, sin nada después; contexto, se evalúan igual\): 3 · de ellos, con resolución según la planilla: 2\n/.test(res)
     && /- K\. Emplazado, sin respuesta: el último acto es un emplazamiento bajo apercibimiento de archivo: 3 casos \(de 3\) · sí 1 · no 0 · no sé 0 · sin responder 2/.test(p14),
     'el resumen: los emplazados en el punto 9 (con los que la planilla da con resolución) y K en el 14, y pasa el control');
   const lista = D.emplazadosDe(regs);

@@ -210,7 +210,8 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   control(`${et}: el fondo que viene puesto es el gris (no el de colores)`, E.base.find(b => b.si).nombre === 'Gris' && pg.teselas.has('gris') && !pg.teselas.has('colores'), [...pg.teselas].join(', '));
   const sub = await pg.textContent('#subMapa'), kml = (await pg.textContent('#expKml')).trim();
   const nMapa = Object.values(dep).reduce((a, x) => a + x.parcela.length, 0) + D.registros.filter(r => r.derivado.geo && r.derivado.geo.lat != null && !r.derivado.geo.ubicacion_aproximada && !r.derivado.geo.dep_nombre).length;
-  control(`${et}: la línea de arriba con las cifras y el .kml con cuántos baja, como antes`, /^[\d.]+ expedientes \([\d.]+ estimados con la planilla\)( · [\d.]+ no se cuentan?)? · [\d.]+ en el mapa · [\d.]+ sin parcela, cuentan en «Por lugar»$/.test(sub) && kml === `Bajar para Google Maps (${nMapa.toLocaleString('es-AR')})` && sub.includes(`${nMapa.toLocaleString('es-AR')} en el mapa`), `${sub} · ${kml}`);
+  // Hay anulados (el 4 %): el estado en la UEST es contexto y no saca a nadie, así que la línea no dice «no se cuentan».
+  control(`${et}: la línea de arriba con las cifras (los anulados adentro, sin «no se cuentan») y el .kml con cuántos baja`, /^[\d.]+ expedientes \([\d.]+ estimados con la planilla\) · [\d.]+ en el mapa · [\d.]+ sin parcela, cuentan en «Por lugar»$/.test(sub) && D.registros.some(r => r.derivado.tramite_cerrado) && kml === `Bajar para Google Maps (${nMapa.toLocaleString('es-AR')})` && sub.includes(`${nMapa.toLocaleString('es-AR')} en el mapa`), `${sub} · ${kml}`);
   await foto(pg, o, `${et}_provincia`);
   // 1b. El interruptor Lista | Mapa: dos pestañas grandes (alto ≥ 44 px, íconos de 20 px y la palabra), la elegida llena
   // del azul de la marca con letra blanca; con las flechas se pasa a la otra; en el teléfono, a todo el ancho.

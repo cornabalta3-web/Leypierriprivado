@@ -32,8 +32,8 @@
  *   - los casos difíciles, con datos armados a propósito: tres nombres de localidad en el mismo punto (una sola burbuja, y
  *     la lista que abre tiene esos mismos expedientes); 31 localidades pegadas (las burbujas que se pisarían van juntas y
  *     al tocarlas se acerca hasta separarlas); parcelas que caen en otro departamento (no se dibujan, se cuentan aparte);
- *     la flor sobre parcelas ubicadas (se sacan mientras está abierta); un departamento con solo anulados y cédulas
- *     («sin evaluables»); los carteles que no entran arriba (salen abajo); Ctrl + rueda y el botón + activan el mapa; en el
+ *     la flor sobre parcelas ubicadas (se sacan mientras está abierta); un departamento con solo anulados y cédulas (se
+ *     evalúan igual: el estado en la UEST es contexto); los carteles que no entran arriba (salen abajo); Ctrl + rueda y el botón + activan el mapa; en el
  *     teléfono, el primer toque sobre un punto solo lo activa; alejarse con un departamento abierto vuelve a la provincia;
  *     con «menos movimiento», nada se anima;
  *   - lo de la segunda revisión: el doble clic en la provincia abre ese departamento (no otro) bien encuadrado; la burbuja
@@ -45,8 +45,8 @@
  *   - sin Leaflet (suelto y sin internet) queda el dibujo de la provincia, sin puntos, con un aviso de una línea;
  *   - los departamentos suman lo mismo que la respuesta, con el nombre bien escrito, y «Ver los N» muestra todos;
  *   - el Resumen con íconos: tres tarjetas en fila (✓, ✕, calendario) con su barra y la leyenda en cifras; la píldora del
- *     criterio, que despliega la aclaración entera; «Ir al mapa», grande (44 px o más) y principal; «No se cuentan» con
- *     anulados y archivados por separado (cada uno abre el filtro Trámite) y las que no ordenan la inscripción; los cinco
+ *     criterio, que despliega la aclaración entera; «Ir al mapa», grande (44 px o más) y principal; «Estado en la UEST»
+ *     (contexto) con anulados, archivados y desestimados por separado (cada uno abre su filtro); los cinco
  *     departamentos a la vista y la lista entera plegada; en el kit, el borde y el acierto quedan en el Resumen;
  *   - lo que la revisión del rediseño pidió conservar en el mapa: «Ir al mapa» abre toda la provincia, sin
  *     filtros; cada fila abre su departamento y «Ir al mapa» trae lo que dice la fila más lo que no se
@@ -54,9 +54,9 @@
  *     los que no tienen departamento «no están en este mapa» (no «sin ubicar»); el foco del mapa, con el anillo celeste;
  *   - el acierto de la planilla sigue la regla de 30 (porcentaje, «x de y», «pocas», «no se puede medir»), con la
  *     muestra y todo lo leído juntos;
- *   - el encabezado dice cuántos expedientes, cuántos anulados o archivados no se cuentan, las resoluciones leídas (no
- *     los PDF sin leer ni las cédulas) y el corte; el borde dice su margen bien (también con 0 y con el plazo móvil);
- *   - sin coordenadas no hay mapa; sin nada que se cuente, «—»; vacío, un solo botón principal (ninguno para Consulta);
+ *   - las tres tarjetas suman todos los expedientes (ningún estado de la UEST saca a nadie; la base del porcentaje son
+ *     todos); el encabezado dice cuántos expedientes, las resoluciones leídas (no los PDF sin leer ni las cédulas) y el corte; el borde dice su margen bien (también con 0 y con el plazo móvil);
+ *   - sin coordenadas no hay mapa; lo que no fija la posesión, solo, queda sin fecha; vacío, un solo botón principal (ninguno para Consulta);
  *   - lo demás de la primera revisión del rediseño: «Leído» en la ficha sin la tilde de controlado; «no está en el mapa»
  *     en la lista y «sin parcela» en el mapa grande; la aclaración del criterio en la Planilla sin cargar; el ícono de
  *     «Ubicar en Catastro»; un solo botón lleno en Configuración, y sin la clave de la IA para quien no administra; el
@@ -271,16 +271,18 @@ async function irA(pg, h) { await pg.evaluate(h => { location.hash = h; }, h); a
 function recuento(pg, D) {
   return pg.evaluate(D => {
     const P = window.PierriCore, PP = window.PierriPasos;
-    const o = { T: {}, M: 0, borde: { eleg: 0, no: 0, ctrl: 0, todos: 0 }, noAplica: 0, pasos: PP.contarPasos(D.registros), cerr: 0, total: 0, leidas: 0 };
+    const o = { T: {}, M: 0, borde: { eleg: 0, no: 0, ctrl: 0, todos: 0 }, pasos: PP.contarPasos(D.registros), uest: {}, cerr: 0, total: 0, leidas: 0 };
     for (const k of ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO']) o.T[k] = { controlado: 0, leido: 0, sinLeer: 0, estimado: 0 };
     for (const r of D.registros) {
       const d = r.derivado, c = P.clasificar(d), est = r.fuente === 'planilla';
       if (!d.sigue_estimada) o.total++;
       if (est && d.tramite_cerrado) o.cerr++;
+      // El estado en la UEST: contexto, una vez por expediente; no saca a nadie de las cifras.
+      const eu = !d.sigue_estimada && P.estadoUEST(d); if (eu) o.uest[eu] = (o.uest[eu] || 0) + 1;
       const res = !est && r.fuente !== 'texto_incompleto' && (!d.tipo_documento || /^RESOLUCION/.test(d.tipo_documento));
       if (res) o.leidas++;
-      if (c === 'NO_APLICA') { if (res) o.noAplica++; continue; }
-      if (d.sigue_estimada && c === 'REVISAR') continue;
+      // Lo que va con la estimación de su expediente no se cuenta aparte; lo que no fija la posesión y está solo, sin fecha.
+      if (d.sigue_estimada && (c === 'NO_APLICA' || c === 'REVISAR')) continue;
       const k = /^ELEGIBLE/.test(c) ? 'ELEGIBLE' : /^NO_ELEGIBLE/.test(c) ? 'NO_ELEGIBLE' : 'SIN_DATO', ce = PP.certeza(r);
       o.T[k][ce === 'leido' && r.fuente === 'texto_incompleto' ? 'sinLeer' : ce]++; o.M++;
       if (/_BORDE$/.test(c)) { o.borde.todos++; if (ce === 'controlado') o.borde.ctrl++; else o.borde[k === 'ELEGIBLE' ? 'eleg' : 'no']++; }
@@ -306,8 +308,9 @@ function leerResumen(pg) {
       // Las tres tarjetas: el ícono de cada una (del sprite), su color y la leyenda de la barra en cifras.
       tarjetas: qa('#protagonista a.rs-cifra').map(a => ({ k: a.dataset.lista, ico: (u => u ? u.getAttribute('href') : '')(a.querySelector('.rs-ic use')), clase: a.className, ley: (a.querySelector('.rs-firme') || {}).innerText || '', barras: a.querySelectorAll('.rs-barra').length })),
       crit: { ve: vis(q('#rsCrit')), texto: q('#rsCrit').innerText, abierto: q('#rsCrit').getAttribute('aria-expanded'), det: vis(q('#rsCritDet')), aclara: q('#rsCritAclara').textContent },
-      noCuentan: vis(q('#rsNoCuentan')) ? qa('#rsNoCuentan .rs-nc-f').map(f => ({ t: f.querySelector('.rs-nc-t').textContent, n: f.querySelector('b').textContent, lista: f.dataset.lista || null, ico: f.querySelector('use').getAttribute('href') })) : [],
-      noCuentanTexto: q('#rsNoCuentan').innerText,
+      noCuentan: !!q('#rsNoCuentan'),
+      uest: vis(q('#rsUEST')) ? qa('#rsUEST .rs-nc-f').map(f => ({ t: f.querySelector('.rs-nc-t').textContent, n: f.querySelector('b').textContent, lista: f.dataset.lista || null, ico: f.querySelector('use').getAttribute('href'), titulo: f.title })) : [],
+      uestTexto: q('#rsUEST').innerText,
       irMapa: caja('#rsDondeCab .rs-ir-mapa'), irMapaTexto: (q('#rsDondeCab .rs-ir-mapa') || {}).textContent || '',
       aPlanilla: vis(q('#rsAPlanilla')), bordeEnResumen: !!q('#v-resumen #rsBorde') && vis(q('#rsBorde')),
       incluyeEst: !!q('#protagonista .tag.p-est'),
@@ -371,7 +374,7 @@ function recuentoDeps(pg, D) {
     const clave = n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\./g, '').replace(/\s+/g, ' ').trim()
       .replace(/^GRAL /, 'GENERAL ').replace(/^PTE /, 'PRESIDENTE ');
     for (const r of D.registros) {
-      const d = r.derivado, c = P.clasificar(d); if (c === 'NO_APLICA' || (d.sigue_estimada && c === 'REVISAR')) continue;
+      const d = r.derivado, c = P.clasificar(d); if (d.sigue_estimada && (c === 'NO_APLICA' || c === 'REVISAR')) continue;
       const g = d.geo || {}; if (!g.dep_nombre) continue;
       const k = clave(g.dep_nombre), x = deps[k] || (deps[k] = { n: 0, e: 0, no: 0, s: 0, eEst: 0, puntos: {}, aprox: {}, sinCoord: 0 });
       const res = /^ELEGIBLE/.test(c) ? 'ELEGIBLE' : /^NO_ELEGIBLE/.test(c) ? 'NO_ELEGIBLE' : 'SIN_DATO';
@@ -719,7 +722,7 @@ async function probarDedo(pg, quien) {
  *  - Capital: tres maneras de escribir la misma localidad, las tres en el mismo punto (445 expedientes: una sola burbuja);
  *  - Punilla: 30 localidades pegadas sobre un eje norte-sur (las burbujas se pisarían), una con 12 expedientes y 40
  *    parcelas ubicadas alrededor (la flor las taparía), y 6 con la parcela en otro departamento (Río Cuarto);
- *  - Ischilín: solo trámites anulados y cédulas (tiene expedientes, pero ninguno se cuenta);
+ *  - Ischilín: solo trámites anulados y cédulas (se evalúan igual: el estado en la UEST es contexto);
  *  - Sobremonte, bien al norte: su cartel no entra arriba.
  */
 function registrosDificiles() {
@@ -761,10 +764,12 @@ async function probarDificiles(nav, o) {
     // Los lugares inventados caen donde tienen que caer (si no, la prueba no prueba nada).
     const cae = await pg.evaluate(() => { const M = window.PierriMapaResumen; return [M.depEn(-31.42, -64.19), M.depEn(-31.245, -64.47), M.depEn(-30.78, -64.5), M.depEn(-31.447, -64.5), M.depEn(-33.13, -64.35), M.depEn(-30.42, -64.35), M.depEn(-29.79, -63.94)]; });
     control(`${q}: los lugares inventados caen en su departamento`, cae.join() === 'CAPITAL,PUNILLA,PUNILLA,PUNILLA,RIO CUARTO,ISCHILIN,SOBREMONTE', cae.join());
-    // P4. Un departamento con expedientes pero ninguno que se cuente: «sin evaluables», no «sin expedientes».
+    // P4. Un departamento con solo anulados y cédulas: se evalúan igual (el estado en la UEST es contexto).
     const isch = M.deps.find(d => d.clave === 'ISCHILIN');
-    control(`${q}: un departamento con solo anulados y cédulas dice «sin evaluables» (nunca «sin expedientes»), en el cartel y en la leyenda`, isch.clase === 0 && isch.rotulo.join() === 'Ischilín: sin evaluables'
-      && /sin evaluables/.test(M.leyTexto) && !/sin expedientes/.test(M.leyTexto + (await pg.innerText('#rsDonde'))), isch.rotulo.join(' | ') + ' · ' + M.leyTexto.slice(-30));
+    // El estado en la UEST no saca a nadie: los 9 anulados (elegibles por la planilla) y las 3 cédulas (sin fecha) se evalúan.
+    control(`${q}: un departamento con solo anulados y cédulas los evalúa igual (9 elegibles de 12); los que no tienen nada dicen «sin evaluables» (nunca «sin expedientes»)`,
+      isch.clase > 0 && isch.rotulo[0] === 'Ischilín: 9 elegibles de 12 evaluables (75 %)' && /sin evaluables/.test(M.leyTexto) && !/sin expedientes/.test(M.leyTexto + (await pg.innerText('#rsDonde'))),
+      isch.rotulo.join(' | ') + ' · ' + M.leyTexto.slice(-30));
     if (ancho === 1360) {
       // P8. El cartel de un departamento bien al norte no queda cortado por el borde del mapa: sale hacia abajo.
       const malos = [];
@@ -786,16 +791,17 @@ async function probarDificiles(nav, o) {
       control(`${q}: el botón + acerca y deja el mapa activo (la rueda ya lo acerca), sin abrir nada`, !C2.activo && C3.activo && C3.rueda && C3.zoom > C2.zoom && !C3.dep && C3.hash === '#resumen', `${C2.zoom} → ${C3.zoom}`);
       await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
     }
-    // P1. Capital: tres nombres en el mismo punto son UNA burbuja, con todos, y no hay dos burbujas en el mismo lugar.
+    // P1. Capital: tres nombres en el mismo punto son UNA burbuja, con todos, y no hay dos burbujas en el mismo lugar. Son
+    // 462: los 445 estimados, las 10 cédulas (sin fecha) y los 7 anulados (el estado en la UEST no saca a nadie).
     await tocarLugar(pg, -31.42, -64.19); await esperarMapa(pg);
     const A = await estado(pg), nAprox = Object.values(dep.CAPITAL.aprox).reduce((a, x) => a + x.n, 0), BP = await burbujasEnPantalla(pg);
-    control(`${q}: tres nombres de localidad en el mismo punto van en una sola burbuja con todos (ninguna tapa a otra)`, A.dep === 'CAPITAL' && nAprox === 445 && A.burbujas.length === 1 && A.burbujas[0].n === 445 && BP.mismas === 0
+    control(`${q}: tres nombres de localidad en el mismo punto van en una sola burbuja con todos (ninguna tapa a otra)`, A.dep === 'CAPITAL' && nAprox === 462 && A.burbujas.length === 1 && A.burbujas[0].n === 462 && BP.mismas === 0
       && A.burbujas[0].nombres.length === 3 && A.burbujas[0].lineas[0] === 'Cordoba (y 2 nombres más)' && A.burbujas[0].lineas[1] === composicionBurbuja(A.burbujas[0]), A.burbujas.map(b => `${b.lineas[0]}`).join(' · '));
     await foto(pg, o.capturas, `dificiles_capital_${ancho}`);
-    // P2. La lista que abre tiene esos mismos 445 (no los 537 de la localidad), y lo dice entre los filtros.
+    // P2. La lista que abre tiene esos mismos 462 (no los 537 de la localidad), y lo dice entre los filtros.
     await pg.click('#rsMapaL [data-burbuja]'); await pg.waitForTimeout(600);
     const nLista = await cuantosEnLista(pg), dice = await pg.innerText('#v-expedientes');
-    control(`${q}: la burbuja de más de 300 abre la lista con los mismos expedientes que contaba`, await pg.evaluate(() => location.hash.split('?')[0]) === '#expedientes' && nLista === 445 && /Ubicación aproximada: Cordoba/.test(dice) && await pg.inputValue('#fDep') === 'CAPITAL', `${nLista} / 445`);
+    control(`${q}: la burbuja de más de 300 abre la lista con los mismos expedientes que contaba`, await pg.evaluate(() => location.hash.split('?')[0]) === '#expedientes' && nLista === 462 && /Ubicación aproximada: Cordoba/.test(dice) && await pg.inputValue('#fDep') === 'CAPITAL', `${nLista} / 462`);
     await irA(pg, 'resumen'); await esperarMapa(pg);
     await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg);
     await irA(pg, 'expedientes');
@@ -968,7 +974,7 @@ async function probarSegundaRevision(nav, o) {
     const A = await estado(pg), b = A.burbujas[0];
     await pg.click('#rsMapaL [data-burbuja]'); await pg.waitForTimeout(600);
     const n = await cuantosEnLista(pg);
-    control(`${q}: sin hash en los registros, la burbuja de más de 300 abre la lista con sus expedientes (no con todos los que no tienen hash)`, !!b && b.n === 445 && n === 445 && /Ubicación aproximada: Cordoba/.test(await pg.innerText('#v-expedientes')), `${n} / ${b ? b.n : '?'}`);
+    control(`${q}: sin hash en los registros, la burbuja de más de 300 abre la lista con sus expedientes (no con todos los que no tienen hash)`, !!b && b.n === 462 && n === 462 && /Ubicación aproximada: Cordoba/.test(await pg.innerText('#v-expedientes')), `${n} / ${b ? b.n : '?'}`);
     control(`sin errores de JavaScript (${q}, sin hash)`, !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
     await pg.context().close();
   }
@@ -1012,9 +1018,11 @@ async function main() {
       const E = await recuento(pg, D), V = await leerResumen(pg);
       const tot = k => totE(E.T[k]);
       control('el título es «¿Son elegibles?»', V.titulo === '¿Son elegibles?', V.titulo);
-      // El total es el de todos los expedientes, como la Planilla y el mapa grande: los anulados o archivados están adentro.
-      control('el encabezado dice todos los expedientes, cuántos de esos son anulados o archivados que no se cuentan, las resoluciones leídas y el corte',
-        V.aviso === `${E.total.toLocaleString('es-AR')} expedientes (${E.cerr} anulados o archivados no se cuentan) · ${E.leidas} resoluciones leídas · corte: posesión anterior al 01/01/2006`, V.aviso);
+      // El total es el de todos los expedientes, como la Planilla y el mapa grande; el estado en la UEST no saca a ninguno.
+      control('el encabezado dice todos los expedientes (sin «no se cuentan»), las resoluciones leídas y el corte',
+        V.aviso === `${E.total.toLocaleString('es-AR')} expedientes · ${E.leidas} resoluciones leídas · corte: posesión anterior al 01/01/2006`, V.aviso);
+      control('las tres tarjetas suman todos los expedientes: ningún estado de la UEST saca a nadie (hay anulados, archivados y desestimados)',
+        E.M === E.total && ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].reduce((a, k) => a + num(V.cifras[k]), 0) === E.total && E.cerr > 0 && E.uest.DESESTIMADO > 0, `${E.M} / ${E.total}`);
       for (const k of ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO']) control(`la cifra ${k} coincide con el recuento`, num(V.cifras[k]) === tot(k), `${V.cifras[k]} / ${tot(k)}`);
       control('«incluye estimados» junto a Elegibles', V.incluyeEst);
       control('el cartel de No elegibles y de Sin fecha dice cuántos son estimados', ['NO_ELEGIBLE', 'SIN_DATO'].every(k => new RegExp(`${E.T[k].estimado.toLocaleString('es-AR').replace('.', '\\.')} estimados con la planilla`).test(V.titulos[k])),
@@ -1024,7 +1032,7 @@ async function main() {
       control('el porcentaje de Elegibles es «N % de M expedientes» (no «que se pueden evaluar»); el de las otras dos, «N % de M»',
         V.pcts.ELEGIBLE === pctDe('ELEGIBLE') + ' expedientes' && V.pcts.NO_ELEGIBLE === pctDe('NO_ELEGIBLE') && V.pcts.SIN_DATO === pctDe('SIN_DATO') && !/se pueden evaluar/.test(V.respuesta),
         JSON.stringify(V.pcts));
-      control('el cartel de cada tarjeta dice de qué es la base', ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].every(k => V.titulos[k].includes('La base del porcentaje: elegibles, no elegibles y sin fecha; no cuenta los anulados, archivados ni suspendidos.')),
+      control('el cartel de cada tarjeta dice de qué es la base', ['ELEGIBLE', 'NO_ELEGIBLE', 'SIN_DATO'].every(k => V.titulos[k].includes('La base del porcentaje: todos los expedientes (elegibles, no elegibles y sin fecha), también los que tienen un estado en la UEST.')),
         V.titulos.ELEGIBLE);
       const sumaBarra = V.grupos.reduce((a, g) => a + g.total, 0);
       control('la barra suma los evaluables', sumaBarra === E.M, `${sumaBarra} / ${E.M}`);
@@ -1053,13 +1061,14 @@ async function main() {
         && /^Elegible quiere decir que cumple el requisito de antigüedad de la posesión según el criterio configurado \(posesión anterior al 01\/01\/2006\); los demás requisitos de la ley se verifican en el trámite\.$/.test(C2.aclara), JSON.stringify(C2));
       await pg.keyboard.press('Enter'); await pg.waitForTimeout(200);
       control('con el teclado (Enter) la píldora se vuelve a cerrar', (await leerResumen(pg)).crit.abierto === 'false');
-      // «No se cuentan»: anulados y archivados por separado, cada uno con su ícono; las leídas que no ordenan la inscripción.
+      // «Estado en la UEST» (no «No se cuentan»): contexto; anulados, archivados y desestimados por separado, con su ícono.
       const nAnul = D.registros.filter(r => r.derivado.tramite_cerrado === 'ANULADO').length, nArch = D.registros.filter(r => r.derivado.tramite_cerrado === 'ARCHIVADO').length;
-      const nc = k => V.noCuentan.find(f => f.ico === '#ic-' + k) || {};
-      control('«No se cuentan»: anulados y archivados por separado, con su ícono y su cifra', nAnul > 0 && nArch > 0 && num(nc('anulado').n) === nAnul && num(nc('archivado').n) === nArch && /^Anulados$/.test(nc('anulado').t) && /^Archivados$/.test(nc('archivado').t)
-        && nAnul + nArch === E.cerr, JSON.stringify(V.noCuentan));
-      control('«No se cuentan» dice cuántas leídas no ordenan la inscripción', num(nc('resol').n) === E.noAplica && /no ordenan la inscripción/.test(nc('resol').t) && !nc('resol').lista, JSON.stringify(nc('resol')));
-      control('«No se cuentan» sin suspendidos cuando no hay', !V.noCuentan.some(f => f.ico === '#ic-suspendido'));
+      const nc = k => V.uest.find(f => f.lista === 'TRAM:' + k) || {};
+      control('«Estado en la UEST»: anulados, archivados y desestimados por separado, con su ícono y su cifra, como contexto; «No se cuentan» ya no está',
+        !V.noCuentan && nAnul > 0 && nArch > 0 && num(nc('ANULADO').n) === nAnul && num(nc('ARCHIVADO').n) === nArch && nc('ANULADO').t === 'Anulados' && nc('ARCHIVADO').t === 'Archivados'
+        && nc('ANULADO').ico === '#ic-anulado' && nc('ARCHIVADO').ico === '#ic-archivado' && num(nc('DESESTIMADO').n) === E.uest.DESESTIMADO && nAnul + nArch === E.cerr
+        && /^Estado en la UEST\s+Contexto: ya están contados en su resultado\./.test(V.uestTexto) && V.uest.every(f => /es contexto/.test(f.titulo)), JSON.stringify(V.uest));
+      control('«Estado en la UEST» sin suspendidos ni emplazados cuando no hay', !V.uest.some(f => /SUSPENDIDO|EMPLAZADO/.test(f.lista)));
       control('nunca «aplicable» ni «posesión acreditada» en el Resumen', !/aplicable|posesión acreditada/i.test(await pg.innerText('#v-resumen')));
       // El borde sin controlar
       const nB = E.borde.eleg + E.borde.no;
@@ -1090,7 +1099,7 @@ async function main() {
       control('el Excel de todo está en la cabecera', V.excel);
       const [bajada] = await Promise.all([pg.waitForEvent('download'), pg.click('#resExcel')]);
       const csv = fs.readFileSync(await bajada.path(), 'utf8').split('\r\n');
-      control('«Bajar todo en Excel» baja todos los expedientes, sin filtros', csv.length === D.registros.length + 1 && /^\ufeffCerteza;Expediente;Resultado;Resolución;/.test(csv[0]), `${csv.length - 1} filas / ${D.registros.length}`);
+      control('«Bajar todo en Excel» baja todos los expedientes, sin filtros', csv.length === D.registros.length + 1 && /^\ufeffCerteza;Expediente;Resultado;Estado en la UEST;Resolución;/.test(csv[0]), `${csv.length - 1} filas / ${D.registros.length}`);
       control('sin correrse de costado a 1360', V.corrimiento <= 0, String(V.corrimiento));
       await foto(pg, o.capturas, 'admin_planilla_1360_claro');
       // Cada cifra abre la lista con su cuenta.
@@ -1098,9 +1107,9 @@ async function main() {
         const x = await tocarYContar(pg, `#protagonista a[data-lista="${k}"]`);
         control(`tocar ${k} abre la lista con ${tot(k)}`, x.hash === '#expedientes' && x.n === tot(k), `${x.hash} · ${x.n}`);
       }
-      for (const k of ['anulado', 'archivado']) {
-        const x = await tocarYContar(pg, `#rsNoCuentan a.rs-nc-f:has(use[href="#ic-${k}"])`), f = await pg.evaluate(() => [document.getElementById('fTram').value, location.hash]);
-        control(`tocar ${k === 'anulado' ? 'Anulados' : 'Archivados'} abre Expedientes con el filtro Trámite «Anulado o archivado» (juntos en el filtro)`, x.hash === '#expedientes' && f[0] === 'ANULADO_ARCHIVADO' && /tram=ANULADO_ARCHIVADO/.test(f[1]) && x.n === E.cerr, `${x.n} / ${E.cerr} · ${f.join(' · ')}`);
+      for (const [k, n] of [['ANULADO', nAnul], ['ARCHIVADO', nArch], ['DESESTIMADO', E.uest.DESESTIMADO]]) {
+        const x = await tocarYContar(pg, `#rsUEST a.rs-nc-f[data-lista="TRAM:${k}"]`), f = await pg.evaluate(() => [document.getElementById('fTram').value, location.hash]);
+        control(`tocar ${k.toLowerCase()} abre Expedientes con el filtro «Trámite en la UEST» puesto en ese estado, con ${n}`, x.hash === '#expedientes' && f[0] === k && new RegExp(`tram=${k}`).test(f[1]) && x.n === n, `${x.n} / ${n} · ${f.join(' · ')}`);
       }
       const xb = await tocarYContar(pg, '#rsBorde [data-lista="BORDE"]');
       control('«Ver cuáles» abre «En el borde»: la cifra más los controlados que la tarjeta nombra', xb.hash === '#expedientes' && xb.n === E.borde.todos && xb.n === num(V.borde.cifra) + E.borde.ctrl, `${xb.n} / ${E.borde.todos} (sin controlar ${nB})`);
@@ -1149,7 +1158,7 @@ async function main() {
       control('la fila de un departamento dice en su cartel cuántos no se cuentan', !!dFuera && /El mapa grande trae también/.test(dFuera.titulo), dFuera && dFuera.titulo);
       const dDoc = V.deps.find(d => d.dep === 'SOBREMONTE');
       control('la fila de un departamento nombra aparte los documentos que van con la estimación de su expediente',
-        !!dDoc && /El mapa grande trae también 3 que no se cuentan: 3 documentos que van con la estimación de su expediente$/.test(dDoc.titulo), dDoc && dDoc.titulo);
+        !!dDoc && /El mapa grande trae también 3 que no se cuentan aparte: 3 documentos que van con la estimación de su expediente$/.test(dDoc.titulo), dDoc && dDoc.titulo);
       // «Abrir el mapa grande» (en la provincia) abre toda la provincia, sin el filtro que quedó puesto.
       await irA(pg, 'resumen'); await esperarMapa(pg);
       if ((await estado(pg)).dep) { await pg.click('#rsDondeCab [data-accion="provincia"]'); await esperarMapa(pg); }
@@ -1389,14 +1398,16 @@ async function main() {
     // ── 5e. Los casos difíciles: nombres en el mismo punto, localidades pegadas, parcelas en otro departamento, la flor sobre parcelas ──
     await probarDificiles(nav, o);
     await probarSegundaRevision(nav, o);
-    // ── 6. Nada que se cuente: «—» ──
+    // ── 6. Solo lo que no fija la posesión: sin fecha ──
     {
       const D = datos({ soloCedulas: true });
       const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 });
       const V = await leerResumen(pg);
-      control('nada que se cuente: «—» y por qué', /—/.test(V.respuesta) && /Ninguna de las resoluciones leídas ordena la inscripción/.test(V.respuesta) && !V.mapa, V.respuesta.replace(/\n/g, ' | '));
-      control('la cédula no es una resolución leída: no se cuenta como leída ni como «no ordena»', /^2 expedientes · 1 resolución leída · /.test(V.aviso) && V.noCuentan.length === 1 && num(V.noCuentan[0].n) === 1 && /^Resolución que no ordena la inscripción$/.test(V.noCuentan[0].t), V.aviso + ' | ' + JSON.stringify(V.noCuentan));
-      control('sin errores de JavaScript (nada que se cuente)', !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
+      control('solo lo que no fija la posesión (una cédula y una que desestima): los dos, sin fecha (ni elegibles ni fuera de las cifras)',
+        num(V.cifras.ELEGIBLE) === 0 && num(V.cifras.NO_ELEGIBLE) === 0 && num(V.cifras.SIN_DATO) === 2, JSON.stringify(V.cifras));
+      control('la cédula no es una resolución leída; la que desestima va en «Estado en la UEST» como desestimado', /^2 expedientes · 1 resolución leída · /.test(V.aviso) && V.uest.length === 1
+        && num(V.uest[0].n) === 1 && V.uest[0].t === 'Desestimado' && V.uest[0].lista === 'TRAM:DESESTIMADO', V.aviso + ' | ' + JSON.stringify(V.uest));
+      control('sin errores de JavaScript (solo lo que no fija la posesión)', !pg.errores.length, pg.errores.slice(0, 4).join(' | '));
       await pg.context().close();
     }
     // ── 7. Vacío: administrador y Consulta ──
@@ -1418,6 +1429,8 @@ async function main() {
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pierri-resumen-'));
       try {
         const D = datos({ conPlanilla: false }), archivo = path.join(tmp, 'resultados_inventados.json');
+        // Una cédula que va con la estimación de su expediente: su departamento la trae aparte (y el cartel lo dice).
+        D.registros.push(leida('SIN_DATO', { d: { tipo_documento: 'CEDULA_NOTIFICACION', sigue_estimada: true } }));
         fs.writeFileSync(archivo, JSON.stringify({ sistema: 'Relevamiento Ley Pierri', fecha: '2026-11-01T10:00:00Z', resumen: {}, resultados: D.registros }));
         const ctx = await nav.newContext({ viewport: { width: 1360, height: 1000 } }), pg = await ctx.newPage(), errores = [];
         pg.on('pageerror', e => errores.push(e.message));
@@ -1646,13 +1659,15 @@ async function main() {
     {
       const D = datos({ conPlanilla: true });
       const sl = leida('ELEGIBLE', { r: { fuente: 'texto_incompleto', hash: 'sinleer-2' } }); sl.derivado.geo = { localidad: 'CORDOBA', dep_nombre: 'CAPITAL', lat: -31.4, lon: -64.2 }; D.registros.push(sl);
-      // Una resolución de trámite que va con la estimación de su expediente: ese expediente se cuenta, y ella no va en «no ordenan la inscripción».
+      // Una de trámite y una que desestima, que van con la estimación de su expediente: ese expediente se cuenta (por la
+      // estimación, con su estado en la UEST), y ellas no suman aparte.
       D.registros.push(leida('SIN_DATO', { d: { tipo_documento: 'RESOLUCION_TRAMITE', sigue_estimada: true } }));
+      D.registros.push(leida('SIN_DATO', { d: { tipo_documento: 'RESOLUCION_DESESTIMA', sigue_estimada: true } }));
       D.resumen.archivos = 3; D.resumen.resoluciones = D.registros.filter(r => r.fuente !== 'planilla').length; D.resumen.incompletas = D.registros.filter(r => r.fuente === 'texto_incompleto').length; D.resumen.repetidas = 0; D.resumen.errores = 0;
       const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360 }); await esperarMapa(pg);
-      const noOrd = D.registros.filter(r => r.fuente === 'texto' && /^RESOLUCION_(DESESTIMA|CANCELA|TRAMITE)$/.test(r.derivado.tipo_documento) && !r.derivado.sigue_estimada).length;
-      const nota = await pg.evaluate(() => { const f = document.querySelector('#rsNoCuentan .rs-nc-f:has(use[href="#ic-resol"])'); return f ? f.innerText.replace(/\s+/g, ' ') : ''; });
-      control('«no ordenan la inscripción» no suma la resolución que va con la estimación de su expediente', noOrd === 3 && new RegExp(`no ordenan la inscripción ${noOrd}$`).test(nota), nota);
+      const noOrd = D.registros.filter(r => r.fuente === 'texto' && r.derivado.tipo_documento === 'RESOLUCION_DESESTIMA' && !r.derivado.sigue_estimada).length;
+      const nota = await pg.evaluate(() => { const f = document.querySelector('#rsUEST .rs-nc-f[data-lista="TRAM:DESESTIMADO"]'); return f ? f.innerText.replace(/\s+/g, ' ') : ''; });
+      control('«Estado en la UEST: Desestimados» no suma la que va con la estimación de su expediente', noOrd === 3 && nota === `Desestimados ${noOrd}`, nota);
       // Cargar y cruzar: las cédulas aparte, así la tira cierra con las «resoluciones leídas» del Resumen.
       const nCed = D.registros.filter(r => r.fuente === 'texto' && r.derivado.tipo_documento === 'CEDULA_NOTIFICACION').length, leidasRes = num(((await leerResumen(pg)).aviso.match(/([\d.]+) resoluciones leídas/) || [])[1]);
       const tira = await pg.evaluate(() => document.getElementById('origen').textContent);

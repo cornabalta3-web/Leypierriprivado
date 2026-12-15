@@ -17,7 +17,8 @@
  *     resultado con su color y su marca de certeza (punteado estimado, lleno leído, tilde controlado) y, a la vista, «solo
  *     la antigüedad de la posesión», el ⓘ que despliega «Posee desde … · corte …», la distancia, la fuente de la fecha y la
  *     aclaración del criterio entera; al lado, el Registro en palabras llanas para cada estado (inscripta, provisoria,
- *     ambigua, no figura, sin resolución, no se cuenta, sin cruzar), que al tocarlo dice su fuente, y nunca en rojo; la
+ *     ambigua, no figura, sin resolución, sin cruzar), que al tocarlo dice su fuente, y nunca en rojo; el estado en la UEST
+ *     (un archivado se evalúa igual, con su renglón «Trámite en la UEST»); la
  *     línea de tiempo con los eventos que correspondan; los datos a la vista, cada uno con su fuente al tocarlo (también con
  *     el teclado) y la etiqueta dorada cuando dos fuentes no coinciden; «Más datos» plegado; «Lo que sigue» al pie;
  *   - el movimiento: la ficha entra y lo plegado abre suave; con «menos movimiento» pedido, nada se anima;
@@ -449,10 +450,13 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   control(`${et}: … y el Registro dice que no hay nada que inscribir, aunque el nombre figure (puede ser un homónimo); sin la inscripción en la línea de tiempo`,
     f.reg.est === 'Sin resolución' && f.reg.det === 'Nada que inscribir; el nombre figura en el Padrón (puede ser un homónimo). Fuente: planilla SIA.' && !f.reg.rojo && !f.tl.some(x => x.cls === 'ev-insc'), JSON.stringify(f.reg));
   f = await ficha(pg, exp(7));
-  control(`${et}: un archivado: «Trámite archivado», hueco, «no se cuenta» al lado (el ⓘ) y no se evalúa`, f.res === 'Trámite archivado' && /\brc-x\b/.test(f.caja) && /no se cuenta$/.test(f.i.texto) && f.nota === 'No se evalúa.' && f.notaFuente.join() === 'planilla SIA'
-    && f.aclara === 'La planilla de trámites lo registra como trámite archivado: no se cuenta como elegible ni como no elegible.', `${f.res} · ${f.i.texto} · ${f.nota} · ${f.aclara}`);
-  control(`${et}: … en el Registro, «no se cuenta» (no «no figura»), y en la línea de tiempo, sin el corte`, f.reg.est === 'no se cuenta' && f.reg.det === 'Trámite archivado. Fuente: planilla SIA.' && !f.reg.rojo
-    && f.tl.map(x => x.cls).join() === 'ev-pos ev-est,ev-tram', JSON.stringify([f.reg, f.tl]));
+  // El estado en la UEST es contexto, no exclusión (15/12/2026): el archivado se evalúa con su estimación, como cualquiera.
+  control(`${et}: un archivado en la UEST: se evalúa igual («Elegible», estimado, con el ⓘ del criterio) y el renglón «Trámite en la UEST: archivado» con la planilla como fuente`,
+    f.res === 'Elegible' && /\brc-e\b/.test(f.caja) && /\brc-estimado\b/.test(f.caja) && /solo la antigüedad de la posesión$/.test(f.i.texto) && dato(f, 'Trámite en la UEST').v === 'archivado'
+    && dato(f, 'Trámite en la UEST').fuentes.join() === 'planilla SIA' && f.datos.map(x => x.dt).join() === 'Resolución,Trámite en la UEST,Inmueble,Cuenta,Matrícula,Parcela' && !/no se cuenta/.test(f.aclara),
+    `${f.res} · ${f.caja} · ${f.i.texto} · ${JSON.stringify(dato(f, 'Trámite en la UEST'))}`);
+  control(`${et}: … en el Registro, lo que dice el Padrón («No figura», nunca en rojo), y en la línea de tiempo, el corte`, f.reg.est === 'No figura' && !f.reg.rojo
+    && f.tl.map(x => x.cls).join() === 'ev-pos ev-est,ev-corte,ev-tram,ev-res', JSON.stringify([f.reg, f.tl]));
   // Ninguna ficha dice "aplicable", "posesión acreditada" ni da lo estimado por firme.
   const textos = await pg.evaluate(() => document.getElementById('filas').textContent);
   control(`${et}: la ficha no dice «aplicable» ni «posesión acreditada»`, !/(?<!no )aplicable|posesión acreditada/i.test(textos));
@@ -736,7 +740,7 @@ async function fichaSola(nav, o, { rol, ancho, oscuro, conMovimiento }) {
   const L3 = await pg.$eval('#filas tr.det .fi-ley', e => ({ grupos: [...e.querySelectorAll('h4')].map(h => h.textContent), ve: e.getBoundingClientRect().height > 0, iconos: e.querySelectorAll('svg').length }));
   const EV = { 'ev-pos': '#ic-casa', 'ev-tram': '#ic-tramite', 'ev-corte': '#ic-corte', 'ev-res': '#ic-resol', 'ev-insc': '#ic-padron', 'ev-sin': '#ic-casa' };
   control(`${et}: la línea de tiempo lleva un ícono por evento (casa, carpeta, bandera, resolución, Padrón)`, L2.ev.length >= 2 && L2.ev.every(([c, h]) => EV[c] === h), JSON.stringify(L2.ev));
-  control(`${et}: el «?» de la ficha despliega la leyenda de los íconos, en cuatro grupos`, L2.ley && L2.ley.aria === 'Qué quiere decir cada ícono' && L3.ve && L3.grupos.join('|') === 'De dónde sale el dato|Qué hay en el expediente|Registro|Qué falta' && L3.iconos >= 25, JSON.stringify(L3));
+  control(`${et}: el «?» de la ficha despliega la leyenda de los íconos, en cinco grupos`, L2.ley && L2.ley.aria === 'Qué quiere decir cada ícono' && L3.ve && L3.grupos.join('|') === 'De dónde sale el dato|Qué hay en el expediente|Registro|En la UEST (contexto)|Qué falta' && L3.iconos >= 25, JSON.stringify(L3));
   await foto(pg, o, `ficha_leyenda_${suf}`);
   // Las capturas: estimado, leído y suspendido, cada uno solo.
   if (o.capturas) for (const [n, k] of [[1, 'estimado'], [4, 'leido'], [60, 'suspendido']]) {

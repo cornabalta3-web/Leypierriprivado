@@ -173,8 +173,7 @@
    * Un expediente de la planilla con la forma de un registro leído, para que el Tablero lo liste, lo ubique, lo cruce
    * con el Padrón y lo cuente igual que a los demás. Va con fuente 'planilla' y tipo PLANILLA_UEST: no es una lectura.
    * Si la planilla da el trámite por anulado, archivado o suspendido, el derivado lleva tramite_cerrado ('ANULADO' |
-   * 'ARCHIVADO' | 'SUSPENDIDO'):
-   * se sigue viendo, pero no se cuenta como elegible ni como no elegible (PierriCore.clasificar lo deja en NO_APLICA).
+   * 'ARCHIVADO' | 'SUSPENDIDO'): es el estado en la UEST (PierriCore.estadoUEST), contexto; se evalúa igual que los demás.
    * @param {object} f      fila de filasSIA
    * @param {object} cfg    el criterio de elegibilidad
    * @param {object} tabla  TABLA_CODIGOS (departamentos y pedanías)
@@ -256,7 +255,7 @@
    */
   function compararUna(d, f, cfg, tabla) {
     const c1 = P.clasificar(d);
-    const e = registroDePlanilla(f, cfg, tabla).derivado; delete e.tramite_cerrado;
+    const e = registroDePlanilla(f, cfg, tabla).derivado;
     const c2 = P.clasificar(e);
     const evaluables = !/^(SIN_DATO|REVISAR|NO_APLICA)$/.test(c1) && c2 !== 'SIN_DATO';
     const dif = Number(String(e.posee_desde).slice(0, 4)) - Number(String(d.posee_desde).slice(0, 4));
