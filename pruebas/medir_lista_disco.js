@@ -13,8 +13,9 @@
  * IndexedDB, como si se hubieran mirado.
  *
  * Mide las tareas largas del hilo principal (PerformanceObserver «longtask»: más de 50 ms sin que la página responda) en
- * cada paso, cuánto tarda cada clic en dibujar, si la lista tiene los íconos de lo que tiene cada expediente, y (con
- * --perfil) las funciones que más tiempo llevan, con el perfilador de Chromium.
+ * cada paso, cuánto tarda cada clic en dibujar, si la lista tiene los íconos de lo que tiene cada expediente y los siete
+ * requisitos de cada fila, cuánto tarda el filtro «Requisitos» con los 35.007 (la primera vez, con «calculando…», y las
+ * siguientes), y (con --perfil) las funciones que más tiempo llevan, con el perfilador de Chromium.
  *
  * Uso (en la carpeta del sistema):
  *   node pruebas/medir_lista_disco.js [--cantidad 35007] [--reales 120] [--pdf <carpeta>] [--sitio <carpeta>] [--perfil] [--v6] [--ver]
@@ -240,7 +241,16 @@ async function main() {
         perfiles[nombre] = Object.entries(dt).filter(([k]) => !/^\((idle|program|garbage collector)\)/.test(k)).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${v.toFixed(0).padStart(6)} ms  ${k}`);
       }
     };
-    const iconos = () => pg.evaluate(() => { const c = [...document.querySelectorAll('#filas tr.fila .fila-tiene')]; return { corre: window.PIERRI_WEB.disco.foto().que, filas: c.length, conDisco: c.filter(e => e.querySelector('use[href="#ic-ddjj"], use[href="#ic-recibo"], use[href="#ic-cedula"], use[href="#ic-boleto"]')).length }; });
+    const iconos = () => pg.evaluate(() => { const c = [...document.querySelectorAll('#filas tr.fila .fila-tiene')]; return { corre: window.PIERRI_WEB.disco.foto().que, filas: c.length, conDisco: c.filter(e => e.querySelector('use[href="#ic-ddjj"], use[href="#ic-recibo"], use[href="#ic-cedula"], use[href="#ic-boleto"]')).length,
+      conReq: document.querySelectorAll('#filas tr.fila .fila-req .rq-pts:not([aria-label="Requisitos: calculando"])').length }; });
+    // El filtro «Requisitos»: lo pone como la persona (el desplegable de «Filtros») y espera a que deje de decir «calculando…».
+    const filtrarReq = async v => {
+      const t1 = Date.now();
+      await pg.evaluate(x => { const s = document.getElementById('fReq'); s.value = x; s.dispatchEvent(new Event('change')); }, v);
+      const vio = await pg.evaluate(() => /calculando/.test(document.getElementById('subTabla').textContent));
+      await esperar(() => !/calculando/.test(document.getElementById('subTabla').textContent) && !document.querySelector('#filas tr.fila-calc'));
+      return { filtro_ms: Date.now() - t1, calculando: vio, cuantos: await pg.evaluate(() => document.querySelector('#subTabla .lt-n').textContent) };
+    };
     const aPagina = async n => {
       await pg.evaluate(() => { const b = document.querySelector('#pagNums [aria-label="Página siguiente"]'); if (b && !b.disabled) b.click(); else throw new Error('sin la página siguiente'); });
       await esperar(() => document.querySelectorAll('#filas tr.fila').length > 0);
@@ -261,6 +271,20 @@ async function main() {
     });
     await perfilar('sin corrida', async () => {
       for (const n of [1, 2, 3]) await paso(`página siguiente (${n}) de la lista, sin corrida`, async () => { await aPagina(n); await pg.waitForTimeout(1500); return iconos(); });
+      await paso('buscar y abrir una ficha, sin corrida', async () => {
+        await pg.fill('#buscar', `0535-${DESDE + 4321}`); await pg.waitForTimeout(400);
+        const t1 = Date.now();
+        await pg.click('#filas tr.fila >> nth=0');
+        await pg.waitForSelector('#filas tr.det', { timeout: 60000 });
+        return { abrir_ms: Date.now() - t1 };
+      });
+      await paso('cerrar la ficha y borrar la búsqueda, sin corrida', async () => { await pg.click('#btnVolver'); await pg.fill('#buscar', ''); await pg.waitForTimeout(1500); return iconos(); });
+    });
+    await perfilar('el filtro «Requisitos», sin corrida', async () => {
+      await paso('filtro «Requisitos: con algo para revisar», la primera vez, sin corrida', async () => Object.assign(await filtrarReq('REVISAR'), await iconos()));
+      await paso('filtro «Requisitos: sin datos de requisitos», sin corrida', async () => Object.assign(await filtrarReq('SIN_DATOS'), await iconos()));
+      await paso('página siguiente del filtro, sin corrida', async () => { await aPagina(1); await pg.waitForTimeout(1500); return iconos(); });
+      await paso('sacar el filtro, sin corrida', async () => Object.assign(await filtrarReq(''), await iconos()));
     });
     // La pasada de los documentos, como la deja andando la persona.
     await aCargar();
@@ -281,6 +305,9 @@ async function main() {
         return { abrir_ms: abrir, corre: await pg.evaluate(() => window.PIERRI_WEB.disco.foto().que) };
       });
       await paso('cerrar la ficha y borrar la búsqueda, con la pasada', async () => { await pg.click('#btnVolver'); await pg.fill('#buscar', ''); await pg.waitForTimeout(1500); return iconos(); });
+      await paso('filtro «Requisitos: con algo para revisar», con la pasada', async () => Object.assign(await filtrarReq('REVISAR'), await iconos()));
+      await paso('5 s quieta con el filtro, con la pasada', async () => { await pg.waitForTimeout(5000); return iconos(); });
+      await paso('sacar el filtro, con la pasada', async () => Object.assign(await filtrarReq(''), await iconos()));
     });
     let fin = await pg.evaluate(() => { const f = window.PIERRI_WEB.disco.foto(); return { hechos: f.documentos.hechos, total: f.documentos.total, que: f.que }; });
     console.log(`  la pasada de los documentos: ${JSON.stringify(fin)}`);
@@ -303,6 +330,9 @@ async function main() {
         return { abrir_ms: Date.now() - t1, corre: await pg.evaluate(() => window.PIERRI_WEB.disco.foto().que) };
       });
       await paso('cerrar la ficha y borrar la búsqueda, con «Seguir»', async () => { await pg.click('#btnVolver'); await pg.fill('#buscar', ''); await pg.waitForTimeout(1500); return iconos(); });
+      await paso('filtro «Requisitos: con algo para revisar», con «Seguir»', async () => Object.assign(await filtrarReq('REVISAR'), await iconos()));
+      await paso('5 s quieta con el filtro, con «Seguir»', async () => { await pg.waitForTimeout(5000); return iconos(); });
+      await paso('sacar el filtro, con «Seguir»', async () => Object.assign(await filtrarReq(''), await iconos()));
     });
     fin = await pg.evaluate(() => { const f = window.PIERRI_WEB.disco.foto(); return { hechos: f.hechos, total: f.total, que: f.que }; });
     console.log(`  «Seguir»: ${JSON.stringify(fin)}`);

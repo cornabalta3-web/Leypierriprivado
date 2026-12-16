@@ -239,15 +239,21 @@ async function recorrido(nav, { rol, ancho, oscuro, conPlanilla }) {
   }
   control(`${et}: el filtro puesto se ve como etiqueta y va en la dirección`, /En la UEST: suspendido/.test(etiq) && /[?&]tram=SUSPENDIDO/.test(await pg.evaluate(() => location.hash)), etiq);
   // El estado no es un paso: no hay «Anulado o archivado» en Próximo paso.
-  control(`${et}: el paso «Anulado o archivado» ya no existe`, await pg.evaluate(() => !document.querySelector('#chipsPaso [data-f="PASO_CERRADO"]') && !window.PierriPasos.PASOS.includes('CERRADO')));
+  control(`${et}: el paso «Anulado o archivado» ya no existe`, await pg.evaluate(() => !document.querySelector('[data-f="PASO_CERRADO"]') && !window.PierriPasos.PASOS.includes('CERRADO')));
   if (conPlanilla) {
     control(`${et}: los suspendidos por la planilla cuentan en Elegibles: con Resultado «Elegibles» quedan ${A.suspElegibles}`,
       await pg.evaluate(() => { document.querySelector('#filtros .chips-res .chip[data-f="ELEGIBLE"]').click(); return true; }) && (await pg.waitForTimeout(300), (await totalLista(pg)) === A.suspElegibles));
     await pg.evaluate(() => document.querySelector('#filtros .chips-res .chip[data-f="ELEGIBLE"]').click()); await pg.waitForTimeout(200);
     // El paso de un suspendido por la planilla es el de su certeza: conseguir el PDF de su resolución.
-    const pasos = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.fila td.paso .pildora')].map(x => x.getAttribute('aria-label')));
-    control(`${et}: el paso de los estimados suspendidos es el de su certeza («Conseguir el PDF»); el de las leídas que suspenden, «Sin pendientes»`,
-      pasos.filter(x => /Conseguir el PDF|Falta el PDF/.test(x)).length === 2 && pasos.filter(x => /Sin pendientes/.test(x)).length === 3, pasos.join(' | '));
+    // (El próximo paso ya no está en la lista: se lee en «Lo que sigue» de la ficha de cada uno.)
+    const pasos = [];
+    for (let i = 0, n = await pg.$$eval('#filas tr.fila', x => x.length); i < n; i++) {
+      await pg.click(`#filas tr.fila >> nth=${i}`); await pg.waitForTimeout(250);
+      pasos.push(await pg.evaluate(() => { const e = document.querySelector('#filas tr.det .lo-que-sigue b'); return e ? e.textContent.trim() : ''; }));
+      await pg.click(`#filas tr.fila >> nth=${i}`); await pg.waitForTimeout(250);
+    }
+    control(`${et}: el paso de los estimados suspendidos es el de su certeza («Conseguir el PDF», en «Lo que sigue» de la ficha); el de las leídas que suspenden, «Sin pendientes»`,
+      pasos.filter(x => /conseguir el PDF|Falta el PDF/.test(x)).length === 2 && pasos.filter(x => /Sin pendientes/.test(x)).length === 3, pasos.join(' | '));
     await elegirTramite(pg, 'ANULADO'); await pg.waitForTimeout(400);
     const nA = await totalLista(pg);
     await elegirTramite(pg, 'ARCHIVADO'); await pg.waitForTimeout(400);

@@ -11,8 +11,9 @@
  *
  * Qué controla, con Administración y Consulta:
  *   - los filtros: cada botón de Resultado con su cantidad (contada acá); «Mirando:», una línea con cada filtro puesto, el
- *     total que pasa (contado acá) y «Limpiar»; la × saca el filtro; los botones de Próximo paso que dan 0 no aparecen;
- *     lo plegado, en tres recuadros separados, sin títulos de pregunta;
+ *     total que pasa (contado acá) y «Limpiar»; la × saca el filtro; el próximo paso ya no está en la lista (ni la
+ *     columna, ni «Filtros», ni el orden: lo reemplazan los requisitos) y un enlace viejo con paso= se ignora sin error;
+ *     lo plegado, en dos recuadros separados, sin títulos de pregunta;
  *   - la ficha: el nombre como título, resaltado en su franja (también en la lista, con el número chico debajo); el
  *     resultado con su color y su marca de certeza (punteado estimado, lleno leído, tilde controlado) y, a la vista, «solo
  *     la antigüedad de la posesión», el ⓘ que despliega «Posee desde … · corte …», la distancia, la fuente de la fecha y la
@@ -286,27 +287,28 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
       limpiar: !!document.getElementById('fLimpiar').offsetParent, filas: Number((document.getElementById('subTabla').textContent.match(/^([\d.]+)/) || [, '0'])[1].replace(/\./g, '')) }; });
     control(`${et}: con Elegibles, «Mirando:» en una línea azul con «Elegibles ×», el total en negrita y «Limpiar»`, F.mirando && F.et.join() === 'elig=Elegibles' && F.limpiar && F.fondo !== 'rgba(0, 0, 0, 0)', JSON.stringify(F));
     control(`${et}: el total de «Mirando:» es lo que pasa los filtros (contado acá: ${E.ELEGIBLE})`, num(F.total) === E.ELEGIBLE && F.filas === E.ELEGIBLE && /expedientes$/.test(F.total), F.total);
-    // Lo plegado: tres recuadros, sin títulos de pregunta; los pasos que dan 0, escondidos.
+    // Lo plegado: dos recuadros, sin títulos de pregunta; el próximo paso ya no está.
     await pg.click('#btnFiltros'); await pg.waitForTimeout(200);
     F = await pg.evaluate(() => { const c = document.getElementById('filtrosCuerpo');
       return { cajas: [...c.querySelectorAll(':scope > .caja-f')].map(x => ({ borde: getComputedStyle(x).borderTopStyle, campos: [...x.querySelectorAll('label, .rotulo')].map(l => l.textContent.trim()) })),
         preguntas: /¿/.test(c.textContent),
-        pasos: [...document.querySelectorAll('#chipsPaso .chip')].map(b => ({ f: b.dataset.f, n: (b.querySelector('.n') || {}).textContent, ve: !!b.offsetParent })) }; });
-    control(`${et}: lo plegado va en tres recuadros separados (Lugar · Próximo paso · Resolución y Registro), con los rótulos de sus campos y sin preguntas`,
-      F.cajas.length === 3 && F.cajas.every(x => x.borde === 'solid') && /Departamento/.test(F.cajas[0].campos.join()) && /no están en el mapa/.test(F.cajas[0].campos.join()) && F.cajas[1].campos[0] === 'Próximo paso'
-        && /Resolución/.test(F.cajas[2].campos.join()) && /Registro/.test(F.cajas[2].campos.join()) && !F.preguntas, JSON.stringify(F.cajas.map(x => x.campos)));
-    control(`${et}: los botones de Próximo paso que dan 0 no aparecen; los demás dicen cuántos`, F.pasos.every(p => p.ve === (num(p.n) > 0)) && F.pasos.some(p => !p.ve) && F.pasos.some(p => p.ve),
-      F.pasos.map(p => `${p.f.slice(5)}:${p.n}${p.ve ? '' : ' (escondido)'}`).join(' '));
+        pasos: document.querySelectorAll('#chipsPaso, #filtrosCuerpo [data-f^="PASO_"]').length, orden: [...document.querySelectorAll('#ordenPor option')].map(o => o.value),
+        th: [...document.querySelectorAll('#v-lista thead th')].filter(t => t.offsetParent).map(t => t.textContent.trim()) }; });
+    control(`${et}: lo plegado va en dos recuadros separados (Lugar · Resolución y Registro), con los rótulos de sus campos y sin preguntas`,
+      F.cajas.length === 2 && F.cajas.every(x => x.borde === 'solid') && /Departamento/.test(F.cajas[0].campos.join()) && /no están en el mapa/.test(F.cajas[0].campos.join())
+        && /Resolución/.test(F.cajas[1].campos.join()) && /Registro/.test(F.cajas[1].campos.join()) && !F.preguntas, JSON.stringify(F.cajas.map(x => x.campos)));
+    control(`${et}: el próximo paso ya no está en la lista: ni en «Filtros», ni en «Ordenar por», ni como columna`,
+      !F.pasos && !F.orden.some(v => /^paso/.test(v)) && !F.th.some(t => /paso/i.test(t)) && !(await pg.$('#filas .pildora.paso-ic, #filas td.paso')), JSON.stringify([F.pasos, F.th]));
     if (ancha && !oscuro) await foto(pg, o, `filtros_${rol}_${ancho}`);
     else if (!ancha) await foto(pg, o, `filtros_${rol}_${ancho}`);
-    await pg.click('#chipsPaso .chip[data-f="PASO_PDF"]'); await pg.waitForTimeout(250);
+    await pg.selectOption('#fInsc', 'NO_FIGURA_EN_PADRON'); await pg.waitForTimeout(250);
     F = await pg.evaluate(() => ({ et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.dataset.quitar), n: document.getElementById('nFiltros').textContent, total: document.getElementById('mirTotal').textContent,
-      pdf: (document.querySelector('#chipsPaso .chip[data-f="PASO_PDF"] .n') || {}).textContent }));
-    control(`${et}: con un paso, «Mirando:» suma su etiqueta, «Filtros» dice 1 y el total es el del paso`, F.et.join() === 'elig,paso' && F.n === '1' && num(F.total) === num(F.pdf), JSON.stringify(F));
-    await pg.click('#etiquetasF [data-quitar="paso"]'); await pg.waitForTimeout(200);
+      filas: Number((document.getElementById('subTabla').textContent.match(/^([\d.]+)/) || [, '0'])[1].replace(/\./g, '')) }));
+    control(`${et}: con otro filtro de «Filtros» (Registro), «Mirando:» suma su etiqueta, «Filtros» dice 1 y el total es el de la lista`, F.et.join() === 'elig,fInsc' && F.n === '1' && num(F.total) === F.filas, JSON.stringify(F));
+    await pg.click('#etiquetasF [data-quitar="fInsc"]'); await pg.waitForTimeout(200);
     await pg.click('#etiquetasF [data-quitar="elig"]'); await pg.waitForTimeout(200);
-    F = await pg.evaluate(() => ({ mirando: !document.getElementById('gfOtros').classList.contains('oculto'), todos: document.querySelector('#filtros .chip[data-f="TODOS"]').classList.contains('on'), paso: !!document.querySelector('#chipsPaso .chip.on') }));
-    control(`${et}: la × saca cada filtro; sin ninguno, «Mirando:» se va y vuelve «Todos»`, !F.mirando && F.todos && !F.paso, JSON.stringify(F));
+    F = await pg.evaluate(() => ({ mirando: !document.getElementById('gfOtros').classList.contains('oculto'), todos: document.querySelector('#filtros .chip[data-f="TODOS"]').classList.contains('on'), insc: document.getElementById('fInsc').value }));
+    control(`${et}: la × saca cada filtro; sin ninguno, «Mirando:» se va y vuelve «Todos»`, !F.mirando && F.todos && !F.insc, JSON.stringify(F));
     await pg.click('#btnFiltros'); await pg.waitForTimeout(150);
     control(`${et}: la barra no se corre de costado`, (await corrido(pg)) <= 0);
   }
@@ -324,12 +326,18 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     await buscar(pg, exp(1)); await pg.waitForTimeout(450);
     const conRes = await pg.$$eval('#filas tr.fila td.exp .nro', x => x.map(e => e.textContent));
     control(`${et}: el filtro Resolución: el 1 (sin según la planilla, con según el inventario) está en «Con resolución» y no en «Sin resolución»`, !sinRes.includes(exp(1)) && sinRes.includes(exp(2)) && conRes.includes(exp(1)), `sin: ${sinRes.length} (${sinRes.slice(0, 4).join(', ')}) · con: ${conRes.join(', ')}`);
-    const pild = await pg.$eval('#filas tr.fila .pildora', e => e.textContent);
-    control(`${et}: en la lista, su próximo paso es «${admin ? 'Conseguir el PDF' : 'Falta el PDF'}»`, pild === (admin ? 'Conseguir el PDF' : 'Falta el PDF'), pild);
+    // Su próximo paso sigue siendo «Conseguir el PDF» (fuera de la lista: «Lo que sigue» de la ficha).
+    await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
+    const ls = await pg.evaluate(() => { const e = document.querySelector('#filas tr.det .lo-que-sigue'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; });
+    control(`${et}: «Lo que sigue» de su ficha: ${admin ? 'conseguir el PDF' : 'falta el PDF'}`, admin ? /^Lo que sigue: conseguir el PDF/.test(ls) : /^Falta el PDF/.test(ls), ls);
+    await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
     await pg.selectOption('#fRes', ''); await buscar(pg, ''); await pg.waitForTimeout(400); await pg.click('#btnFiltros');
-    // Los pasos siguen sumando el total.
-    const S = await pg.evaluate(() => [...document.querySelectorAll('#chipsPaso .chip')].reduce((a, b) => a + (Number(((b.querySelector('.n') || {}).textContent || '0').replace(/\D/g, '')) || 0), 0));
-    control(`${et}: los botones de Próximo paso suman el total (${E.total})`, S === E.total, String(S));
+    // Un enlace viejo con paso= (el próximo paso, que ya no es un filtro de la lista): se ignora, sin error; lo demás vale.
+    await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { location.hash = '#expedientes?res=ELEGIBLE&paso=PDF'; }); await pg.waitForTimeout(600);
+    const viejo = await pg.evaluate(() => ({ et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.dataset.quitar), hash: location.hash, n: document.querySelectorAll('#filas tr.fila').length }));
+    control(`${et}: un enlace viejo con paso= se ignora sin error (queda el Resultado, sin filtro de paso, y la dirección ya no lo lleva)`, viejo.et.join() === 'elig' && !/paso=/.test(viejo.hash) && viejo.n > 0, JSON.stringify(viejo));
+    await pg.click('#etiquetasF [data-quitar="elig"]'); await pg.waitForTimeout(300);
   }
 
   // ── B. La ficha ──
@@ -717,20 +725,14 @@ async function fichaSola(nav, o, { rol, ancho, oscuro, conMovimiento }) {
   const IC = await pg.evaluate(() => {
     const uso = e => { const u = e && e.querySelector('svg use'); return u ? u.getAttribute('href').replace('#ic-', '') : ''; };
     const reg = [...document.querySelectorAll('#filas .fila-reg')].map(e => ({ t: e.textContent.trim(), i: uso(e), oculto: (e.querySelector('svg') || {}).getAttribute ? e.querySelector('svg').getAttribute('aria-hidden') : '' }));
-    const pasos = [...document.querySelectorAll('#filas .pildora.paso-ic')].map(e => ({ rol: e.getAttribute('role'), aria: e.getAttribute('aria-label'), title: e.title, i: uso(e), vh: (e.querySelector('.vh') || {}).textContent || '' }));
     const sprite = [...document.querySelectorAll('svg symbol[id^="ic-"]')].length;
     const usos = [...document.querySelectorAll('use')].map(u => u.getAttribute('href')).filter(h => !document.querySelector(h)).slice(0, 5);
-    return { reg, pasos, sprite, rotos: usos };
+    return { reg, sprite, rotos: usos };
   });
   const REG_ICO = { inscripta: 'inscripta', provisoria: 'provisoria', ambigua: 'ambigua', 'no figura': 'nofigura', observada: 'ambigua' };
   const regOk = IC.reg.length >= 3 && IC.reg.every(x => { const m = x.t.match(/^Registro: (.+)$/); return m && REG_ICO[m[1]] === x.i && x.oculto === 'true'; }) && new Set(IC.reg.map(x => x.i)).size >= 3;
   control(`${et}: en la lista, cada estado del Registro con su ícono y su palabra («Registro: …»)`, regOk, JSON.stringify([...new Map(IC.reg.map(x => [x.t, x])).values()]));
-  const PASO_ICO = { 'Conseguir el PDF': 'subir', 'Falta el PDF': 'subir', Leer: 'resol', 'Falta leer': 'resol', Controlar: 'controlar', 'Falta controlar': 'controlar', 'Confirmar en el Padrón': 'padron', 'Falta confirmar en el Padrón': 'padron',
-    'Sin resolución': 'tramite', 'Sin pendientes': 'listo' };
-  const pasoOk = IC.pasos.length > 0 && IC.pasos.every(x => x.rol === 'img' && x.title && x.aria === 'Próximo paso: ' + x.title && x.vh === x.title && x.i && (!PASO_ICO[x.title] || PASO_ICO[x.title] === x.i))
-    && [...new Set(IC.pasos.map(x => x.title))].every(t => new Set(IC.pasos.filter(x => x.title === t).map(x => x.i)).size === 1) && new Set(IC.pasos.map(x => x.i)).size >= 3;
-  control(`${et}: cada próximo paso es un ícono con su texto entero en el cartel y para el lector`, pasoOk, JSON.stringify([...new Map(IC.pasos.map(x => [x.title, x])).values()]));
-  control(`${et}: el sprite tiene los 50 íconos (los 48 de las maquetas: 30 de la ficha, 9 del Resumen y 9 de Requisitos; el del emplazado sin respuesta y el del iniciador) y ningún ícono apunta a uno que no está`, IC.sprite === 50 && !IC.rotos.length, `${IC.sprite} · ${IC.rotos.join(', ')}`);
+  control(`${et}: el sprite tiene los 51 íconos (los 49 de las maquetas: 30 de la ficha, 9 del Resumen y 10 de Requisitos, con el de la afectación; el del emplazado sin respuesta y el del iniciador) y ningún ícono apunta a uno que no está`, IC.sprite === 51 && !IC.rotos.length, `${IC.sprite} · ${IC.rotos.join(', ')}`);
   // Las fuentes en la ficha: cada una con su ícono, que con el mouse o el teclado despliega «Fuente: …».
   const FUENTE_ICO = t => /^planilla/i.test(t) ? 'planilla' : /^resoluci/i.test(t) ? 'resol' : /^catastro/i.test(t) ? 'catastro' : /^padr/i.test(t) ? 'padron' : /^inventario/i.test(t) ? 'inventario' : /^a mano/i.test(t) ? 'mano' : /^IA\b/.test(t) ? 'ia' : '?';
   const vistas = new Set(), malas = [];
@@ -757,7 +759,7 @@ async function fichaSola(nav, o, { rol, ancho, oscuro, conMovimiento }) {
   const L3 = await pg.$eval('#filas tr.det .fi-ley', e => ({ grupos: [...e.querySelectorAll('h4')].map(h => h.textContent), ve: e.getBoundingClientRect().height > 0, iconos: e.querySelectorAll('svg').length }));
   const EV = { 'ev-pos': '#ic-casa', 'ev-tram': '#ic-tramite', 'ev-corte': '#ic-corte', 'ev-res': '#ic-resol', 'ev-insc': '#ic-padron', 'ev-sin': '#ic-casa' };
   control(`${et}: la línea de tiempo lleva un ícono por evento (casa, carpeta, bandera, resolución, Padrón)`, L2.ev.length >= 2 && L2.ev.every(([c, h]) => EV[c] === h), JSON.stringify(L2.ev));
-  control(`${et}: el «?» de la ficha despliega la leyenda de los íconos, en cinco grupos`, L2.ley && L2.ley.aria === 'Qué quiere decir cada ícono' && L3.ve && L3.grupos.join('|') === 'De dónde sale el dato|Qué hay en el expediente|Registro|En la UEST (contexto)|Qué falta' && L3.iconos >= 25, JSON.stringify(L3));
+  control(`${et}: el «?» de la ficha despliega la leyenda de los íconos, en cuatro grupos (el próximo paso ya no está en la lista; los requisitos, solo el administrador en la web)`, L2.ley && L2.ley.aria === 'Qué quiere decir cada ícono' && L3.ve && L3.grupos.join('|') === 'De dónde sale el dato|Qué hay en el expediente|Registro|En la UEST (contexto)' && L3.iconos >= 20, JSON.stringify(L3));
   await foto(pg, o, `ficha_leyenda_${suf}`);
   // Las capturas: estimado, leído y suspendido, cada uno solo.
   if (o.capturas) for (const [n, k] of [[1, 'estimado'], [4, 'leido'], [60, 'suspendido']]) {

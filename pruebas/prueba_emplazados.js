@@ -228,11 +228,17 @@ async function main() {
       control('la fila abre Expedientes con «Trámite en la UEST: Emplazado, sin respuesta» (tram=EMPLAZADO), con los dos', /^#expedientes\?.*tram=EMPLAZADO/.test(ex.hash) && ex.tram === 'EMPLAZADO' && ex.opcion && fs1.length === 2
         && /En la UEST: emplazado, sin respuesta/i.test(ex.etiq) && !/0999/.test(ex.hash), `${ex.hash} · ${fs1.length} · ${ex.etiq}`);
       const lin = await pg.evaluate(() => [...document.querySelectorAll('#filas tr.fila')].map(tr => ({ tag: (tr.querySelector('td.res .tag') || {}).textContent, u: (tr.querySelector('.fila-uest') || {}).textContent,
-        t: (tr.querySelector('.fila-uest') || {}).title, paso: (tr.querySelector('td.paso .pildora') || { getAttribute: () => '' }).getAttribute('aria-label') })));
+        t: (tr.querySelector('.fila-uest') || {}).title })));
+      // (El próximo paso ya no está en la lista: se lee en «Lo que sigue» de la ficha de cada uno.)
+      for (let i = 0; i < lin.length; i++) {
+        await pg.click(`#filas tr.fila >> nth=${i}`); await pg.waitForTimeout(400);
+        lin[i].paso = await pg.evaluate(() => { const e = document.querySelector('#filas tr.det .lo-que-sigue b'); return e ? e.textContent.trim() : ''; });
+        await pg.click(`#filas tr.fila >> nth=${i}`); await pg.waitForTimeout(400);
+      }
       control('cada uno: su resultado (Elegible, estimado) y debajo «En la UEST: emplazado, sin respuesta» con el disco como fuente; nunca «archivado», «no acreditó» ni «no se cuenta»',
         lin.every(x => x.tag === 'Elegible (estimado)' && x.u === 'En la UEST: emplazado, sin respuesta' && /Fuente: disco de SIPO: pág\. 6/.test(x.t)) && fs1.every(t => !/archivad|acredit|no se cuenta/i.test(t)), JSON.stringify(lin).slice(0, 400));
-      control('el paso es el de su certeza: «Conseguir el PDF» el que tiene la resolución en la planilla y «Sin resolución» el otro',
-        lin.map(x => x.paso).sort().join(' | ') === 'Próximo paso: Conseguir el PDF | Próximo paso: Sin resolución', lin.map(x => x.paso).join(' | '));
+      control('el paso es el de su certeza: el que tiene la resolución en la planilla está en el disco, así que no se pide el PDF («Está en el disco; …»); el otro, «todavía no hay resolución»',
+        lin.length === 2 && lin.some(x => /^Está en el disco; la resolución no apareció$|^La resolución está en el disco, pág\. \d+$/.test(x.paso)) && lin.some(x => x.paso === 'Nada por ahora: todavía no hay resolución') && !lin.some(x => /conseguir el PDF/i.test(x.paso)), lin.map(x => x.paso).join(' | '));
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(500);
       const fi = await pg.evaluate(() => { const d = document.querySelector('#filas tr.det'); if(!d) return null; const q = s => ((d.querySelector(s) || {}).textContent || '').replace(/\s+/g, ' ').trim();
         const dt = [...d.querySelectorAll('dl.ficha-datos dt')].find(x => x.textContent.trim() === 'Trámite en la UEST'), dd = dt && dt.nextElementSibling;
