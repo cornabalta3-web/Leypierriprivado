@@ -1029,6 +1029,10 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
   @starting-style{#filas .ficha{height:0}}
   @keyframes fichaEntra{from{opacity:0;transform:translateY(6px)}}
   #filas .fi-panel{animation:fichaEntra .2s ease-out}
+  /* Volver a dibujar la ficha que ya estaba abierta (llegan datos nuevos, el disco avisa) o volver a ella con «atrás» no la
+     abre de nuevo desde cero: si no, cada aviso la achicaba y, con avisos seguidos, quedaba cortada. */
+  #filas tr.det.quieta .ficha,#filas tr.det.quieta .fi-panel,#filas tr.det-cerrando .ficha{animation:none}
+  #filas tr.det.quieta .ficha{transition:none}
   #filas .plg{height:auto;transition:height .26s ease,visibility 0s}
   #filas .plg:not(.abierto){display:block;height:0;visibility:hidden;transition:height .26s ease,visibility 0s .26s}
   #filas .plg-flecha{transition:transform .22s ease}
@@ -6957,7 +6961,7 @@ function abrirFicha(tr, op){
   const arriba0 = tr.getBoundingClientRect().top;
   document.querySelectorAll('#filas tr.det, #filas tr.det-cerrando').forEach(x => x.remove());
   if(!op.quieto){ const d = tr.getBoundingClientRect().top - arriba0; if(Math.abs(d) >= 1) window.scrollBy(0, d); }
-  tr.insertAdjacentHTML('afterend', `<tr class="det" data-hash="${esc(r.hash)}"><td colspan="3" class="detalle">${fichaHTML(r, op.pest)}</td></tr>`);
+  tr.insertAdjacentHTML('afterend', `<tr class="det${op.quieto || op.ya ? ' quieta' : ''}" data-hash="${esc(r.hash)}"><td colspan="3" class="detalle">${fichaHTML(r, op.pest)}</td></tr>`);
   const det = tr.nextElementSibling, caja = det.querySelector('.revision'); if(caja) avisoControl(caja);
   pintarDocsFicha(det);
   pintarBarraControl();
