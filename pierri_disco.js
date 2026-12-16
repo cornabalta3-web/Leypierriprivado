@@ -38,7 +38,7 @@
  *   fechaDeRegistro(resolucion, P)           la misma fecha, guardada en el registro desde disco-6, sin volver al disco
  *   posesionesLeidas(registros)              de cada expediente, la resolución leída entera con la fecha guardada: para
  *                                            comparar con la planilla (compararConDisco de pierri_sia.js; el punto 16)
- *   emplazadoEn(registros) / emplazadosDe(registros)   el expediente cuyo último acto con contenido es un emplazamiento
+ *   emplazadoEn(registros) / emplazadosDe(registros, recuerdo?)   el expediente cuyo último acto con contenido es un emplazamiento
  *                                            bajo apercibimiento de archivo, sin nada después (disco-7): «Emplazado, sin
  *                                            respuesta» en el Tablero, el grupo K y el punto 9
  *   faltaDominio(registro) / planDominio(registro) / completarDominio(entrada, deps)   lo mirado antes de disco-8 con la
@@ -105,7 +105,20 @@
     'disco-5': reg => !reg.resolucion && !puedeSerEmplazado(reg),
     'disco-4': reg => !reg.resolucion && !puedeSerEmplazado(reg),
   });
-  const vigente = reg => !!reg && (reg.v === VERSION_REGLAS || (Object.prototype.hasOwnProperty.call(SIGUEN_VALIENDO, reg.v) && SIGUEN_VALIENDO[reg.v](reg)));
+  // Lo de reglas anteriores se decide con sus páginas (puedeSerEmplazado las desempaca): con 35.007 expedientes mirados con
+  // disco-6, el panel lo preguntaba por cada uno cuatro veces por segundo. Se recuerda por registro (el mismo objeto, con
+  // las mismas reglas, páginas y resolución): un registro nuevo o cambiado se vuelve a decidir.
+  const VIGENTE = typeof WeakMap === 'function' ? new WeakMap() : null;
+  const vigente = reg => {
+    if (!reg) return false;
+    if (reg.v === VERSION_REGLAS) return true;
+    if (!Object.prototype.hasOwnProperty.call(SIGUEN_VALIENDO, reg.v)) return false;
+    const x = VIGENTE && typeof reg === 'object' ? VIGENTE.get(reg) : null;
+    if (x && x.v === reg.v && x.pp === reg.pp && x.res === reg.resolucion && x.estado === reg.estado) return x.ok;
+    const ok = !!SIGUEN_VALIENDO[reg.v](reg);
+    if (VIGENTE && typeof reg === 'object') VIGENTE.set(reg, { v: reg.v, pp: reg.pp, res: reg.resolucion, estado: reg.estado, ok });
+    return ok;
+  };
   // Umbrales a calibrar con el disco real [C]
   const EN_BLANCO_PROPORCION = 0.3;      // una página sin texto útil cuya imagen pesa menos que esto × la mediana del archivo
   const EN_BLANCO_MIN_PAGINAS = 4;       // con menos páginas con imagen, la mediana no dice nada
@@ -1124,10 +1137,19 @@
    * De los registros de un expediente: { ruta, archivo, pagina, global } del emplazamiento que es el último acto (archivo:
    * cuál, en el orden de las rutas; pagina: en ese archivo; global: en el expediente entero; desde 0), o null.
    */
+  /** ¿Alguna página del registro tiene la marca EMPLAZA? Mira solo ese bit, sin desempacar las páginas (es lo que más tarda). */
+  function conEmplaza(reg) {
+    if (!reg || !reg.pp || /^disco-[123]$/.test(String(reg.v))) return false;   // hasta disco-3, 20 bytes: sin la marca
+    const u8 = deBase64(reg.pp);
+    for (let o = 20; o < u8.length; o += BYTES_POR_PAGINA) if (u8[o] & 8) return true;
+    return false;
+  }
   function emplazadoEn(registros) {
     const lista = (registros || []).slice().sort((a, b) => compararRutas(a.ruta, b.ruta));
     if (!lista.length || lista.some(r => r.estado !== 'ok' || r.archivos_mal)) return null;
     if (lista.some(r => r.resolucion && r.resolucion.ordena)) return null;
+    // Sin ninguna página marcada no hay emplazamiento (lo de abajo da null igual): con 35.007 expedientes es casi todo.
+    if (!lista.some(conEmplaza)) return null;
     const todas = [];
     lista.forEach((r, k) => paginasDe(r).forEach((p, i) => todas.push({ k, i, p })));
     let ultima = -1, e = -1;
@@ -1146,18 +1168,23 @@
    * Para el Tablero (sin abrir el disco): los expedientes emplazados sin respuesta, { expediente, ruta, pagina, global }
    * (las páginas desde 0). Solo los que tienen el número de expediente.
    */
-  function emplazadosDe(registros) {
+  function emplazadosDe(registros, recuerdo) {
     const mapa = new Map();
     for (const r of registros || []) {
       if (!r || !r.expediente) continue;
       if (!mapa.has(r.expediente)) mapa.set(r.expediente, []);
       mapa.get(r.expediente).push(r);
     }
-    const out = [];
+    // recuerdo (un Map, opcional): lo decidido de cada expediente con esos mismos registros. Con 35.007 expedientes, desempacar
+    // todas las páginas lleva segundos: después de una corrida se vuelven a decidir solo los que cambiaron. El resultado es el mismo.
+    const out = [], nuevo = recuerdo ? new Map() : null;   // (los expedientes que ya no están quedan en el recuerdo: no cambian nada)
     for (const [expediente, lista] of mapa) {
-      const e = emplazadoEn(lista);
+      const c = recuerdo && recuerdo.get(expediente);
+      const e = c && c.lista.length === lista.length && c.lista.every((r, i) => r === lista[i]) ? c.e : emplazadoEn(lista);
+      if (nuevo) nuevo.set(expediente, { lista, e });
       if (e) out.push({ expediente, ruta: e.ruta, pagina: e.pagina, global: e.global });
     }
+    if (recuerdo) for (const [k, v] of nuevo) recuerdo.set(k, v);   // se suma: quien lo llama de a partes no pierde lo de las otras
     return out.sort((a, b) => compararRutas(a.expediente, b.expediente));
   }
   /**

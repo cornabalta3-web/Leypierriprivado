@@ -66,7 +66,20 @@ function opciones() {
 }
 /** Lo que se le manda al proceso en la pasada de los documentos: cuántas veces cada expediente, qué archivos, y una demora. */
 function ganchosDocs() {
-  Object.assign(window, { __docsMandados: {}, __docsArchivos: [], __docsArchivosPor: {}, __docsDemora: 0 });
+  // __parteProcesoPrueba: lo mirado va al proceso del resumen y de la revisión de a 7 (con el disco entero, de a 2.000).
+  Object.assign(window, { __docsMandados: {}, __docsArchivos: [], __docsArchivosPor: {}, __docsDemora: 0, __parteProcesoPrueba: 7 });
+  // Lo mirado del disco que tarda en abrir (como 35.007 registros): cada registro y cada documento se descifra con esta
+  // demora, puesta en sessionStorage antes de entrar (así vale desde que la página abre la base, al traer los datos).
+  let demora = 0;
+  try { demora = Number(sessionStorage.getItem('__demoraDescifrar') || 0); } catch (e) { /* about:blank */ }
+  if (demora > 0) {
+    const dec = SubtleCrypto.prototype.decrypt;
+    SubtleCrypto.prototype.decrypt = function (alg, k, datos) {
+      const aad = alg && alg.additionalData ? new TextDecoder().decode(alg.additionalData) : '';
+      const p = dec.call(this, alg, k, datos);
+      return /^(archivos|documentos)\//.test(aad) ? p.then(x => new Promise(ok => setTimeout(() => ok(x), demora))) : p;
+    };
+  }
   const W = window.Worker;
   window.Worker = class extends W {
     postMessage(m, t) {
@@ -145,8 +158,9 @@ async function main() {
     };
     const foto = pg => pg.evaluate(() => window.PIERRI_WEB.disco.foto());
     const esperar = (pg, fn, arg, ms) => pg.waitForFunction(fn, arg, { timeout: ms || 180000, polling: 100 });
-    async function ingresar(pg, usuario, clave) {
-      await pg.goto(BASE + 'index.html');
+    async function ingresar(pg, usuario, clave, hash) {
+      if (hash) await pg.goto('about:blank');   // con otro #, ir a la misma página no la vuelve a cargar
+      await pg.goto(BASE + 'index.html' + (hash || ''));
       await pg.waitForSelector('#ingForm:not(.oculto)', { timeout: 60000 });
       await pg.fill('#ingUsuario', usuario); await pg.fill('#ingClave', clave);
       if (await pg.$('#ingRecordar')) await pg.setChecked('#ingRecordar', false);
@@ -194,6 +208,17 @@ async function main() {
           ojo: (b => !b || (!!b.querySelector('use[href="#ic-ojo"]') && /Ver la página/.test(b.textContent)))(tr.querySelector('button')) })),
         saltosIco: [...e.querySelectorAll('.ix-saltos .ix-salto b')].every(b => b.querySelector('svg use')) }; });
 
+    // Lo que tiene un expediente en la lista (los íconos debajo del número) y lo que tendría que tener, contado del índice.
+    const tiraDe = pg => pg.$eval('#filas tr.fila .fila-tiene', e => [...e.children].map(x => ({ t: x.title, v: x.textContent.replace(x.querySelector('.vh').textContent, ''), ico: x.querySelector('use').getAttribute('href').replace('#ic-', '') })));
+    const esperaDe = X => {
+      const res0 = X.partes.find(p => p.res), dj0 = X.partes.find(p => p.ddjj != null);
+      const todos = X.partes.flatMap(p => p.docs || []), cuenta = ks => todos.filter(y => ks.includes(y.t)).length;
+      return [res0 && ['Resolución', 'resolución', 'resol'], (dj0 || todos.some(y => y.t === 'DDJJ_POSESION')) && ['Declaración jurada', 'DJ', 'ddjj'],
+        cuenta(['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO']) && ['Recibos, boletas o facturas', String(cuenta(['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO'])), 'recibo'],
+        cuenta(['BOLETO_COMPRAVENTA', 'CESION_POSESORIA']) && ['Boletos o cesiones', String(cuenta(['BOLETO_COMPRAVENTA', 'CESION_POSESORIA'])), 'boleto'],
+        X.partes.reduce((a, p) => a + (p.cedulas || []).length, 0) && ['Cédulas', String(X.partes.reduce((a, p) => a + (p.cedulas || []).length, 0)), 'cedula']].filter(Boolean);
+    };
+    const igualTira = (tira, espera) => JSON.stringify(tira.map(x => [x.t, x.v, x.ico])) === JSON.stringify(espera);
     const ctx = await contexto(false);
     const pg = await ctx.newPage(); vigilar(pg, 'computadora A');
     let ctxB = null;
@@ -314,11 +339,33 @@ async function main() {
       const enPausa = f.documentos.hechos;
       control('«Pausar» para la pasada a mitad de camino, con lo leído guardado', enPausa >= 6 && enPausa < f.documentos.total && /En pausa/.test(f.mensaje) && (await pg.$eval('#btnDocsCorrer', b => b.textContent)) === 'Seguir',
         `${enPausa} de ${f.documentos.total} · ${f.mensaje}`);
-      await pg.evaluate(() => { window.__docsDemora = 0; });
+      // Mientras sigue, en la lista: un expediente con recibos o boletos que todavía no se leyó gana sus íconos solo, sin
+      // tocar nada (antes quedaban los de antes hasta volver a dibujar la lista).
+      const leidosAntes = Object.keys(await pg.evaluate(() => window.__docsMandados));
+      const conAportes = man.archivos.filter(a => (a.documentos || []).some(d => ['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO', 'BOLETO_COMPRAVENTA', 'CESION_POSESORIA'].includes(d.tipo)))
+        .filter(a => !leidosAntes.some(r => r.endsWith(a.archivo))).sort((a, b) => (a.archivo < b.archivo ? -1 : 1));
+      const vigilado = conAportes[Math.floor(conAportes.length * 2 / 3)];
+      await pg.evaluate(() => { window.__docsDemora = 400; });
       const t2 = Date.now();
       await pg.click('#btnDocsCorrer');
+      if (vigilado) {
+        await pg.evaluate(() => { location.hash = '#expedientes'; });
+        await pg.waitForSelector('#buscar', { state: 'visible' });
+        await pg.fill('#buscar', vigilado.expediente); await pg.waitForTimeout(500);
+        const antesT = await tiraDe(pg), leidoYa = await pg.evaluate(a => Object.keys(window.__docsMandados).some(r => r.endsWith(a)), vigilado.archivo);
+        let durante = null;
+        await esperar(pg, () => { const e = document.querySelector('#filas tr.fila .fila-tiene'); return e && e.querySelector('use[href="#ic-recibo"], use[href="#ic-boleto"]'); }, null, 120000)
+          .then(async () => { durante = await pg.evaluate(() => window.PIERRI_WEB.disco.foto().que); }).catch(() => {});
+        const X1 = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), vigilado.expediente);
+        const despues = await tiraDe(pg);
+        control('durante la pasada, la lista suma sola los íconos de lo que se va leyendo (recibos, boletos), sin tocar nada',
+          !leidoYa && !antesT.some(x => ['recibo', 'boleto'].includes(x.ico)) && durante === 'docs' && igualTira(despues, esperaDe(X1)),
+          `${vigilado.expediente}: antes ${antesT.map(x => x.ico).join(',') || 'nada'} · después ${despues.map(x => x.ico + (x.v && x.ico !== 'resol' && x.ico !== 'ddjj' ? x.v : '')).join(',')} · la pasada ${durante === 'docs' ? 'seguía' : 'ya había terminado'}`);
+      } else control('durante la pasada, la lista suma sola los íconos de lo que se va leyendo (recibos, boletos), sin tocar nada', false, 'no quedó ningún expediente con recibos o boletos sin leer');
+      await pg.evaluate(() => { window.__docsDemora = 0; });
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !f.que && f.documentos.hechos === f.documentos.total && f.resumen && f.resumen.firma === f.firma; }, null, 300000);
       const relojDocs = Date.now() - t2;
+      await aCargar(pg);
       f = await foto(pg);
       const mandados = await pg.evaluate(() => window.__docsMandados), archivosDocs = await pg.evaluate(() => window.__docsArchivos);
       const repetidos = Object.entries(mandados).filter(([, n]) => n > 1);
@@ -378,6 +425,35 @@ async function main() {
       control('el resumen suma el punto 15 (documentos leídos por texto) y pasa el control', res && res.ok && /\n15\. Documentos leídos por texto/.test(res.texto) && D.controlResumen(res.texto).ok
         && /Páginas sin texto útil/.test(res.texto) && /antes del corte del criterio configurado \(año 2006\)/.test(res.texto), res && res.ok ? (res.texto.split('\n15. ')[1] || '').split('\n').slice(0, 3).join(' | ').slice(0, 260) : JSON.stringify(res && res.problemas));
       await captura(pg, 'caja_disco_despues_1360_claro', '#cajaDisco');
+
+      // 6b. Al entrar de nuevo, la base del disco tarda en abrir (como con 35.007 expedientes) y la lista se dibuja antes, y
+      // se vuelve a dibujar mientras abre: cuando termina de abrir, la lista tiene los íconos de lo que tiene cada expediente.
+      {
+        const e6 = man.archivos.find(a => (a.documentos || []).some(d => ['RECIBO', 'BOLETO_COMPRAVENTA'].includes(d.tipo))) || man.archivos[0];
+        const X6 = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), e6.expediente);
+        // Se entra con la lista a la vista (#expedientes, como quien recarga la página ahí): la lista pide lo que tiene cada
+        // expediente y empieza a abrir lo mirado; en el medio se vuelve a dibujar (los emplazados, la búsqueda).
+        await pg.evaluate(() => sessionStorage.setItem('__demoraDescifrar', '1500'));
+        await ingresar(pg, USUARIO, CLAVE, '#expedientes');
+        await pg.waitForSelector('#buscar', { state: 'visible' });
+        // Con la base a medio abrir (ya abierta en IndexedDB, los registros todavía descifrándose), quien pregunta espera.
+        await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'abriendo', null, 60000);
+        const abriendo = await pg.evaluate(() => window.PIERRI_WEB.disco.foto().estado);
+        const enMedio = pg.evaluate(e => window.PIERRI_WEB.disco.tienen([e]), e6.expediente);
+        await pg.fill('#buscar', e6.expediente.slice(0, 8)); await pg.waitForTimeout(200);
+        await pg.fill('#buscar', e6.expediente); await pg.waitForTimeout(200);
+        const t6 = (await enMedio)[e6.expediente] || null, e6t = esperaDe(X6);
+        control('preguntar lo que tiene un expediente mientras se abre lo mirado espera a que termine (no devuelve vacío)',
+          !!t6 && !!t6.recibos === e6t.some(x => x[2] === 'recibo') && !!t6.boletos === e6t.some(x => x[2] === 'boleto') && t6.res === e6t.some(x => x[2] === 'resol'), JSON.stringify(t6));
+        await esperar(pg, () => window.PIERRI_WEB.disco.foto().estado === 'listo', null, 120000);
+        let tira6 = [];
+        await esperar(pg, n => { const e = document.querySelector('#filas tr.fila .fila-tiene'); return e && e.children.length >= n; }, esperaDe(X6).length, 15000).catch(() => {});
+        tira6 = await tiraDe(pg);
+        control('con la lista dibujada antes de que termine de abrir lo mirado, cuando termina de abrir aparecen los íconos de lo que tiene cada expediente',
+          abriendo !== 'listo' && igualTira(tira6, esperaDe(X6)), `al dibujar: ${abriendo} · ${JSON.stringify(tira6.map(x => x.ico + (x.v && !['resol', 'ddjj'].includes(x.ico) ? x.v : '')))} · esperaba ${JSON.stringify(esperaDe(X6).map(x => x[2] + (['resol', 'ddjj'].includes(x[2]) ? '' : x[1])))}`);
+        await pg.evaluate(() => sessionStorage.removeItem('__demoraDescifrar'));
+        await aCargar(pg);
+      }
 
       // 7. Revisar a ojo: el grupo G.
       await pg.evaluate(() => { document.getElementById('discoOjo').open = true; });
@@ -478,14 +554,9 @@ async function main() {
       // En la lista, debajo del número: lo que tiene el expediente, con su cantidad, contado como el índice.
       await pg.click('#btnVolver'); await pg.waitForTimeout(300);
       await esperar(pg, () => { const e = document.querySelector('#filas tr.fila .fila-tiene'); return e && e.children.length > 1; }, null, 30000).catch(() => {});
-      const tira = await pg.$eval('#filas tr.fila .fila-tiene', e => [...e.children].map(x => ({ t: x.title, v: x.textContent.replace(x.querySelector('.vh').textContent, ''), ico: x.querySelector('use').getAttribute('href').replace('#ic-', '') })));
-      const todos = X.partes.flatMap(p => p.docs || []), cuenta = ks => todos.filter(y => ks.includes(y.t)).length;
-      const espera = [res0 && ['Resolución', 'resolución', 'resol'], (dj0 || todos.some(y => y.t === 'DDJJ_POSESION')) && ['Declaración jurada', 'DJ', 'ddjj'],
-        cuenta(['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO']) && ['Recibos, boletas o facturas', String(cuenta(['RECIBO', 'BOLETA_TRIBUTO', 'SERVICIO'])), 'recibo'],
-        cuenta(['BOLETO_COMPRAVENTA', 'CESION_POSESORIA']) && ['Boletos o cesiones', String(cuenta(['BOLETO_COMPRAVENTA', 'CESION_POSESORIA'])), 'boleto'],
-        X.partes.reduce((a, p) => a + (p.cedulas || []).length, 0) && ['Cédulas', String(X.partes.reduce((a, p) => a + (p.cedulas || []).length, 0)), 'cedula']].filter(Boolean);
+      const tira = await tiraDe(pg), espera = esperaDe(X);
       control('en la lista, debajo del número, lo que tiene el expediente con su ícono y su cantidad (resolución, DJ, recibos, boletos, cédulas), contado bien',
-        JSON.stringify(tira.map(x => [x.t, x.v, x.ico])) === JSON.stringify(espera), `${JSON.stringify(tira)} · esperaba ${JSON.stringify(espera)}`);
+        igualTira(tira, espera), `${JSON.stringify(tira)} · esperaba ${JSON.stringify(espera)}`);
       await captura(pg, 'lista_tira_1360_claro');
       await pg.click('#filas tr.fila >> nth=0'); await pg.waitForTimeout(300);
       // «Desde cada búsqueda»: el próximo expediente abre en la última pestaña elegida (el índice); después, «Datos» de nuevo.
