@@ -104,7 +104,7 @@ function registros() {
     // 5: leída y controlada a mano; dos rogantes; inscripta en el Padrón (diario 9004, de 2021).
     leido(5, { d: { rogante_principal: 'PÉREZ, JUAN (INVENTADO)', cantidad_rogantes: 2, revision: { revisado: true, revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' }, matriculas: ['765432'],
       inscripcion: { estado: 'INSCRIPTA', diario: '9004', anio_diario: 2021 } },
-      r: { extraido: { rogantes: [{ apellido_nombre: 'PÉREZ, JUAN (INVENTADO)', dni: '99000001' }, { apellido_nombre: 'ROMERO, ANA MARÍA DEL CARMEN (INVENTADA)', dni: null }] } } }),
+      r: { extraido: { rogantes: [{ apellido_nombre: 'PÉREZ, JUAN (INVENTADO)', dni: '99000001', cuil: '20-99000001-3', estado_civil: 'soltero' }, { apellido_nombre: 'ROMERO, ANA MARÍA DEL CARMEN (INVENTADA)', dni: null }] } } }),
     // 6: el texto del PDF no alcanzó.
     Object.assign(leido(6, { d: { posee_desde: null, tipo_documento: null } }), { fuente: 'texto_incompleto' }),
     // 7: trámite archivado según la planilla.
@@ -431,7 +431,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     && f.reg.est === 'Inscripta' && f.reg.det === 'Diario 9004 · cruce por nombre. Fuente: Padrón del Registro.' && !f.reg.rojo, JSON.stringify([dato(f, 'Matrícula'), f.reg]));
   control(`${et}: … su línea de tiempo termina con la inscripción (2021, diario 9004, del Padrón)`, f.tl.map(x => x.cls).join() === 'ev-pos,ev-corte,ev-res,ev-insc' && f.tl[0].t === 'Empieza la posesión · 03/1990 · según la resolución'
     && JSON.stringify([f.tl[3].f, f.tl[3].t, f.tl[3].fuente]) === JSON.stringify(['2021', 'Inscripta · diario 9004', 'Padrón del Registro']), JSON.stringify(f.tl));
-  control(`${et}: … y en «Más datos», los rogantes con su DNI`, dato({ datos: f.mas }, 'Rogantes').v === 'PÉREZ, JUAN (INVENTADO) (DNI 99000001), ROMERO, ANA MARÍA DEL CARMEN (INVENTADA) (sin DNI)' && dato({ datos: f.mas }, 'Rogantes').fuentes.join() === 'resolución', JSON.stringify(f.mas));
+  control(`${et}: los iniciadores a la vista, con lo leído de cada uno (DNI, CUIL o CUIT, estado civil) y su fuente, y no repetidos en «Más datos»`, dato(f, 'Iniciadores').v === 'PÉREZ, JUAN (INVENTADO): DNI 99.000.001 · CUIL/CUIT 20-99000001-3 · soltero · ROMERO, ANA MARÍA DEL CARMEN (INVENTADA): sin DNI ni CUIL' && dato(f, 'Iniciadores').fuentes.join() === 'resolución' && !(f.mas || []).some(x => x.dt === 'Rogantes'), JSON.stringify(dato(f, 'Iniciadores')));
   if (!oscuro || ancha) { await pg.click('#filas tr.det .reg-chip'); await pg.waitForTimeout(80); await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_controlada_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`); }
   f = await ficha(pg, exp(9));
   control(`${et}: el Registro de una provisoria: «Provisoria», con el diario`, f.reg.est === 'Provisoria' && f.reg.det === 'Diario 9005 · cruce por nombre. Fuente: Padrón del Registro.' && !f.reg.rojo, JSON.stringify(f.reg));
@@ -713,7 +713,7 @@ async function fichaSola(nav, o, { rol, ancho, oscuro, conMovimiento }) {
   const pasoOk = IC.pasos.length > 0 && IC.pasos.every(x => x.rol === 'img' && x.title && x.aria === 'Próximo paso: ' + x.title && x.vh === x.title && x.i && (!PASO_ICO[x.title] || PASO_ICO[x.title] === x.i))
     && [...new Set(IC.pasos.map(x => x.title))].every(t => new Set(IC.pasos.filter(x => x.title === t).map(x => x.i)).size === 1) && new Set(IC.pasos.map(x => x.i)).size >= 3;
   control(`${et}: cada próximo paso es un ícono con su texto entero en el cartel y para el lector`, pasoOk, JSON.stringify([...new Map(IC.pasos.map(x => [x.title, x])).values()]));
-  control(`${et}: el sprite tiene los 49 íconos (los 48 de las maquetas: 30 de la ficha, 9 del Resumen y 9 de Requisitos; y el del emplazado sin respuesta) y ningún ícono apunta a uno que no está`, IC.sprite === 49 && !IC.rotos.length, `${IC.sprite} · ${IC.rotos.join(', ')}`);
+  control(`${et}: el sprite tiene los 50 íconos (los 48 de las maquetas: 30 de la ficha, 9 del Resumen y 9 de Requisitos; el del emplazado sin respuesta y el del iniciador) y ningún ícono apunta a uno que no está`, IC.sprite === 50 && !IC.rotos.length, `${IC.sprite} · ${IC.rotos.join(', ')}`);
   // Las fuentes en la ficha: cada una con su ícono, que con el mouse o el teclado despliega «Fuente: …».
   const FUENTE_ICO = t => /^planilla/i.test(t) ? 'planilla' : /^resoluci/i.test(t) ? 'resol' : /^catastro/i.test(t) ? 'catastro' : /^padr/i.test(t) ? 'padron' : /^inventario/i.test(t) ? 'inventario' : /^a mano/i.test(t) ? 'mano' : /^IA\b/.test(t) ? 'ia' : '?';
   const vistas = new Set(), malas = [];

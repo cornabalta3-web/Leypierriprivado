@@ -1668,6 +1668,7 @@ details.con-cuidado .acciones{margin-top:12px}
 <symbol id="ic-casa" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
 <symbol id="ic-corte" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/></symbol>
 <symbol id="ic-tramite" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="ic-persona" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></symbol>
 <symbol id="ic-cuenta" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></symbol>
 <symbol id="ic-matricula" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/></symbol>
 <symbol id="ic-parcela" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M4 12h8V4"/></symbol>
@@ -5511,6 +5512,8 @@ function mismaParcela(r){
 /** "elegible, estimado" o "no elegible, resolución leída": de dónde sale cada expediente, para listarlo junto a otros. */
 const resultadoYOrigen = r => { const k = marcaDe(r); return nombreClase(cl(r.derivado)) + ', ' + (k === 'estimado' ? 'estimado' : k === 'sinLeer' ? 'PDF sin leer' : k === 'leido' ? 'leído' : r.derivado.revision && r.derivado.revision.revisado ? 'controlado a mano' : 'controlado con IA'); };
 /** Los rogantes de la resolución leída, cada uno con su DNI (o "sin DNI"), en una sola línea. */
+/** El DNI con sus puntos (12.345.678); lo que no son solo dígitos, como vino. */
+const dniLindo = x => { const t = String(x).replace(/\D/g, ''); return /^\d{6,9}$/.test(t) ? Number(t).toLocaleString('es-AR') : String(x); };
 const rogantesTexto = r => ((r.extraido || {}).rogantes || []).map(x => `${x.apellido_nombre || 'sin nombre legible'} (${x.dni ? 'DNI ' + x.dni : 'sin DNI'})`).join(', ');
 /**
  * La fuente de un dato: «planilla SIA», «resolución, pág. 3», «Padrón del Registro», «Catastro», «inventario», «a mano»,
@@ -5571,7 +5574,7 @@ function datoP(valor, src){
 }
 const datoF = (valor, src) => { const p = datoP(valor, src); return p.b + p.c; };
 /** El ícono de cada renglón de los datos (los de «Más datos» van sin). */
-const ICO_DATO = { Resolución: 'resol', 'Trámite en la UEST': 'tramite', Inmueble: 'catastro', Cuenta: 'cuenta', Matrícula: 'matricula', Parcela: 'parcela' };
+const ICO_DATO = { Resolución: 'resol', Iniciador: 'persona', Iniciadores: 'persona', 'Trámite en la UEST': 'tramite', Inmueble: 'catastro', Cuenta: 'cuenta', Matrícula: 'matricula', Parcela: 'parcela' };
 /**
  * Los datos del expediente, a la vista: la resolución, el inmueble, la cuenta, la matrícula y la parcela de Catastro (lo
  * que no hay dice «sin dato»), y lo que hay que revisar. Cada valor lleva su fuente al tocarlo. Si dos fuentes se
@@ -5604,6 +5607,13 @@ function datosFicha(r){
   { const e = estadoUEST(d), ind = indicioUEST(d), pg = e === 'EMPLAZADO' && pagEmplazamiento(d);
     if(e) filas.push(fila('Trámite en la UEST', esc(UEST_NOMBRE[e] + (pg ? ' · pág. ' + miles(pg) : '')), fuenteUEST(r), '',
       ind ? `<span class="uest-ind">Indicio para la antigüedad, ${esc(ind.sentido)}: ${esc(ind.texto)}.</span>` : '')); }
+  // Quien inició el trámite: el DNI, el CUIL o CUIT y el estado civil, solo lo que se leyó (de la resolución o, en lo
+  // estimado, el DNI de la planilla). El nombre ya es el título; con varios, cada uno con el suyo. Nada se deduce: el CUIL
+  // no se arma del DNI.
+  { const todos = !est ? (ex.rogantes || []).filter(Boolean) : [], ros = todos.some(x => x.dni || x.cuil || x.estado_civil) ? todos : [];
+    const uno = x => trozos([x.dni && 'DNI ' + dniLindo(x.dni), x.cuil && 'CUIL/CUIT ' + x.cuil, x.estado_civil]) || 'sin DNI ni CUIL';
+    if(ros.length) filas.push(fila(ros.length > 1 ? 'Iniciadores' : 'Iniciador', esc(ros.length > 1 ? ros.map(x => `${x.apellido_nombre || 'sin nombre legible'}: ${uno(x)}`).join(' · ') : uno(ros[0])), RES));
+    else if(d.dni_principal) filas.push(fila('Iniciador', esc('DNI ' + dniLindo(d.dni_principal)), est ? PL : RES)); }
   // El inmueble: el domicilio de la parcela (planilla o resolución), la manzana y el lote (si no los trae, de Catastro), la
   // localidad y el departamento.
   const pd = partesDonde(d), deCat = (!g.manzana && pd.manzana) || (!g.lote && pd.lote) || pd.designacion, donde = dondeTexto(d, true), sup = ex.inmueble && ex.inmueble.superficie_texto;
@@ -5620,7 +5630,7 @@ function datosFicha(r){
   const senales = (d.senales || []).filter(x => x !== 'SIN_PARCELA_CATASTRO' && x !== 'PARCELA_BALDIA').map(senal), dudas = conDudas(r) ? (d.revisar ? motivosEnPalabras(r).filter(t => !(r.control_ia && /^la IA leyó otra cosa/.test(t))) : []).concat(dudaPersona(r) || []) : [];
   if(senales.length || dudas.length) filas.push(fila('A revisar', esc(senales.concat(dudas).join(' · ')), null, 'ojo'));
   // «Más datos»: los rogantes con su DNI, el trámite en la planilla (solo la web: en el kit no se carga), el inventario y el control con IA.
-  if(!est && rogantesTexto(r)) mas.push(fila(((ex.rogantes || []).length === 1 ? 'Rogante' : 'Rogantes'), esc(rogantesTexto(r)), RES));
+  if(!est && rogantesTexto(r) && !(ex.rogantes || []).some(x => x && (x.dni || x.cuil || x.estado_civil))) mas.push(fila(((ex.rogantes || []).length === 1 ? 'Rogante' : 'Rogantes'), esc(rogantesTexto(r)), RES));
   if(est) mas.push(fila('Trámite', esc(trozos([`ingresó el ${isoATexto(p.fecha_ingreso) || '—'}, declaró ${p.antiguedad == null ? '—' : plural(String(p.antiguedad).replace('.', ','), 'año', 'años')}`, p.estado, p.etapa, p.tipo_lugar, p.superficie])), PL));
   else if(WEB || hayPlanilla()){
     const pe = r.planilla_estimaba, ep = r.en_planilla || pe;
