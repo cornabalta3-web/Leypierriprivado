@@ -63,9 +63,9 @@ function sinNavegador() {
   const todos = est([]);
   const A = est([{ requisito: 'ANTIGUEDAD', sentido: 'a_favor' }, { requisito: 'CAUSA_LICITA', sentido: 'a_favor' }, { requisito: 'CAUSA_LICITA', sentido: 'en_contra' },
     { requisito: 'OTROS_INMUEBLES', sentido: 'en_contra' }, { requisito: 'CARACTERISTICAS_INMUEBLE', sentido: 'neutro' }, { requisito: 'INVENTADO', sentido: 'a_favor' }, { requisito: 'URBANO_EDIFICADO', sentido: 'quizas' }]);
-  control('requisitosDe: los siete en orden; solo a favor → a favor; a favor y en contra → a revisar; solo en contra → a revisar; solo neutro o nada → sin dato; lo que no es de las listas no cuenta',
+  control('requisitosDe: los siete en orden; solo a favor → a favor; a favor y en contra → a revisar; solo en contra → a revisar; solo neutro → con datos; nada → sin dato; lo que no es de las listas no cuenta',
     todos.length === 7 && todos.every(e => e === 'sin_dato') && PP.requisitosDe([]).map(q => q.k).join() === PP.REQUISITOS.map(r => r.k).join()
-    && A.join() === 'a_favor,a_revisar,sin_dato,sin_dato,sin_dato,a_revisar,sin_dato', A.join());
+    && A.join() === 'a_favor,a_revisar,sin_dato,sin_dato,sin_dato,a_revisar,con_datos', A.join());
   const v = (t, p, i) => PP.indicioDeDocumento({ t, p, i: i || {} }) || {};
   const casos = [
     [v('BOLETO_COMPRAVENTA', 's'), 'CAUSA_LICITA', 'a_favor'], [v('CESION_POSESORIA', '?'), 'CAUSA_LICITA', 'neutro'], [v('DOC_SUCESORIO', 'n'), 'CAUSA_LICITA', 'neutro'],
@@ -77,7 +77,7 @@ function sinNavegador() {
   const mal = casos.filter(([x, r, s]) => x.requisito !== r || x.sentido !== s);
   control('indicioDeDocumento: boleto, cesión, sucesorio y título → causa lícita (a favor si menciona a quien inició el trámite); impuesto, servicio, recibo y domicilio → casa habitación (a favor si lo menciona a él y al inmueble); oposición → pública y pacífica, en contra; plano e informe de Catastro → características, neutro; las piezas del trámite, nada',
     !mal.length && !sin.length && Object.values(PP.REQUISITO_DE_TIPO).every(k => PP.REQUISITO[k]), JSON.stringify(mal.concat(sin)));
-  control('los estados se dicen «A favor», «A revisar» y «Sin dato», sin «cumple»', JSON.stringify(PP.ESTADOS_REQUISITO) === '{"a_favor":"A favor","a_revisar":"A revisar","sin_dato":"Sin dato"}' && !PROHIBIDAS.test(JSON.stringify(PP.ESTADOS_REQUISITO)));
+  control('los estados se dicen «A favor», «A revisar», «Con datos» y «Sin dato», sin «cumple»', JSON.stringify(PP.ESTADOS_REQUISITO) === '{"a_favor":"A favor","a_revisar":"A revisar","con_datos":"Con datos","sin_dato":"Sin dato"}' && !PROHIBIDAS.test(JSON.stringify(PP.ESTADOS_REQUISITO)));
 }
 
 // ───────────────────────────── Los expedientes inventados ─────────────────────────────
@@ -334,11 +334,11 @@ async function main() {
       control('con el teclado: la flecha a la derecha pasa a Requisitos, Fin al índice, Inicio a Datos, la flecha a la izquierda da la vuelta; el foco en la elegida',
         k1.sel.join() === 'requisitos' && k1.foco === 'requisitos' && k1.visible && k2.sel.join() === 'indice' && k3.sel.join() === 'datos' && k4.sel.join() === 'indice' && Rq.sel.join() === 'requisitos' && Rq.foco === 'requisitos',
         [k1, k2, k3, k4, Rq].map(x => x.sel.join() + '/' + x.foco).join(' · '));
-      control('arriba: cuántos a favor, a revisar y sin dato, y la aclaración corta (el resultado sigue siendo el de la estimación; los demás requisitos, en el trámite)',
-        Rq.cnt.join(' | ') === '4 a favor | 1 a revisar | 2 sin dato' && /^Indicios para quien revisa: no deciden nada\. El resultado sigue siendo el de la estimación de la planilla; los demás requisitos se verifican en el trámite\./.test(Rq.aviso),
+      control('arriba: cuántos a favor, a revisar, con datos y sin dato, y la aclaración corta (el resultado sigue siendo el de la estimación; los demás requisitos, en el trámite)',
+        Rq.cnt.join(' | ') === '4 a favor | 1 a revisar | 1 con datos | 1 sin dato' && /^Indicios para quien revisa: no deciden nada\. El resultado sigue siendo el de la estimación de la planilla; los demás requisitos se verifican en el trámite\./.test(Rq.aviso),
         Rq.cnt.join(' | ') + ' · ' + Rq.aviso);
       control('los siete requisitos en el orden de la ley, cada uno con su ícono y su estado en palabras', Rq.reqs.map(q => q.k).join() === PP.REQUISITOS.map(r => r.k).join() && Rq.reqs.every(q => q.ico && q.pill === PP.ESTADOS_REQUISITO[q.estado])
-        && Rq.reqs.map(q => q.estado).join() === 'a_favor,a_favor,sin_dato,a_favor,a_favor,a_revisar,sin_dato', Rq.reqs.map(q => q.k + ':' + q.estado).join(' '));
+        && Rq.reqs.map(q => q.estado).join() === 'a_favor,a_favor,sin_dato,a_favor,a_favor,a_revisar,con_datos', Rq.reqs.map(q => q.k + ':' + q.estado).join(' '));
       const ant = req(Rq, 'ANTIGUEDAD').ev, cau = req(Rq, 'CAUSA_LICITA').ev, casa = req(Rq, 'CASA_HABITACION').ev, car = req(Rq, 'CARACTERISTICAS_INMUEBLE').ev, urb = req(Rq, 'URBANO_EDIFICADO').ev, otros = req(Rq, 'OTROS_INMUEBLES').ev;
       control('antigüedad, a favor: el resultado de siempre con su fuente («planilla SIA (estimado)»), y el documento más antiguo, leído por texto, con su página y el ojo',
         ant[0] && /^Elegible \(estimado\): posee desde 1987, antes (del corte|de la fecha límite) \(\d\d\/\d\d\/\d{4}\)$/.test(ant[0].t) && ant[0].f === 'planilla SIA (estimado)' && !ant[0].ver && ant[0].marca === 'a favor'
@@ -348,7 +348,7 @@ async function main() {
         cau.length === 1 && cau[0].s === 'a_favor' && /^Boleto de compraventa, 12\/05\/1997 · menciona a quien inició el trámite; menciona el inmueble$/.test(cau[0].t) && cau[0].f === 'documento leído por texto, pág. 2', JSON.stringify(cau));
       control('casa habitación, a favor: la factura del servicio a su nombre y en el inmueble, pág. 3', casa.length === 1 && casa[0].s === 'a_favor' && /^Factura o certificado de un servicio, \d\d\/\d\d\/1998 · menciona a quien inició el trámite; menciona el inmueble$/.test(casa[0].t)
         && casa[0].f === 'documento leído por texto, pág. 3' && casa[0].ver.pag === 3, JSON.stringify(casa));
-      control('características, sin dato: el plano, neutro, sin juzgar si alcanza', car.length === 2 && car[0].s === 'neutro' && /^Plano o croquis.* · sin juzgar si alcanza: lo fija la reglamentación$/.test(car[0].t) && car[0].marca === 'dato, sin juzgar' && car[0].f === 'documento leído por texto, pág. 4', JSON.stringify(car));
+      control('características, con datos: el plano, neutro, y «sin juzgar si alcanzan» una sola vez, debajo del título', car.length === 2 && car[0].s === 'neutro' && /^Plano o croquis/.test(car[0].t) && !/sin juzgar si alcanza/.test(car[0].t) && car[0].marca === 'dato, sin juzgar' && car[0].f === 'documento leído por texto, pág. 4', JSON.stringify(car));
       // El dominio de la resolución leída en el disco (disco-8): la afectación como dato neutro, y el titular registral arriba.
       control('características: la afectación del disco, neutra, con su fuente y su página («Afectación total del inmueble inscripto», disco de SIPO, pág. 5, con el ojo)',
         car[1] && car[1].s === 'neutro' && car[1].t === 'Afectación total del inmueble inscripto' && car[1].marca === 'dato, sin juzgar' && car[1].f === 'disco de SIPO, resolución, pág. 5' && car[1].ver && car[1].ver.pag === 5, JSON.stringify(car[1]));
@@ -406,8 +406,8 @@ async function main() {
       await abrirFicha(pg, C);
       Rq = await requisitos(pg);
       const urbC = req(Rq, 'URBANO_EDIFICADO'), carC = req(Rq, 'CARACTERISTICAS_INMUEBLE'), otC = req(Rq, 'OTROS_INMUEBLES');
-      control('Catastro: la parcela edificada → urbano y edificado a favor; la superficie → características, neutro (sin dato); el Padrón con el nombre y sin resolución → otros inmuebles a revisar',
-        urbC.estado === 'a_favor' && urbC.ev[0].t === 'Parcela edificada (62 m² construidos)' && urbC.ev[0].f === 'Catastro' && carC.estado === 'sin_dato' && /^410 m² de tierra: sin juzgar si alcanza/.test(carC.ev[0].t)
+      control('Catastro: la parcela edificada → urbano y edificado a favor; la superficie → características, neutro (con datos); el Padrón con el nombre y sin resolución → otros inmuebles a revisar',
+        urbC.estado === 'a_favor' && urbC.ev[0].t === 'Parcela edificada (62 m² construidos)' && urbC.ev[0].f === 'Catastro' && carC.estado === 'con_datos' && carC.ev[0].t === '410 m² de tierra'
         && otC.estado === 'a_revisar' && otC.ev[0].f === 'Padrón del Registro' && /puede ser un homónimo u otro inmueble$/.test(otC.ev[0].t)
         && Rq.reqs.filter(q => !['URBANO_EDIFICADO', 'CARACTERISTICAS_INMUEBLE', 'OTROS_INMUEBLES'].includes(q.k)).every(q => q.estado === 'sin_dato'), JSON.stringify([urbC, carC, otC]));
 

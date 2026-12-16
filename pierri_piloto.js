@@ -330,11 +330,12 @@
     const todos = (indicios || []).filter(y => y && REQUISITO[y.requisito] && SENTIDOS[y.sentido]);
     return REQUISITOS.map(r => {
       const ys = todos.filter(y => y.requisito === r.k);
-      const estado = ys.some(y => y.sentido === 'en_contra') ? 'a_revisar' : ys.some(y => y.sentido === 'a_favor') ? 'a_favor' : 'sin_dato';
+      // Solo datos neutros (el plano, la superficie): hay datos, sin juzgar; «sin dato» es que no hay nada.
+      const estado = ys.some(y => y.sentido === 'en_contra') ? 'a_revisar' : ys.some(y => y.sentido === 'a_favor') ? 'a_favor' : ys.length ? 'con_datos' : 'sin_dato';
       return { k: r.k, nombre: r.nombre, estado, indicios: ys };
     });
   }
-  const ESTADOS_REQUISITO = { a_favor: 'A favor', a_revisar: 'A revisar', sin_dato: 'Sin dato' };
+  const ESTADOS_REQUISITO = { a_favor: 'A favor', a_revisar: 'A revisar', con_datos: 'Con datos', sin_dato: 'Sin dato' };
 
   /*
    * Un dato personal en la respuesta: un número con forma de DNI o CUIT (7 u 8 cifras, con o sin puntos; 11 con guiones),
