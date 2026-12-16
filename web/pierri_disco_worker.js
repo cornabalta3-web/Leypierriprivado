@@ -28,6 +28,11 @@
  *        carpeta en el orden de las páginas. Cada archivo avisa { tipo: 'leido', id } al leerlo; al final,
  *        { tipo: 'documentos', id, registro } (sin el texto) o { tipo: 'lectura', id, error }. conocido: lo que se sabe del
  *        expediente (la planilla, la resolución leída), solo para comparar: no vuelve ni se guarda
+ *   { tipo: 'dominio', id, ruta, registro, plan, archivos: [{ nombre, archivo, k?, desde?, locales? }] }
+ *        el dominio de la resolución (disco-8) de un expediente mirado con reglas anteriores: se abren solo los archivos con
+ *        las páginas de la resolución (plan de planDominio) y de cada uno solo esas páginas. Cada archivo avisa
+ *        { tipo: 'leido', id }; al final, { tipo: 'registro', id, registro } (el mismo, con resolucion.dominio) o
+ *        { tipo: 'lectura', id, error }
  *   { tipo: 'listado', id, bytes }       → { tipo: 'listado', id, listado }       el listado de SIPO, leído acá y no en la
  *                                                                                  página (como las planillas de Excel)
  *   { tipo: 'resumen', id, registros, extra } → { tipo: 'resumen', id, texto }
@@ -115,6 +120,24 @@ async function leerDocumentos(m) {
   responder({ tipo: 'documentos', id: m.id, registro });
 }
 
+/**
+ * El dominio de la resolución de un expediente ya mirado (disco-8): se vuelven a abrir solo las páginas de la resolución. El
+ * texto se usa acá y se tira: vuelve el mismo registro con la matrícula, la cuenta, el titular registral y la afectación.
+ */
+async function leerDominio(m) {
+  const deps = { pdfjsLib: await pdfjs(), T: self.PierriTomos, X: self.PierriTexto, S: self.PierriSIA };
+  const archivos = (m.archivos || []).map(a => Object.assign({}, a, { archivo: undefined, async leer() {
+    const bytes = new Uint8Array(await a.archivo.arrayBuffer());
+    responder({ tipo: 'leido', id: m.id });
+    return { bytes };
+  } }));
+  let registro;
+  // Un error al leer un archivo es del disco (desconectado, sin permiso), no del PDF: la página decide qué hacer.
+  try { registro = await self.PierriDisco.completarDominio({ registro: m.registro, archivos, plan: m.plan }, deps); }
+  catch (e) { return responder({ tipo: 'lectura', id: m.id, error: nombreError(e) }); }
+  responder({ tipo: 'registro', id: m.id, registro });
+}
+
 self.addEventListener('message', async e => {
   const m = e.data;
   if (!m || m.de !== 'pagina') return;
@@ -131,6 +154,7 @@ self.addEventListener('message', async e => {
     } else if (m.tipo === 'archivo') await diagnosticar(m);
     else if (m.tipo === 'carpeta') await diagnosticarCarpeta(m);
     else if (m.tipo === 'documentos') await leerDocumentos(m);
+    else if (m.tipo === 'dominio') await leerDominio(m);
     else if (m.tipo === 'listado') {
       if (!self.XLSX) importScripts('vendor/xlsx/xlsx.full.min.js');
       responder({ tipo: 'listado', id: m.id, listado: self.PierriDisco.leerListadoSipo(m.bytes, self.XLSX) });

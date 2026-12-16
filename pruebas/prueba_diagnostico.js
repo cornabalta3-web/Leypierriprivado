@@ -8,7 +8,8 @@
  * pruebas/prueba_diagnostico.js — las piezas sueltas de pierri_disco.js, sin carpeta de expedientes: el control del
  * resumen (que deje pasar un resumen grande y frene lo que tiene forma de expediente, documento o fecha), el listado de
  * SIPO con un Excel inventado, la muestra rápida, las máscaras de los nombres, las páginas empaquetadas, la huella y el
- * perfil de pdf-lib con PDF armados acá. Y la entrega de SIPO (un PDF por cara, en una carpeta por expediente): el orden de
+ * perfil de pdf-lib con PDF armados acá. El dominio de la resolución (disco-8): lo que se guarda, lo que se vuelve a abrir
+ * de lo mirado con disco-7, el punto 18 y que el control frene un nombre. Y la entrega de SIPO (un PDF por cara, en una carpeta por expediente): el orden de
  * las páginas, las unidades, y que el mismo expediente en un solo PDF y partido en páginas da el mismo diagnóstico. Todo
  * inventado. La corrida sobre expedientes enteros es medir_diagnostico.js.
  *
@@ -893,7 +894,7 @@ function contraPlanilla() {
     && !exps.some(e => res.includes(e) || res.includes(e.replace('/', '-'))) && !/\d{4}-\d{2}-\d{2}|1990|2008/.test(p16),
     'el punto 16: cuántas hay, la muestra al azar y todo lo leído juntos, el borde, los que cambian, los tramos; sin expedientes ni fechas, y pasa el control');
   const sinPl = D.resumenDiagnostico(regs, { modo: 'todo' });
-  controlar(/\n16\. [^\n]*\n- Resoluciones[^\n]*\n- Sin la planilla de trámites: no hay con qué comparar\.$/.test(sinPl) && D.controlResumen(sinPl).ok, 'sin la planilla, el punto 16 lo dice');
+  controlar(/\n16\. [^\n]*\n- Resoluciones[^\n]*\n- Sin la planilla de trámites: no hay con qué comparar\.(?:\n\n18\. |$)/.test(sinPl) && D.controlResumen(sinPl).ok, 'sin la planilla, el punto 16 lo dice');
   controlar(!D.resumenDiagnostico(regs.map(r => Object.assign({}, r, { resolucion: null })), {}).includes('\n16. '), 'sin resoluciones con la fecha, no hay punto 16');
   // El control frena un punto 16 con una fecha o un expediente.
   controlar(!D.controlResumen('16. La planilla contra la resolución\n- desde el 15/06/1990').ok && !D.controlResumen('16. x\n- ' + exps[0]).ok, 'el control frena una fecha o un expediente en el punto 16');
@@ -944,7 +945,7 @@ async function emplazamientos() {
   for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes, ruta: `documento_${E[i].replace('/', '-')}_em.pdf` }, { pdfjsLib: pdfjsFalso(exps[i]), PDFLib: null, T, X, S }));
   const em = regs.map(r => D.emplazadoEn([r]));
   const M = T.MARCAS, mk = (r, p) => D.paginasDe(r)[p].marcas;
-  controlar(regs.every(r => r.v === 'disco-7') && D.VERSION_REGLAS === 'disco-7', 'las reglas son disco-7');
+  controlar(regs.every(r => r.v === 'disco-8') && D.VERSION_REGLAS === 'disco-8', 'las reglas son disco-8');
   controlar(em[0] && em[0].pagina === 29 && em[0].global === 29 && mk(regs[0], 29) & M.EMPLAZA && mk(regs[0], 29) & M.CEDULA,
     `la cédula del emplazamiento («Se hace saber a Ud.»), lo último: emplazado, en su página (${JSON.stringify(em[0])})`);
   controlar(em[1] && em[1].pagina === 28 && mk(regs[1], 29) & M.CEDULA && !(mk(regs[1], 29) & M.EMPLAZA),
@@ -1191,6 +1192,108 @@ async function declaracionJurada() {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
+// ───────────────────────────── El dominio de la resolución (disco-8) ─────────────────────────────
+/**
+ * El dominio de la resolución leída entera por texto (disco-8): la matrícula, la cuenta, el titular registral y la
+ * afectación, con su página. Lo mirado con disco-7 no se vuelve a mirar entero: se vuelven a abrir solo las páginas de la
+ * resolución (en una carpeta de páginas, solo esos archivos). El punto 18 del resumen lleva solo cifras, y el control frena
+ * un nombre. Todo inventado.
+ */
+/** Un pdf.js de mentira que da las páginas según los bytes del archivo («%PDF-1.4 % clave») y cuenta las que se leen. */
+function pdfjsPorBytes(porClave, leidas) {
+  return { getDocument: o => ({ promise: (async () => {
+    const clave = Buffer.from(o.data).toString('latin1').split('% ')[1].trim(), paginas = porClave[clave];
+    if (!paginas) { const e = new Error('roto'); e.name = 'InvalidPDFException'; throw e; }
+    return { numPages: paginas.length, getMetadata: async () => ({ info: {} }),
+      getPage: async i => { leidas.push(clave + ':' + i); return { view: [0, 0, 595, 842], rotate: 0, cleanup() {},
+        getTextContent: async () => ({ items: paginas[i - 1] ? [{ str: paginas[i - 1] }] : [] }) }; },
+      destroy: async () => {} };
+  })() }) };
+}
+async function dominio() {
+  const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
+    + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
+  const TIT = 'ANSELMO FICTICIO PRUEBA';
+  const visto = (E, mas) => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VISTO: El expediente N° ${E}, en el que se tramita la inscripcion de la posesion que el Sr. PEDRO INVENTADO, `
+    + `D.N.I. 20.111.222, C.U.I.L. 20-20111222-3, dice detentar sobre el inmueble ubicado en calle Falsa 123, Localidad de Prueba, Departamento Capital, empadronado en la cuenta 11-01-0123456/7. `
+    + `Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015. ${mas || ''}`;
+  const resuelve = (E, af, tit) => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO, `
+    + `D.N.I. 20.111.222, del inmueble que afecta en forma ${af} el inmueble inscripto en la MATRICULA 1234567${tit ? `, Titular Registral: ${tit};` : ','} expediente N° ${E}. ARTICULO 2°.- PROTOCOLICESE.`;
+  const base = E => Array.from({ length: 12 }, (_, k) => `Expte. ${E} - foja ${k + 1} - ` + REL + REL);
+  const E = ['0999-430001/2006', '0999-430002/2006', '0999-430003/2006', '0999-430004/2006'];
+  const exps = E.map(base);
+  exps[0][9] = visto(E[0]); exps[0][10] = resuelve(E[0], 'parcial', TIT);                          // parcial, con titular
+  exps[1][9] = visto(E[1]); exps[1][10] = resuelve(E[1], 'total', null);                           // total, sin titular
+  exps[2][9] = visto(E[2]).replace('cuenta 11-01-0123456/7', 'cuenta'); exps[2][10] = resuelve(E[2], 'total', TIT);   // sin cuenta: incompleta
+  // 4: sin resolución
+  const regs = [], leidas = [], porClave = {};
+  E.forEach((e, i) => { porClave['e' + i] = exps[i]; });
+  const deps = leidas2 => ({ pdfjsLib: pdfjsPorBytes(porClave, leidas2), PDFLib: null, T, X, S });
+  for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes: Buffer.from(`%PDF-1.4\n% e${i}\n`), ruta: `documento_${E[i].replace('/', '-')}_dm.pdf` }, deps(leidas)));
+  const r0 = regs[0].resolucion, r1 = regs[1].resolucion;
+  controlar(regs.every(r => r.v === 'disco-8') && r0 && r0.lectura === 'completa' && igual(r0.dominio, { matriculas: ['1234567'], cuentas: ['11-01-0123456/7'], titulares: [TIT], afectacion: 'parcial', pagina: 10 }),
+    `disco-8: la resolución leída entera guarda la matrícula, la cuenta, el titular registral y la afectación, con su página (${JSON.stringify(r0 && r0.dominio)})`);
+  controlar(r1 && r1.dominio && r1.dominio.afectacion === 'total' && !r1.dominio.titulares.length && r1.dominio.matriculas[0] === '1234567', 'total y sin titular: la afectación y la matrícula, sin titular');
+  controlar(regs[2].resolucion && regs[2].resolucion.lectura === 'incompleta' && regs[2].resolucion.dominio === undefined && !regs[3].resolucion, 'la leída incompleta y el expediente sin resolución no guardan el dominio');
+  const json = JSON.stringify(regs);
+  controlar(!/PEDRO|INVENTADO|20\.?111\.?222|Falsa|PROTOCOL/i.test(json) && json.split(TIT).length === 2, 'del texto, solo el titular registral (en el dominio): ni el rogante, ni su documento, ni otra frase');
+
+  // Lo mirado con disco-7: no se vuelve a mirar entero; se vuelven a abrir solo las páginas de la resolución.
+  const de7 = r => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-7'; if (o.resolucion) delete o.resolucion.dominio; return o; };
+  const v7 = regs.map(de7), x = r => ({ tamano: r.tamano, fechaMod: r.fechaMod });
+  controlar(v7.every((r, i) => D.yaMirado(r, x(regs[i])) && D.vigente(r)) && v7.map(D.faltaDominio).join() === 'true,true,false,false' && !regs.some(D.faltaDominio),
+    `de disco-7 no se vuelve a mirar nada entero; faltan el dominio solo las leídas enteras (${v7.map(D.faltaDominio).join()})`);
+  const plan0 = D.planDominio(v7[0]);
+  controlar(igual(plan0, { necesarias: [9, 10], archivos: [{ k: 0, desde: 0, locales: [9, 10] }], todos: false }), `el plan: las páginas de la resolución (${JSON.stringify(plan0)})`);
+  const leidas7 = [], un = i => [{ leer: async () => ({ bytes: Buffer.from(`%PDF-1.4\n% e${i}\n`) }), desde: 0, locales: D.planDominio(v7[i]).archivos[0].locales }];
+  const c0 = await D.completarDominio({ registro: v7[0], archivos: un(0) }, deps(leidas7)), c1 = await D.completarDominio({ registro: v7[1], archivos: un(1) }, deps(leidas7));
+  controlar(igual(c0.resolucion.dominio, r0.dominio) && igual(c1.resolucion.dominio, r1.dominio) && c0.v === 'disco-7' && c0.pp === v7[0].pp && c0.huella === v7[0].huella && !D.faltaDominio(c0),
+    'completarDominio: el mismo dominio que mirándolo de nuevo, sin cambiar la versión ni lo medido');
+  controlar(igual(leidas7, ['e0:10', 'e0:11', 'e1:10', 'e1:11']), `abre solo las páginas de la resolución (${leidas7.join(' ')})`);
+  // Si el archivo ya no es el que se miró, no se inventa nada: dominio null y por qué.
+  porClave.cambiado = base(E[0]);
+  const cc = await D.completarDominio({ registro: v7[0], archivos: [{ leer: async () => ({ bytes: Buffer.from('%PDF-1.4\n% cambiado\n') }), desde: 0, locales: [9, 10] }] }, deps([]));
+  const cr = await D.completarDominio({ registro: v7[0], archivos: [{ leer: async () => ({ bytes: Buffer.from('%PDF-1.4\n% roto\n') }), desde: 0, locales: [9, 10] }] }, deps([]));
+  controlar(cc.resolucion.dominio === null && cc.resolucion.dominio_falla === 'distinto' && cr.resolucion.dominio === null && cr.resolucion.dominio_falla === 'abrir' && !D.faltaDominio(cc)
+    && D.faltaDominio(D.sinDominio(v7[0], 'lectura')) && !D.faltaDominio(D.sinDominio(v7[0], 'lento')),
+    'el archivo cambiado o que no abre: dominio null, con el porqué; lo que no se pudo leer del disco se vuelve a probar');
+  let tiro = null;
+  try { await D.completarDominio({ registro: v7[0], archivos: [{ leer: async () => { const e = new Error('no'); e.name = 'NotFoundError'; throw e; } }] }, deps([])); } catch (e) { tiro = e.name; }
+  controlar(tiro === 'NotFoundError', 'un error al leer el disco sale tal cual (lo decide quien llama)');
+
+  // Una carpeta de páginas: un PDF por cara; se abren solo los archivos con las páginas de la resolución.
+  const nombres = Array.from({ length: 12 }, (_, k) => `${String(k + 1).padStart(4, '0')}_${k % 2 ? 'Dorso' : 'Frente'}Color-${Math.floor(k / 2) + 1}-1.pdf`);
+  nombres.forEach((n, k) => { porClave['c' + k] = [exps[0][k]]; });
+  const lc = [], archivosC = nombres.map((n, k) => ({ nombre: n, leer: async () => ({ bytes: Buffer.from(`%PDF-1.4\n% c${k}\n`) }) }));
+  const regC = await D.diagnosticarCarpeta({ ruta: E[0], archivos: archivosC }, deps(lc));
+  const c7 = de7(regC), planC = D.planDominio(c7);
+  controlar(igual(regC.resolucion.dominio, r0.dominio) && igual(planC, { necesarias: [9, 10], archivos: [{ k: 9, desde: 9, locales: [0] }, { k: 10, desde: 10, locales: [0] }], todos: false }),
+    `carpeta de páginas: el mismo dominio; el plan, solo dos archivos (${JSON.stringify(planC)})`);
+  const lc7 = [], cC = await D.completarDominio({ registro: c7, archivos: planC.archivos.map(a => Object.assign({ leer: archivosC[a.k].leer }, a)), plan: planC }, deps(lc7));
+  controlar(igual(cC.resolucion.dominio, r0.dominio) && igual(lc7, ['c9:1', 'c10:1']), `carpeta: abre solo esos dos archivos, una página cada uno (${lc7.join(' ')})`);
+  const malC = Object.assign({}, c7, { archivos_mal: { danado: 1 } }), planM = D.planDominio(malC);
+  controlar(planM.todos && planM.archivos === null, 'carpeta con un archivo que no abrió: no se sabe qué archivo es cada página, se abren todos');
+
+  // Para el Tablero: el dominio de cada expediente con su página en el expediente entero.
+  const lista = D.dominiosDe(regs);
+  controlar(igual(lista.map(x => [x.expediente, x.afectacion, x.global, x.titulares.length]), [[E[0], 'parcial', 10, 1], [E[1], 'total', 10, 0]]) && lista[0].cuentas[0] === '11-01-0123456/7',
+    `dominiosDe: el de cada expediente, con su página (${JSON.stringify(lista.map(x => [x.expediente, x.global]))})`);
+  const parte1 = Object.assign({}, regs[3], { ruta: 'z/1.pdf', expediente: E[0] }), parte2 = Object.assign({}, regs[0], { ruta: 'z/2.pdf' });
+  controlar(D.dominiosDe([parte2, parte1])[0].global === 22, 'partido en archivos: la página cuenta las del archivo de antes');
+
+  // El punto 18: solo cifras; el control frena un nombre (el titular, o cualquiera con la forma «APELLIDO, NOMBRE»).
+  const mezcla = regs.concat(v7.slice(1, 2).map(r => Object.assign(r, { ruta: 'otro/' + r.ruta, expediente: '0999-430009/2006' })));
+  const res = D.resumenDiagnostico(mezcla, { modo: 'todo' }), p18 = res.slice(res.indexOf('\n18. ')), tit = D.titularesDe(mezcla);
+  controlar(p18.startsWith('\n18. Dominio en la resolución leída por texto') && p18.includes('- Resoluciones leídas enteras por texto: 3 · con el dominio leído: 2 · todavía sin leer (miradas con las reglas anteriores: «Seguir» vuelve a abrir solo las páginas de la resolución): 1')
+    && p18.includes('- Con matrícula: 2 (con más de una: 0) · con cuenta: 2 · con titular registral: 1 · sin ninguno de los tres: 0') && p18.includes('- Afectación: total 1 · parcial 1 · sin decir 0')
+    && igual(tit, [TIT]) && D.controlResumen(res, tit).ok && !res.includes('1234567') && !/ANSELMO|FICTICIO/i.test(res),
+    `el punto 18: cuántas con matrícula, con titular, total y parcial; sin matrículas ni nombres, y pasa el control (${p18.split('\n').slice(2, 5).join(' | ')})`);
+  const conNombre = D.controlResumen(res + '\n- Anselmo Ficticio Prueba: 1', tit), conComa = D.controlResumen(res + '\n- QUINTERO, ROSA: 1');
+  controlar(!conNombre.ok && !conComa.ok && !conNombre.problemas.join(' ').includes('Anselmo') && !conComa.problemas.join(' ').includes('QUINTERO')
+    && D.controlResumen('18. Dominio\n- Afectación: total 1 · parcial 1', tit).ok,
+    `el control frena un titular registral escrito de otra manera y un «APELLIDO, NOMBRE», sin copiar el nombre en el problema (${conNombre.problemas.concat(conComa.problemas).join(' | ')})`);
+}
+
 (async () => {
   control();
   revisionAOjo();
@@ -1199,6 +1302,7 @@ async function declaracionJurada() {
   contraPlanilla();
   await cedulas();
   await emplazamientos();
+  await dominio();
   nombresEntrega();
   await mismoDiagnostico();
   listado();

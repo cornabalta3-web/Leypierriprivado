@@ -20,6 +20,10 @@
  *     lectura de Sonnet, que es para comparar), Catastro y el Padrón; «Ver la página» muestra esa página;
  *   - arriba, cuántos a favor, a revisar y sin dato, y la aclaración; nunca «cumple», «acredita», «aplicable» ni
  *     «posesión acreditada»; la pestaña dice cuántos quedan a revisar;
+ *   - el dominio de la resolución leída en el disco (disco-8), en lo estimado: en «Datos», la cuenta (la planilla no la
+ *     trae), la matrícula con el titular registral y la afectación, con «disco de SIPO, resolución, pág. N»; en
+ *     Requisitos, la afectación como dato neutro en «Características del inmueble» y arriba «Titular registral: …
+ *     (matrícula …)»; el filtro «Afectación» (afe= en la dirección) y la columna del Excel; Consulta no ve nada de eso;
  *   - las cifras del Resumen no cambian; Consulta no tiene la pestaña;
  *   - claro y oscuro, 1360 y 390 px, sin correrse de costado, y sin errores de JavaScript.
  *
@@ -81,6 +85,8 @@ const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a
   + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
 const foja = (E, k) => `Expte. N° ${E} - foja ${k} - ` + REL + REL;
 const NOMBRE = 'ROSALIA PRUEBA INVENTADA', CALLE = 'Pasaje Imaginario', PUERTA = '742';
+// El titular registral del inmueble de A (disco-8: el único nombre que guarda el diagnóstico), inventado.
+const TITULAR = 'AURELIO SUPUESTO ROBLE';
 const boleto = E => `BOLETO DE COMPRAVENTA. En la localidad de Villa Inventada, a los 12 dias del mes de mayo de 1997, entre PEDRO VENDEDOR FICTICIO, en adelante el vendedor, `
   + `y ${NOMBRE}, en adelante el comprador, se celebra el presente boleto de compraventa de los derechos posesorios sobre el inmueble ubicado en ${CALLE} N° ${PUERTA}. `
   + `El precio se fija en la suma de pesos 9000, que el vendedor declara haber percibido en este acto. Expte. ${E}.`;
@@ -91,7 +97,7 @@ const plano = E => `PLANO DE MENSURA Y CROQUIS DEL INMUEBLE - Expte. ${E} - Supe
 // La resolución, como las de generar_expedientes.js: documento, matrícula y cuenta inventados (nueves: no son de nadie).
 const visto = E => `RESOLUCION N° 4321 CORDOBA, 3 MAR 2015 VISTO: El expediente N° ${E} en el que se tramita la inscripcion de la posesion que la senora ${NOMBRE}, `
   + `D.N.I. 99.999.001, C.U.I.L. 27-99999001-4, dice detentar sobre el inmueble ubicado en ${CALLE} N° ${PUERTA}, Barrio Inventado, Localidad de Villa Inventada, `
-  + 'Pedania Inventada, Departamento Capital, inscripto en la Matricula 999001, empadronado en la cuenta 110199999001, que afecta en forma total. '
+  + `Pedania Inventada, Departamento Capital, inscripto en la Matricula 999001, Titular Registral: ${TITULAR}; empadronado en la cuenta 110199999001, que afecta en forma total. `
   + 'Y CONSIDERANDO: Que se agrego la declaracion jurada de posesion prevista por la Ley 9150, con la firma de dos testigos. Que se acompaño el plano de mensura '
   + 'y el informe de dominio. Que la antigüedad de la posesion declarada por la rogante es de 25 años al 18/07/2015.';
 const inscribe = () => 'Que no se presentaron oposiciones dentro del plazo previsto. Por ello, EL DIRECTOR DE LA UNIDAD EJECUTORA RESUELVE: '
@@ -246,13 +252,17 @@ async function main() {
       const t = x => (x ? x.textContent : '').replace(/\s+/g, ' ').trim(), s = d.querySelector('.ficha-req'), ts = [...d.querySelectorAll('[role="tab"]')];
       return { tabs: ts.map(t), sel: ts.filter(x => x.getAttribute('aria-selected') === 'true').map(x => x.dataset.pest), foco: (document.activeElement && document.activeElement.dataset || {}).pest || '',
         iconos: ts.filter(x => x.querySelector('use')).length, visible: !!(s && s.getClientRects().length), texto: t(s), cnt: [...s.querySelectorAll('.rq-cnt .rq-pill')].map(t), aviso: t(s.querySelector('.rq-aviso')),
-        uest: t(s.querySelector('.rq-uest')), nota: t(s.querySelector('.fd-estado')),
+        uest: t(s.querySelector('.rq-uest')), tit: t(s.querySelector('.rq-tit')), nota: t(s.querySelector('.fd-estado')),
         reqs: [...s.querySelectorAll('li.rq')].map(li => ({ k: li.dataset.req, estado: li.dataset.estado, pill: t(li.querySelector('.rq-est')), nombre: t(li.querySelector('h4')),
           ico: (li.querySelector('.rq-ic use') || { getAttribute: () => '' }).getAttribute('href'),
           ev: [...li.querySelectorAll('li.rq-ev')].map(e => ({ s: e.className.replace(/.*rq-ev-/, ''), t: t(e.querySelector('.rq-t')), f: (e.querySelector('.rq-src') ? [...e.querySelector('.rq-src').childNodes].filter(n => n.nodeName !== 'BUTTON').map(n => n.textContent).join('') : '').replace(/\s+/g, ' ').trim(), marca: (e.querySelector('.ico-r') || { getAttribute: () => '' }).getAttribute('aria-label'),
             ver: (b => b ? { n: Number(b.dataset.n), pag: Number(b.dataset.pag), dis: b.disabled, ojo: !!b.querySelector('use[href="#ic-ojo"]') } : null)(e.querySelector('button')) })) })) };
     });
     const req = (R0, k) => (R0.reqs.find(q => q.k === k) || { ev: [] });
+    // Los renglones de «Datos» (los de arriba, sin «Más datos»): el valor y su fuente.
+    const datosFicha = pg => pg.evaluate(() => { const out = {}, t = x => (x ? x.textContent : '').replace(/\s+/g, ' ').trim();
+      document.querySelectorAll('#filas tr.det .fi-datos dl.ficha-datos:not(.ficha-mas) > dt').forEach(dt => { const dd = dt.nextElementSibling; out[t(dt)] = { v: t(dd.querySelector('.df') || dd), f: t(dd.querySelector('.df-pl')) }; });
+      return out; });
 
     const ctx = await contexto(false);
     const pg = await ctx.newPage(); vigilar(pg, 'administración');
@@ -309,6 +319,9 @@ async function main() {
 
       // 3. A: las tres pestañas, los tres estados y cada fuente con su rótulo y su página.
       await abrirFicha(pg, A);
+      // El dominio del disco (disco-8) llega a la ficha cuando el disco avisa que terminó (unos segundos después): se espera.
+      await esperar(pg, () => [...document.querySelectorAll('#filas tr.det .fi-datos dt')].some(dt => /Afectación/.test(dt.textContent))
+        && !!document.querySelector('#filas tr.det .ficha-req .rq-tit') && !!document.querySelector('#filas tr.det .ficha-req .rq-lista'), null, 30000).catch(() => {});
       let Rq = await requisitos(pg);
       control('la ficha tiene tres pestañas con su ícono, «Datos» (elegida), «Requisitos» (con cuántos quedan a revisar) e «Índice · N págs.»',
         Rq.tabs.length === 3 && Rq.tabs[0] === 'Datos' && Rq.tabs[1] === 'Requisitos1, 1 a revisar' && /^Índice · 6 págs\.$/.test(Rq.tabs[2]) && Rq.sel.join() === 'datos' && Rq.iconos === 3 && !Rq.visible, JSON.stringify(Rq.tabs));
@@ -335,7 +348,17 @@ async function main() {
         cau.length === 1 && cau[0].s === 'a_favor' && /^Boleto de compraventa, 12\/05\/1997 · menciona a quien inició el trámite; menciona el inmueble$/.test(cau[0].t) && cau[0].f === 'documento leído por texto, pág. 2', JSON.stringify(cau));
       control('casa habitación, a favor: la factura del servicio a su nombre y en el inmueble, pág. 3', casa.length === 1 && casa[0].s === 'a_favor' && /^Factura o certificado de un servicio, \d\d\/\d\d\/1998 · menciona a quien inició el trámite; menciona el inmueble$/.test(casa[0].t)
         && casa[0].f === 'documento leído por texto, pág. 3' && casa[0].ver.pag === 3, JSON.stringify(casa));
-      control('características, sin dato: el plano, neutro, sin juzgar si alcanza', car.length === 1 && car[0].s === 'neutro' && /^Plano o croquis.* · sin juzgar si alcanza: lo fija la reglamentación$/.test(car[0].t) && car[0].marca === 'dato, sin juzgar' && car[0].f === 'documento leído por texto, pág. 4', JSON.stringify(car));
+      control('características, sin dato: el plano, neutro, sin juzgar si alcanza', car.length === 2 && car[0].s === 'neutro' && /^Plano o croquis.* · sin juzgar si alcanza: lo fija la reglamentación$/.test(car[0].t) && car[0].marca === 'dato, sin juzgar' && car[0].f === 'documento leído por texto, pág. 4', JSON.stringify(car));
+      // El dominio de la resolución leída en el disco (disco-8): la afectación como dato neutro, y el titular registral arriba.
+      control('características: la afectación del disco, neutra, con su fuente y su página («Afectación total del inmueble inscripto», disco de SIPO, pág. 5, con el ojo)',
+        car[1] && car[1].s === 'neutro' && car[1].t === 'Afectación total del inmueble inscripto' && car[1].marca === 'dato, sin juzgar' && car[1].f === 'disco de SIPO, resolución, pág. 5' && car[1].ver && car[1].ver.pag === 5, JSON.stringify(car[1]));
+      control('arriba de Requisitos, como contexto: «Titular registral: … (matrícula …)» con su fuente; sin decir qué hacer',
+        Rq.tit === `Titular registral: ${TITULAR} (matrícula 999001) · disco de SIPO, resolución, pág. 5` && !/citar|anuencia|plano/i.test(Rq.tit), Rq.tit);
+      const Dt = await datosFicha(pg);
+      control('Datos de A (estimado): la cuenta (la planilla no la trae), la matrícula con el titular y la afectación, del disco, con «disco de SIPO, resolución, pág. 5»',
+        Dt['Cuenta'] && Dt['Cuenta'].v === '11-01-9999900/1' && /^Fuente: disco de SIPO, resolución, pág\. 5/.test(Dt['Cuenta'].f)
+        && Dt['Matrícula'] && Dt['Matrícula'].v === `999001 · titular ${TITULAR}` && /^Fuente: disco de SIPO, resolución, pág\. 5/.test(Dt['Matrícula'].f)
+        && Dt['Afectación'] && Dt['Afectación'].v === 'Total' && /^Fuente: disco de SIPO, resolución, pág\. 5/.test(Dt['Afectación'].f) && !/plano|citar|anuencia/i.test(JSON.stringify(Dt)), JSON.stringify(Dt));
       control('lo leído con IA en el piloto, rotulado «IA (piloto), sin controlar» con su página: urbano a favor (pág. 5) y otros inmuebles a revisar (pág. 6, con su fecha)',
         urb.length === 1 && urb[0].s === 'a_favor' && urb[0].t === 'En la resolución' && urb[0].f === 'IA (piloto), sin controlar, pág. 5' && urb[0].ver.pag === 5
         && otros.length === 1 && otros[0].s === 'en_contra' && otros[0].marca === 'a revisar' && otros[0].t === 'En la resolución, con fecha 2003' && otros[0].f === 'IA (piloto), sin controlar, pág. 6', JSON.stringify(urb.concat(otros)));
@@ -388,6 +411,27 @@ async function main() {
         && otC.estado === 'a_revisar' && otC.ev[0].f === 'Padrón del Registro' && /puede ser un homónimo u otro inmueble$/.test(otC.ev[0].t)
         && Rq.reqs.filter(q => !['URBANO_EDIFICADO', 'CARACTERISTICAS_INMUEBLE', 'OTROS_INMUEBLES'].includes(q.k)).every(q => q.estado === 'sin_dato'), JSON.stringify([urbC, carC, otC]));
 
+      // 7b. El filtro «Afectación» (en la dirección), el Excel y que el Resumen no cambia.
+      const lista = pg.evaluate.bind(pg, () => ({ filas: [...document.querySelectorAll('#filas tr.fila')].map(f => f.textContent), et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.textContent.replace('×', '').trim()),
+        grupo: !document.getElementById('grupoAfe').classList.contains('oculto'), valor: document.getElementById('fAfe').value }));
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { location.hash = '#expedientes?afe=TOTAL'; }); await pg.waitForTimeout(800);
+      const fT = await lista();
+      const [baja] = await Promise.all([pg.waitForEvent('download'), pg.click('#expCsv')]);
+      const csv = fs.readFileSync(await baja.path(), 'utf8').replace(/^\ufeff/, '');
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { location.hash = '#expedientes?afe=SIN_DATO'; }); await pg.waitForTimeout(800);
+      const fS = await lista();
+      control('el filtro «Afectación» en «Filtros», también en la dirección (afe=): total, solo A; sin dato, los otros cuatro; con su etiqueta',
+        fT.grupo && fT.valor === 'TOTAL' && fT.filas.length === 1 && fT.filas[0].includes(A) && fT.et.includes('Afectación: total') && fS.valor === 'SIN_DATO' && fS.filas.length === 4 && !fS.filas.some(f => f.includes(A)),
+        JSON.stringify({ t: fT.filas.length, s: fS.filas.length, et: fT.et }));
+      const cab = csv.split('\r\n')[0].split(';'), filaA = (csv.split('\r\n')[1] || '').split(';');
+      control('el Excel suma la columna «Afectación», con su fuente', cab.includes('Afectación') && filaA[cab.indexOf('Afectación')] === 'Total (disco de SIPO, resolución, pág. 5)', filaA[cab.indexOf('Afectación')]);
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
+      control('el filtro no cambia las cifras del Resumen', (await tarjetas(pg)) === resumenAntes);
+      await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400);
+      if (await pg.$('#etiquetasF [data-quitar="fAfe"]')) { await pg.click('#etiquetasF [data-quitar="fAfe"]'); await pg.waitForTimeout(300); }
+
       // 8. Claro y oscuro, 1360 y 390: no se corre de costado; los colores de la marca, distintos en cada modo; nunca rojo.
       await abrirFicha(pg, A);
       for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
@@ -412,6 +456,8 @@ async function main() {
       await pgC.click('#filas tr.fila >> nth=0');
       await pgC.waitForSelector('#filas tr.det', { timeout: 30000 });
       control('Consulta no tiene la pestaña Requisitos (ni pestañas: ve los datos)', !!(await pgC.$('#filas tr.det .fi-datos')) && !(await pgC.$('#filas tr.det [role="tab"]')) && !(await pgC.$('#filas tr.det .ficha-req')));
+      const DtC = await datosFicha(pgC);
+      control('Consulta no ve lo del disco: ni el titular registral, ni la afectación', !DtC['Afectación'] && DtC['Matrícula'] && DtC['Matrícula'].v === 'sin dato' && !JSON.stringify(DtC).includes(TITULAR), JSON.stringify(DtC['Matrícula']));
       await ctxC.close();
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));

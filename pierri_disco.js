@@ -21,7 +21,8 @@
  *   ddjjDe(registro)                         la declaración jurada por texto, de lo guardado (las marcas de cada página, la
  *                                            resolución y las cédulas): la misma regla para lo mirado antes y después
  *   resumenDiagnostico(registros, extra)     el resumen del §6.4, como texto para pegar en el chat
- *   controlResumen(texto)                    frena el resumen si aparece algo con forma de expediente, documento o fecha
+ *   controlResumen(texto, nombres)           frena el resumen si aparece algo con forma de expediente, documento, fecha o
+ *                                            nombre (con la forma «APELLIDO, NOMBRE», o uno de los titulares guardados)
  *   leerListadoSipo(bytes, XLSX)             el Excel del kit de SIPO → expediente, archivo y páginas; del resto, solo los
  *                                            nombres de las columnas y cuántas filas tienen dato
  *   elegirMuestra(rutas, n)                  la muestra rápida: siempre los mismos expedientes para las mismas rutas
@@ -40,9 +41,16 @@
  *   emplazadoEn(registros) / emplazadosDe(registros)   el expediente cuyo último acto con contenido es un emplazamiento
  *                                            bajo apercibimiento de archivo, sin nada después (disco-7): «Emplazado, sin
  *                                            respuesta» en el Tablero, el grupo K y el punto 9
+ *   faltaDominio(registro) / planDominio(registro) / completarDominio(entrada, deps)   lo mirado antes de disco-8 con la
+ *                                            resolución leída entera: se vuelven a abrir solo sus páginas para leer el
+ *                                            dominio (disco-8), sin volver a mirar el expediente
+ *   dominiosDe(registros)                    para el Tablero: de cada expediente, el dominio de la resolución (matrícula,
+ *                                            cuenta, titular registral, afectación) con su página; lineasDominio, el punto 18
  *
  * El texto de las páginas se saca, se usa y se tira: no se guarda ni se devuelve. Del PDF quedan medidas, conteos,
- * marcas (bits) y el número de expediente.
+ * marcas (bits) y el número de expediente; de la resolución leída entera por texto, desde disco-8, su dominio: las
+ * matrículas, las cuentas, el titular registral (el único nombre que se guarda, por decisión de Balta del 16/12/2026,
+ * cifrado como todo lo demás) y si la afectación es total o parcial, con la página.
  *
  * Sin DOM y sin require: recibe pdf.js, pdf-lib, xlsx y las reglas (pierri_tomos.js, pierri_texto.js, pierri_sia.js)
  * como parámetros. Node (module.exports), página y Web Worker (self.PierriDisco).
@@ -57,9 +65,15 @@
    * La versión de las reglas del diagnóstico. Al retomar, un archivo con otra versión se vuelve a mirar. Hay que cambiarla
    * si cambia algo que mide este archivo o las reglas del modo expediente (pierri_tomos.js) o de lectura (pierri_texto.js).
    */
-  const VERSION_REGLAS = 'disco-7';
+  const VERSION_REGLAS = 'disco-8';
   /*
    * Lo mirado con reglas anteriores que las de ahora no cambian, y que por eso no se vuelve a mirar.
+   * De disco-7 a disco-8 (el dominio de la resolución): la resolución leída entera por texto guarda además `dominio`: las
+   * matrículas, las cuentas, el titular registral y la afectación (total o parcial) que leyeron las reglas de siempre
+   * (dominio.afectados de pierri_texto.js), con la página. Nada más cambia: todo lo de disco-7 sigue valiendo, y de lo que
+   * tiene la resolución leída entera se vuelven a abrir solo las páginas de la resolución (faltaDominio, planDominio,
+   * completarDominio), sin volver a mirar el expediente. El registro conserva su versión (la base de la pasada de los
+   * documentos la lleva: cambiarla obligaría a volver a leerlos); `dominio` presente, aunque sea null, dice que ya se leyó.
    * De disco-6 a disco-7 (el emplazamiento sin respuesta):
    *  - cada página guarda una marca más, EMPLAZA: un emplazamiento bajo apercibimiento de archivo (marcasEmplazamiento de
    *    pierri_texto.js), suelto o transcripto en una cédula, y de ahí sale si es el último acto del expediente (emplazadoEn);
@@ -86,6 +100,7 @@
    * tener la fecha. De disco-4, lo mismo (disco-5 también cambió solo lo de la resolución encontrada).
    */
   const SIGUEN_VALIENDO = Object.freeze({
+    'disco-7': () => true,
     'disco-6': reg => !puedeSerEmplazado(reg) && !(reg.resolucion && !reg.resolucion.ordena),
     'disco-5': reg => !reg.resolucion && !puedeSerEmplazado(reg),
     'disco-4': reg => !reg.resolucion && !puedeSerEmplazado(reg),
@@ -818,6 +833,8 @@
       // disco-6: de la que entra en H (leída entera, evalúa la posesión, con la fecha leída), lo que leyeron las reglas de la
       // posesión y la página donde aparece: la fecha sale de ahí (fechaDeRegistro), sin volver al disco. Del texto, nada más.
       if (hEvaluable(r)) r.posesion = posesionLeida(lect.extraido.posesion, pags, u.desde, u.hasta, X);
+      // disco-8: de la leída entera, el dominio (matrículas, cuentas, titular registral y afectación) y su página.
+      if (r.lectura === 'completa') r.dominio = dominioLeido(lect.extraido.dominio, pags, u.desde, u.hasta);
       if (expLeido && reg.expediente && expLeido !== reg.expediente) r.exp_distinto = true;
       if (corte.unidades.length > 1) r.candidatas = corte.unidades.length;
       // Armada con la foja de RESUELVE y la anterior: puede faltar la primera (el VISTO, con la fecha).
@@ -856,6 +873,147 @@
     const o = datosPosesion(pos), clave = clavePosesion(o);
     for (let i = hasta; i >= desde; i--) if (clavePosesion(datosPosesion(X.extraerDeTexto(pags[i], null).extraido.posesion)) === clave) { o.pagina = i; break; }
     return o;
+  }
+  // ───────────────────────────── El dominio de la resolución (disco-8) ─────────────────────────────
+  /*
+   * De la resolución leída entera por texto, lo que leyeron las reglas de siempre en dominio.afectados (pierri_texto.js):
+   * las matrículas, las cuentas (como DD-PP-NNNNNNN/V), los titulares registrales y si la afectación es total o parcial.
+   * Sirve para saber si hay que citar al titular o pedir su anuencia, y si la posesión es de todo el inmueble inscripto o
+   * de una parte. El titular registral es el único nombre que guarda el diagnóstico (decisión de Balta del 16/12/2026):
+   * va cifrado como todo lo demás y nunca al resumen. pagina (desde 0, en el registro): la primera de la resolución que
+   * nombra la matrícula (o, sin matrícula, la cuenta); null si no se la encuentra sola (partida entre dos páginas).
+   */
+  const unicos = a => Array.from(new Set(a));
+  const cuentaLinda = c => { const d = String(c || '').replace(/\D/g, ''); return d.length === 12 ? `${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4, 11)}/${d.slice(11)}` : d || null; };
+  const AFECTACIONES = ['total', 'parcial'];
+  /** @returns {{ matriculas: string[], cuentas: string[], titulares: string[], afectacion: 'total'|'parcial'|null, pagina: number|null } | null} */
+  function dominioLeido(dom, pags, desde, hasta) {
+    const af = ((dom && dom.afectados) || []).filter(a => a && (a.matricula || a.cuenta));
+    const matriculas = unicos(af.map(a => String(a.matricula || '').replace(/\D/g, '')).filter(Boolean));
+    const cuentas = unicos(af.map(a => cuentaLinda(a.cuenta)).filter(Boolean));
+    const titulares = unicos(af.map(a => String(a.titular_registral || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean));
+    const afectacion = af.length && AFECTACIONES.includes(af[0].afectacion) ? af[0].afectacion : null;
+    if (!matriculas.length && !cuentas.length && !titulares.length && !afectacion) return null;
+    const buscar = matriculas.length ? new RegExp(`(?<!\\d)${matriculas[0]}(?!\\d)`) : null, cta = !buscar && cuentas.length ? cuentas[0].replace(/\D/g, '') : null;
+    let pagina = null;
+    for (let i = desde; i <= hasta && pagina == null; i++) {
+      const t = String(pags[i] || '');
+      if (buscar ? buscar.test(t) : cta && t.replace(/\D/g, '').includes(cta)) pagina = i;
+    }
+    return { matriculas, cuentas, titulares, afectacion, pagina };
+  }
+  /**
+   * Lo mirado antes de disco-8 (con reglas que siguen valiendo) que tiene la resolución leída entera y todavía no su
+   * dominio: se vuelven a abrir solo las páginas de la resolución (completarDominio). También el que no se pudo leer del
+   * disco la vez anterior (se vuelve a probar).
+   */
+  const faltaDominio = reg => !!(reg && reg.estado === 'ok' && reg.v !== VERSION_REGLAS && vigente(reg) && reg.resolucion
+    && reg.resolucion.lectura === 'completa' && (reg.resolucion.dominio === undefined || (reg.resolucion.dominio === null && reg.resolucion.dominio_falla === 'lectura')));
+  /**
+   * Qué abrir para leer el dominio: las páginas de la resolución. De una carpeta de páginas, solo los archivos que las
+   * tienen (por la marca de la primera página de cada archivo); si eso no cierra (un archivo que no se pudo abrir), todos.
+   * @returns {{ necesarias: number[], archivos: Array<{k, desde, locales}>|null, todos: boolean }}   como planLectura de pierri_documentos.js
+   */
+  function planDominio(reg) {
+    const r = reg && reg.resolucion, paginas = paginasDe(reg);
+    if (!r) return { necesarias: [], archivos: [], todos: false };
+    const necesarias = [];
+    for (let i = r.desde; i <= r.hasta && i < paginas.length; i++) necesarias.push(i);
+    if (!reg.carpeta) return { necesarias, archivos: necesarias.length ? [{ k: 0, desde: 0, locales: necesarias }] : [], todos: false };
+    const primeras = paginas.map((p, i) => (p.primera ? i : -1)).filter(i => i >= 0);
+    if (!necesarias.length) return { necesarias, archivos: [], todos: false };
+    if (reg.archivos_mal || primeras.length !== reg.archivos || primeras[0] !== 0) return { necesarias, archivos: null, todos: true };
+    const archivos = [];
+    for (let k = 0; k < primeras.length; k++) {
+      const desde = primeras[k], hasta = k + 1 < primeras.length ? primeras[k + 1] : paginas.length;
+      const locales = necesarias.filter(i => i >= desde && i < hasta).map(i => i - desde);
+      if (locales.length) archivos.push({ k, desde, locales });
+    }
+    return { necesarias, archivos, todos: false };
+  }
+  /**
+   * El dominio de un registro ya mirado, abriendo solo las páginas de su resolución (planDominio). Devuelve el mismo
+   * registro con resolucion.dominio (y, si no se pudo, dominio null con dominio_falla: 'abrir' si el PDF no abre, 'distinto'
+   * si el texto vuelto a leer ya no es el de la resolución leída entera). Nada más cambia: ni la versión ni lo medido. Un
+   * error al leer el disco sale como excepción (quien llama decide: se vuelve a probar).
+   * @param {{ registro, archivos: Array<{ leer: () => Promise<{bytes}>, desde?, locales? }>, plan? }} e   archivos: los de
+   *   plan.archivos, en ese orden, o, con plan.todos, todos los de la carpeta en el orden de las páginas
+   * @param {{ pdfjsLib, T, X, S, opcionesPdfjs? }} deps
+   */
+  async function completarDominio(e, deps) {
+    const reg = e.registro, r = reg.resolucion, t0 = ahora(), X = deps.X;
+    const plan = e.plan || planDominio(reg), necesarias = new Set(plan.necesarias), textos = [];
+    let falla = null, offset = 0;
+    for (const a of e.archivos || []) {
+      const l = await a.leer();
+      let doc = null;
+      try {
+        const bytes = l.bytes instanceof Uint8Array ? l.bytes : new Uint8Array(l.bytes);
+        if (bytes.length) doc = await deps.pdfjsLib.getDocument(Object.assign({ data: bytes, isEvalSupported: false, verbosity: 0, stopAtErrors: false }, deps.opcionesPdfjs || {})).promise;
+      } catch (err) { doc = null; if (!plan.todos) falla = 'abrir'; }
+      try {
+        const leer = async (k, i) => { try { const pg = await doc.getPage(k + 1); try { textos[i] = deps.T.textoDeItems((await pg.getTextContent()).items); } finally { pg.cleanup(); } } catch (x) { textos[i] = ''; } };
+        if (plan.todos) { const np = doc ? doc.numPages : 0; for (let k = 0; k < np; k++) if (necesarias.has(offset + k)) await leer(k, offset + k); offset += np; }
+        else if (doc) for (const k of a.locales || []) await leer(k, a.desde + k);
+      } finally { if (doc) { try { await doc.destroy(); } catch (x) { /* ya cerrado */ } } }
+    }
+    if (!falla && plan.todos && offset !== (reg.paginas || 0)) falla = 'distinto';
+    let dominio = null;
+    if (!falla) {
+      // El texto vuelto a leer tiene que dar la misma lectura entera (si no, los archivos no son los que se miraron).
+      const texto = textos.slice(r.desde, r.hasta + 1).join(' ');
+      const lect = X.extraerDeTexto(texto, null), exp = lect.extraido.expediente && deps.S ? deps.S.canonExpediente(lect.extraido.expediente) : null;
+      if (!lect.suficiente || (exp && reg.expediente && exp !== reg.expediente)) falla = 'distinto';
+      else dominio = dominioLeido(lect.extraido.dominio, textos, r.desde, r.hasta);
+    }
+    textos.length = 0;   // el texto no sale de acá
+    const res = Object.assign({}, r, { dominio });
+    if (falla) res.dominio_falla = falla; else delete res.dominio_falla;
+    return Object.assign({}, reg, { resolucion: res, ms: Object.assign({}, reg.ms, { dominio: Math.round(ahora() - t0) }) });
+  }
+  /** El registro de un expediente cuyo dominio no se pudo leer (lento, el proceso se cayó, el disco no lo dio): lo demás queda. */
+  const sinDominio = (reg, falla) => Object.assign({}, reg, { resolucion: Object.assign({}, reg.resolucion, { dominio: null, dominio_falla: falla }) });
+  /**
+   * Para el Tablero (sin abrir el disco): de cada expediente, el dominio de su resolución (la misma que elige
+   * porExpediente), con la página en el expediente entero (global, desde 0) y las de la resolución. Solo los que tienen el
+   * número de expediente y algún dato. Lleva el titular registral: queda en la memoria de la página.
+   * @returns {Array<{ expediente, ruta, matriculas, cuentas, titulares, afectacion, pagina, global, desde, hasta }>}
+   */
+  function dominiosDe(registros) {
+    const mapa = new Map();
+    for (const r of registros || []) {
+      if (!r || r.estado !== 'ok' || !r.expediente) continue;
+      if (!mapa.has(r.expediente)) mapa.set(r.expediente, []);
+      mapa.get(r.expediente).push(r);
+    }
+    const out = [];
+    for (const [expediente, lista] of mapa) {
+      const ok = lista.slice().sort((a, b) => compararRutas(a.ruta, b.ruta)), i = elegirResolucion(ok);
+      const res = i >= 0 ? ok[i].resolucion : null, dom = res && res.dominio;
+      if (!dom) continue;
+      const antes = ok.slice(0, i).reduce((s, r) => s + (r.paginas || 0), 0);
+      out.push({ expediente, ruta: ok[i].ruta, matriculas: dom.matriculas || [], cuentas: dom.cuentas || [], titulares: dom.titulares || [],
+        afectacion: dom.afectacion || null, pagina: dom.pagina != null ? dom.pagina : null, global: dom.pagina != null ? antes + dom.pagina : null,
+        desde: antes + res.desde, hasta: antes + res.hasta });
+    }
+    return out;
+  }
+  /**
+   * Los renglones del punto 18: de cada expediente, la resolución leída entera por texto (la que elige porExpediente).
+   * Solo cifras: ni una matrícula, ni una cuenta, ni un nombre.
+   */
+  function lineasDominio(grupos) {
+    const leidas = grupos.filter(g => g.resolucion && g.resolucion.lectura === 'completa');
+    const con = leidas.filter(g => g.resolucion.dominio !== undefined && !(g.resolucion.dominio === null && g.resolucion.dominio_falla));
+    const doms = con.map(g => g.resolucion.dominio).filter(Boolean), cuantas = f => doms.filter(f).length;
+    const falta = leidas.filter(g => g.resolucion.dominio === undefined).length, fallas = leidas.filter(g => g.resolucion.dominio === null && g.resolucion.dominio_falla).length;
+    const out = [`- Resoluciones leídas enteras por texto: ${miles(leidas.length)} · con el dominio leído: ${miles(con.length)}`
+      + (falta ? ` · todavía sin leer (miradas con las reglas anteriores: «Seguir» vuelve a abrir solo las páginas de la resolución): ${miles(falta)}` : '')
+      + (fallas ? ` · no se pudieron volver a abrir: ${miles(fallas)}` : '')];
+    out.push(`- Con matrícula: ${miles(cuantas(d => d.matriculas.length))} (con más de una: ${miles(cuantas(d => d.matriculas.length > 1))}) · con cuenta: ${miles(cuantas(d => d.cuentas.length))}`
+      + ` · con titular registral: ${miles(cuantas(d => d.titulares.length))} · sin ninguno de los tres: ${miles(con.length - doms.length)}`);
+    out.push(`- Afectación: total ${miles(cuantas(d => d.afectacion === 'total'))} · parcial ${miles(cuantas(d => d.afectacion === 'parcial'))} · sin decir ${miles(con.length - cuantas(d => !!d.afectacion))}`);
+    return out;
   }
   /** Una fecha como aaaa-mm-dd sin ceros, para comparar las de la planilla con las leídas. */
   const sinCeros = f => { const p = partesFecha(f); return p ? `${p[2]}-${p[1]}-${p[0]}` : null; };
@@ -1699,6 +1857,12 @@
       titulo('17. Lectura con IA: el piloto (autorizado; sin controlar; no cambia ningún resultado)');
       for (const l of E.lineasPiloto) linea(String(l));
     }
+
+    // 18. El dominio de la resolución leída entera por texto (disco-8): solo cifras, nunca una matrícula ni un nombre.
+    if (grupos.some(g => g.resolucion && g.resolucion.lectura === 'completa')) {
+      titulo('18. Dominio en la resolución leída por texto (matrícula, cuenta, titular registral y afectación; sin controlar; no cambia ningún resultado)');
+      for (const l of lineasDominio(grupos)) linea(l);
+    }
     return L.join('\n');
   }
   /**
@@ -2065,15 +2229,25 @@
   const CONTROLES_REVISION = [
     [/\bp(?:[áa]g(?:ina)?s?)?\.?\s*(?:n[°º.]*\s*)?\d/gi, 'la página de un caso'],
   ];
+  // Un apellido y un nombre en mayúsculas con una coma en el medio, como los escribe la UEST: el resumen no lleva ninguno.
+  const RE_APELLIDO_NOMBRE = /(?<![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])[A-ZÁÉÍÓÚÜÑ]{2,}(?:\s+[A-ZÁÉÍÓÚÜÑ]{2,})*\s*,\s*[A-ZÁÉÍÓÚÜÑ]{2,}(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])/;
+  /** Para comparar nombres: sin tildes, en mayúsculas, solo letras y números separados por un espacio. */
+  const normalNombre = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   /**
    * El control antes de mostrar o copiar el resumen: si aparece algo con forma de expediente (\d{3,4}-\d{4,7}), una tira
-   * de 7 dígitos o más (un DNI, un CUIT o una cuenta) o una fecha con día y mes, el resumen no se muestra. Corre sobre el texto final,
-   * sin excepciones: por eso las cifras van con punto de miles y las máscaras con #. Un DNI escrito con puntos no se
-   * distingue de una cifra con separador: el resumen solo puede llevar conteos que calculó el sistema.
+   * de 7 dígitos o más (un DNI, un CUIT o una cuenta), una fecha con día y mes, o un nombre, el resumen no se muestra.
+   * Corre sobre el texto final, sin excepciones: por eso las cifras van con punto de miles y las máscaras con #. Un DNI
+   * escrito con puntos no se distingue de una cifra con separador: el resumen solo puede llevar conteos que calculó el
+   * sistema. Un nombre: con la forma «APELLIDO, NOMBRE», o cualquiera de `nombres` (los titulares registrales que guardó
+   * el diagnóstico, de dos palabras o más), escrito de cualquier manera; de esos no se copia el renglón en el problema.
+   * @param {string} texto
+   * @param {Iterable<string>} [nombres]
    * @returns {{ ok: boolean, problemas: string[] }}   cada problema dice qué y en qué renglón, con los dígitos tapados
    */
-  function controlResumen(texto) {
+  function controlResumen(texto, nombres) {
     const problemas = [], lineas = String(texto == null ? '' : texto).split('\n');
+    const buscados = [];
+    for (const n of nombres || []) { const k = normalNombre(n); if (k.length >= 5 && k.split(' ').filter(w => w.length >= 2).length >= 2) buscados.push(' ' + k + ' '); }
     let enRevision = false;
     lineas.forEach((l, i) => {
       // La revisión a ojo: desde su título hasta el próximo punto. Ahí no puede ir la página de un caso, solo tramos.
@@ -2082,8 +2256,16 @@
         re.lastIndex = 0;
         if (re.test(l)) problemas.push(`renglón ${i + 1}: ${que} (${l.slice(0, 80).replace(/\d/g, '#')})`);
       }
+      if (RE_APELLIDO_NOMBRE.test(l)) problemas.push(`renglón ${i + 1}: algo con forma de apellido y nombre`);
+      if (buscados.length) { const ln = ' ' + normalNombre(l) + ' '; if (buscados.some(k => ln.includes(k))) problemas.push(`renglón ${i + 1}: un nombre de lo leído (un titular registral)`); }
     });
     return { ok: problemas.length === 0, problemas };
+  }
+  /** Los titulares registrales que guardaron los registros (disco-8): para que controlResumen los busque. */
+  function titularesDe(registros) {
+    const out = new Set();
+    for (const r of registros || []) { const d = r && r.resolucion && r.resolucion.dominio; if (d && Array.isArray(d.titulares)) for (const t of d.titulares) out.add(t); }
+    return [...out];
   }
 
   return { perfilarPdf, diagnosticarPdf, diagnosticarCarpeta, paginasDe, unidadesDe, infoPaginas, ordenarPaginas, compararPaginas,
@@ -2093,6 +2275,7 @@
     muestraRevision, muestraDeGrupos, recuentoRevision, lineasRevision, gruposDeRevision, preguntaDocumento, preguntaFecha, respuestaDe,
     ddjjDe, paginaDdjj, fechaPosesion, fechaDeLectura, fechaDeRegistro, posesionesLeidas, lineasContraPlanilla, elegirResolucion,
     emplazadoEn, emplazadosDe, puedeSerEmplazado,
+    faltaDominio, planDominio, completarDominio, sinDominio, dominiosDe, dominioLeido, lineasDominio, titularesDe,
     fechaEnTexto, miles, dec, huellaDe, yaMirado, vigente, hEvaluable,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_REGLAS,

@@ -217,6 +217,9 @@ const escribe = p => !['GET', 'HEAD', 'OPTIONS'].includes(p.metodo);
  *   - __colgar: el nombre de un archivo cuyo getFile no vuelve nunca, una sola vez (un disco que no contesta);
  *   - __caer: el próximo archivo no le llega al proceso, que «se cae» (el evento error del Worker), una sola vez;
  *   - __ilegibles: rutas que el proceso «no puede leer del disco» (contesta { tipo: 'lectura', error: 'NotReadableError' });
+ *   - __comoDisco7: el registro le llega a la página como lo dejaban las reglas disco-7, sin el dominio de la resolución
+ *     (el de disco-8 queda en __registros y su dominio en __dominioOriginal); __dominioMandados: lo que se le pasa a un
+ *     proceso para leer el dominio de lo mirado antes (la ruta, los archivos y el plan);
  *   - __abiertos y __alMandar: cuántos archivos tienen los procesos ahora, y cuántos otros había abiertos al mandar cada uno;
  *   - __raizDisco: la raíz de la carpeta («disco»), al recorrerla de nuevo, 'colgada' (no contesta nunca: un disco ocupado o
  *     dormido) o 'no_esta' (NotFoundError: el disco desconectado). Con __plazoDiscoPrueba, que sí lee el sitio, el plazo
@@ -226,7 +229,7 @@ function ganchos() {
   Object.assign(window, { __mandados: 0, __rutas: [], __registros: {}, __planillaDisco: null, __procesosCreados: 0, __tragados: 0, __tragadas: [],
     __demora: 0, __retener: false, __tragar: null, __desconectarTras: null, __desconectado: false, __fallasGetFile: 0, __registrosCorrida: 0,
     __demoraGetFile: 0, __colgar: null, __colgados: 0, __caer: false, __caidas: 0, __ilegibles: null, __abiertos: 0, __alMandar: {}, __listos: 0,
-    __colgarListado: false, __colgarCarpetas: false, __enviados: [], __leidosEnPagina: [] });
+    __colgarListado: false, __colgarCarpetas: false, __enviados: [], __leidosEnPagina: [], __comoDisco7: false, __dominioOriginal: {}, __dominioMandados: [] });
   // Lo que la página lee de un archivo (no solo lo que pide a Chrome): el nombre de cada File que se lee en la página.
   for (const k of ['arrayBuffer', 'text', 'stream', 'slice']) {
     const orig = Blob.prototype[k];
@@ -245,7 +248,14 @@ function ganchos() {
           if (m.tipo === 'listo') window.__listos++;
           if (typeof m.id === 'number' && ['registro', 'lectura', 'error'].includes(m.tipo)) window.__abiertos = Math.max(0, window.__abiertos - 1);
           if (m.tipo !== 'registro') return;
-          window.__registros[m.registro.ruta] = m.registro;
+          // __comoDisco7: el registro le llega a la página como lo dejaban las reglas disco-7 (sin el dominio de la resolución),
+          // para ver qué hace «Seguir» con lo mirado antes de disco-8. El de disco-8 queda en __registros y su dominio aparte.
+          if (window.__comoDisco7 && m.registro.v === 'disco-8') {
+            window.__registros[m.registro.ruta] = structuredClone(m.registro);
+            window.__dominioOriginal[m.registro.ruta] = m.registro.resolucion ? m.registro.resolucion.dominio : undefined;
+            m.registro.v = 'disco-7';
+            if (m.registro.resolucion) delete m.registro.resolucion.dominio;
+          } else window.__registros[m.registro.ruta] = m.registro;
           window.__registrosCorrida++;
           if (window.__desconectarTras != null && window.__registrosCorrida >= window.__desconectarTras) { window.__desconectado = true; window.__desconectarTras = null; }
         });
@@ -255,6 +265,9 @@ function ganchos() {
         // Los nombres de todo lo que se le pasa a un proceso (para ver que no reciba nunca lo que no es PDF).
         if (m && m.de === 'pagina' && m.tipo === 'archivo') window.__enviados.push(m.archivo && m.archivo.name);
         if (m && m.de === 'pagina' && m.tipo === 'carpeta') for (const a of m.archivos || []) window.__enviados.push(a.archivo && a.archivo.name);
+        // El dominio de la resolución (disco-8) de lo mirado antes: qué archivos se le pasan al proceso.
+        if (m && m.de === 'pagina' && m.tipo === 'dominio') window.__dominioMandados.push({ ruta: m.ruta, archivos: (m.archivos || []).map(a => a.archivo && a.archivo.name),
+          todos: !!(m.plan && m.plan.todos), necesarias: m.plan ? m.plan.necesarias.length : 0 });
         if (m && m.de === 'pagina' && (m.tipo === 'archivo' || m.tipo === 'carpeta')) {
           window.__mandados++; window.__rutas.push(m.ruta);
           if (window.__caer) {

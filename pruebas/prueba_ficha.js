@@ -21,6 +21,8 @@
  *     (un archivado se evalúa igual, con su renglón «Trámite en la UEST»); la
  *     línea de tiempo con los eventos que correspondan; los datos a la vista, cada uno con su fuente al tocarlo (también con
  *     el teclado) y la etiqueta dorada cuando dos fuentes no coinciden; «Más datos» plegado; «Lo que sigue» al pie;
+ *   - la afectación (total o parcial) de la resolución leída: el renglón «Afectación» con su fuente, el filtro (afe= en la
+ *     dirección), la columna del Excel y el .kml;
  *   - el movimiento: la ficha entra y lo plegado abre suave; con «menos movimiento» pedido, nada se anima;
  *   - la regla del inventario contra la planilla: un estimado que la planilla da sin resolución y el inventario con una
  *     pasa a «Conseguir el PDF», entra en «Pedir los PDF» (el grupo 2, después del borde con la resolución escaneada), no
@@ -104,7 +106,9 @@ function registros() {
     // 5: leída y controlada a mano; dos rogantes; inscripta en el Padrón (diario 9004, de 2021).
     leido(5, { d: { rogante_principal: 'PÉREZ, JUAN (INVENTADO)', cantidad_rogantes: 2, revision: { revisado: true, revisor: 'auxiliar de prueba', en: '2026-11-02T10:00:00Z' }, matriculas: ['765432'],
       inscripcion: { estado: 'INSCRIPTA', diario: '9004', anio_diario: 2021 } },
-      r: { extraido: { rogantes: [{ apellido_nombre: 'PÉREZ, JUAN (INVENTADO)', dni: '99000001', cuil: '20-99000001-3', estado_civil: 'soltero' }, { apellido_nombre: 'ROMERO, ANA MARÍA DEL CARMEN (INVENTADA)', dni: null }] } } }),
+      r: { extraido: { rogantes: [{ apellido_nombre: 'PÉREZ, JUAN (INVENTADO)', dni: '99000001', cuil: '20-99000001-3', estado_civil: 'soltero' }, { apellido_nombre: 'ROMERO, ANA MARÍA DEL CARMEN (INVENTADA)', dni: null }],
+        // La afectación que leyó la resolución (inventada): parcial.
+        dominio: { afectados: [{ matricula: '765432', cuenta: null, titular_registral: null, afectacion: 'parcial' }], nomenclatura: null } } } }),
     // 6: el texto del PDF no alcanzó.
     Object.assign(leido(6, { d: { posee_desde: null, tipo_documento: null } }), { fuente: 'texto_incompleto' }),
     // 7: trámite archivado según la planilla.
@@ -431,6 +435,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     && f.reg.est === 'Inscripta' && f.reg.det === 'Diario 9004 · cruce por nombre. Fuente: Padrón del Registro.' && !f.reg.rojo, JSON.stringify([dato(f, 'Matrícula'), f.reg]));
   control(`${et}: … su línea de tiempo termina con la inscripción (2021, diario 9004, del Padrón)`, f.tl.map(x => x.cls).join() === 'ev-pos,ev-corte,ev-res,ev-insc' && f.tl[0].t === 'Empieza la posesión · 03/1990 · según la resolución'
     && JSON.stringify([f.tl[3].f, f.tl[3].t, f.tl[3].fuente]) === JSON.stringify(['2021', 'Inscripta · diario 9004', 'Padrón del Registro']), JSON.stringify(f.tl));
+  control(`${et}: … la afectación de la resolución leída, «Parcial», con su fuente (sin concluir nada)`, dato(f, 'Afectación').v === 'Parcial' && dato(f, 'Afectación').fuentes.join() === 'resolución', JSON.stringify(dato(f, 'Afectación')));
   control(`${et}: los iniciadores a la vista, con lo leído de cada uno (DNI, CUIL o CUIT, estado civil) y su fuente, y no repetidos en «Más datos»`, dato(f, 'Iniciadores').v === 'PÉREZ, JUAN (INVENTADO): DNI 99.000.001 · CUIL/CUIT 20-99000001-3 · soltero · ROMERO, ANA MARÍA DEL CARMEN (INVENTADA): sin DNI ni CUIL' && dato(f, 'Iniciadores').fuentes.join() === 'resolución' && !(f.mas || []).some(x => x.dt === 'Rogantes'), JSON.stringify(dato(f, 'Iniciadores')));
   if (!oscuro || ancha) { await pg.click('#filas tr.det .reg-chip'); await pg.waitForTimeout(80); await pg.$eval('#filas tr.det', e => e.scrollIntoView({ block: 'start' })); await foto(pg, o, `ficha_controlada_${rol}_${ancho}${oscuro ? '_oscuro' : ''}`); }
   f = await ficha(pg, exp(9));
@@ -481,13 +486,25 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
         o.push(c); return o; };
       const csv = fs.readFileSync(await dl.path(), 'utf8').replace(/^\ufeff/, '').split('\r\n'), cab = campos(csv[0]), fila = n => campos(csv.find(l => l.includes(';' + exp(n) + ';')) || '');
       const col = t => cab.indexOf(t), de = n => ['Domicilio de la parcela', 'Barrio', 'Manzana', 'Lote'].map(t => fila(n)[col(t)]);
+      control(`${et}: el Excel suma «Afectación», con su fuente (solo la que la resolución dice)`, col('Afectación') === col('Titulares registrales') + 1 && fila(5)[col('Afectación')] === 'Parcial (resolución)' && fila(4)[col('Afectación')] === '' && fila(1)[col('Afectación')] === '',
+        `${fila(5)[col('Afectación')]} · ${fila(4)[col('Afectación')]}`);
       control(`${et}: el Excel trae Domicilio de la parcela, Barrio, Manzana y Lote, después de las localidades`, csv[0].includes('Localidad según la resolución o la planilla;Domicilio de la parcela;Barrio;Manzana;Lote;')
         && de(1).join('|') === 'SAN MARTIN 123||12|5' && de(4).join('|') === 'BELGRANO 450|ALBERDI|75|3' && de(2).join('|') === '|||', `${de(1).join('|')} · ${de(4).join('|')} · ${de(2).join('|')}`);
       await pg.evaluate(() => { location.hash = 'mapa'; }); await pg.waitForTimeout(1200);
       const [dk] = await Promise.all([pg.waitForEvent('download'), pg.click('#expKml')]);
       const kml = fs.readFileSync(await dk.path(), 'utf8');
+      control(`${et}: el .kml dice la afectación, con su fuente, solo donde la resolución la dice`, (kml.match(/Afectación: parcial \(resolución\)/g) || []).length === 1 && !/Afectación: total/.test(kml), (kml.match(/[^\n]{0,40}Afectación[^\n<]{0,40}/) || [''])[0]);
       control(`${et}: el .kml no lleva el domicilio de la parcela ni la designación`, kml.includes(exp(1)) && !/SAN MARTIN|BELGRANO|ALBERDI|Lote 5|Mz 12/.test(kml), `${kml.length} caracteres`);
       await pg.evaluate(() => { location.hash = 'expedientes'; }); await pg.waitForTimeout(500);
+      // El filtro «Afectación», en «Filtros» y en la dirección (afe=): parcial, solo la 5; con su etiqueta, que lo saca.
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { location.hash = '#expedientes?afe=PARCIAL'; }); await pg.waitForTimeout(700);
+      const af = await pg.evaluate(() => ({ filas: [...document.querySelectorAll('#filas tr.fila')].map(f => f.textContent), et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.textContent.replace('×', '').trim()),
+        grupo: !document.getElementById('grupoAfe').classList.contains('oculto'), hash: location.hash }));
+      await pg.click('#etiquetasF [data-quitar="fAfe"]'); await pg.waitForTimeout(400);
+      const sin = await pg.evaluate(() => ({ hash: location.hash, valor: document.getElementById('fAfe').value }));
+      control(`${et}: el filtro «Afectación» (afe= en la dirección): parcial, solo la que la resolución dice parcial; la × lo saca`,
+        af.grupo && af.filas.length === 1 && af.filas[0].includes(exp(5)) && af.et.includes('Afectación: parcial') && !/afe=/.test(sin.hash) && sin.valor === '', JSON.stringify({ n: af.filas.length, et: af.et, sin }));
     }
   }
 

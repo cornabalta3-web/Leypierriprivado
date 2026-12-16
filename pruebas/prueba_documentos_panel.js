@@ -12,7 +12,11 @@
  * y nada sale de la computadora salvo el guardado cifrado en el GitHub falso.
  *
  * Qué controla:
- *   - el diagnóstico de siempre corre igual y no cambia de reglas (disco-6);
+ *   - el diagnóstico de siempre corre igual y no cambia de reglas;
+ *   - lo mirado con disco-7 (simulado: el registro le llega a la página sin el dominio de la resolución): el panel dice
+ *     cuántas resoluciones faltan leer el dominio y «Seguir» no vuelve a mirar ningún expediente entero; al proceso van
+ *     solo los archivos con las páginas de la resolución leída entera (la carpeta con una cara dañada, entera); el
+ *     dominio es el mismo que da mirarlo con disco-8, el registro conserva su versión y el resumen suma el punto 18;
  *   - el recuadro «Los documentos de cada expediente, leídos por texto» aparece con algo mirado; «Leer los documentos»
  *     corre, se pausa y sigue sin repetir ningún expediente; al proceso le llegan solo los archivos con páginas de texto
  *     (nunca los dorsos en blanco, nunca lo que no es PDF), y a la IA nada;
@@ -238,6 +242,8 @@ async function main() {
       await pg.click('#btnDiscoCarpeta');
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.expedientes > 0; });
       await pg.click('[data-disco-modo="todo"]'); await pg.click('[data-disco-vel="despacio"]');
+      // Lo mirado le llega a la página como con las reglas disco-7 (sin el dominio de la resolución): ver 2b.
+      await pg.evaluate(() => { window.__comoDisco7 = true; });
       let t = Date.now();
       await pg.click('#btnDiscoCorrer');
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.total > 0 && f.hechos === f.total && f.resumen && f.resumen.firma === f.firma; }, null, 300000);
@@ -249,6 +255,39 @@ async function main() {
       control('con todo mirado aparece el recuadro, con «Leer los documentos»', await pg.$eval('#discoDocs', e => !e.classList.contains('oculto') && e.offsetHeight > 0)
         && (await pg.$eval('#btnDocsCorrer', b => b.textContent)) === 'Leer los documentos' && f.documentos && f.documentos.hechos === 0, f.documentos && JSON.stringify({ base: f.documentos.base, hechos: f.documentos.hechos }));
       await captura(pg, 'caja_disco_antes_1360_claro', '#cajaDisco');
+
+      // 2b. El dominio de la resolución (disco-8) de lo mirado con disco-7: «Seguir» no vuelve a mirar ningún expediente
+      // entero; vuelve a abrir solo las páginas de la resolución leída entera (en las carpetas de caras, solo esos archivos).
+      const reg7 = Object.values(regs).filter(r => r.estado === 'ok' && r.resolucion && r.resolucion.lectura === 'completa');
+      f = await foto(pg);
+      const est7 = await pg.evaluate(() => ({ boton: document.getElementById('btnDiscoCorrer').textContent, linea: (document.getElementById('discoDominio') || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim() }));
+      control('lo mirado con disco-7: nada para volver a mirar entero; el panel dice cuántas resoluciones para leer el dominio, y el botón dice «Seguir»',
+        reg7.length > 1 && f.hechos === f.total && !f.reglasViejas && f.dominioFaltan === reg7.length && est7.boton === 'Seguir' && est7.linea === `· ${reg7.length} resoluciones para leer el dominio (solo sus páginas)`,
+        `${reg7.length} leídas enteras · ${JSON.stringify({ faltan: f.dominioFaltan, viejas: f.reglasViejas })} · ${est7.boton} · ${est7.linea}`);
+      const mandadosAntes = await pg.evaluate(() => window.__mandados);
+      await pg.evaluate(() => { window.__comoDisco7 = false; });
+      t = Date.now();
+      await pg.click('#btnDiscoCorrer');
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !f.dominioFaltan && f.resumen && f.resumen.firma === f.firma; }, null, 120000);
+      const relojDominio = Date.now() - t;
+      const dm = await pg.evaluate(() => window.__dominioMandados), d7 = await pg.evaluate(() => ({ mandados: window.__mandados, regs: window.__registros, orig: window.__dominioOriginal }));
+      const porRuta7 = new Map(reg7.map(r => [r.ruta, r])), sobran = dm.filter(x => !porRuta7.has(x.ruta));
+      // De una carpeta de caras, un archivo por página de la resolución; de un PDF solo (o una carpeta de un archivo), ese.
+      const malArch = dm.filter(x => { const r = porRuta7.get(x.ruta); return !r || x.archivos.some(n => !/\.pdf$/i.test(n))
+        || (x.todos ? x.archivos.length !== r.archivos : x.archivos.length > Math.min(x.necesarias, r.carpeta ? r.archivos : 1) || !x.archivos.length); });
+      const enviados = dm.reduce((n, x) => n + x.archivos.length, 0), deEsas = reg7.reduce((n, r) => n + (r.carpeta ? r.archivos : 1), 0);
+      control('«Seguir»: ningún expediente se vuelve a mirar entero; al proceso van solo los archivos con las páginas de la resolución (la carpeta con una cara dañada, entera)',
+        d7.mandados === mandadosAntes && dm.length === reg7.length && new Set(dm.map(x => x.ruta)).size === dm.length && !sobran.length && !malArch.length && enviados < deEsas / 3,
+        `${dm.length} de ${reg7.length} · ${enviados} archivos de ${deEsas} · enteros: ${d7.mandados - mandadosAntes} · ${relojDominio} ms · mal: ${JSON.stringify(malArch.slice(0, 2).map(x => [x.ruta, x.archivos.length, x.necesarias, x.todos, (porRuta7.get(x.ruta) || {}).archivos]))}`);
+      const distintos = reg7.filter(r => { const n = d7.regs[r.ruta]; return !n || n.v !== 'disco-7' || JSON.stringify(n.resolucion.dominio) !== JSON.stringify(d7.orig[r.ruta]); });
+      const conMat = reg7.filter(r => d7.orig[r.ruta] && d7.orig[r.ruta].matriculas.length && d7.orig[r.ruta].afectacion).length;
+      control('el dominio de cada una es el mismo que da mirarlo de nuevo con disco-8, y el registro conserva su versión (los documentos no se vuelven a leer por eso)',
+        !distintos.length && conMat > 0, `distintos: ${distintos.length} · con matrícula y afectación: ${conMat}`);
+      f = await foto(pg);
+      const t18 = f.resumen && f.resumen.texto ? f.resumen.texto.slice(f.resumen.texto.indexOf('\n18. ')) : '';
+      control('el resumen suma el punto 18 (solo cifras, sin nada por leer) y pasa el control con los titulares guardados',
+        f.resumen.ok && /^\n18\. Dominio en la resolución leída por texto/.test(t18) && t18.includes(`- Resoluciones leídas enteras por texto: ${reg7.length} · con el dominio leído: ${reg7.length}\n`) && D.controlResumen(f.resumen.texto).ok,
+        t18.split('\n').slice(2, 5).join(' | '));
       // Antes de leer los documentos, la ficha: el índice ya tiene lo del diagnóstico (la resolución, las páginas en blanco),
       // y una línea dice que los documentos todavía no se leyeron por texto.
       await abrirFicha(pg, man.archivos[0].expediente);

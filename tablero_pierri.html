@@ -1511,7 +1511,7 @@ svg.ico.s{width:14px;height:14px;vertical-align:-2px}
 #filas .ficha-req .rq-a_revisar{background:var(--borde-tinte);color:var(--borde-texto)}
 #filas .ficha-req .rq-sin_dato{background:color-mix(in srgb,var(--texto2) 14%,transparent);color:var(--texto2)}
 #filas .ficha-req .rq-aviso{margin:0 0 10px;font-size:12.5px;line-height:1.5;color:var(--texto2)}
-#filas .ficha-req .rq-uest{display:flex;align-items:center;gap:6px;margin:0 0 10px}
+#filas .ficha-req .rq-uest,#filas .ficha-req .rq-tit{display:flex;align-items:center;gap:6px;margin:0 0 10px}
 #filas .ficha-req .fd-estado{margin:0 0 10px}
 #filas .ficha-req .fd-visor{margin:0 0 12px;display:flex;flex-direction:column;gap:8px}
 #filas .ficha-req .fd-visor.oculto{display:none}
@@ -2014,6 +2014,7 @@ details.con-cuidado .acciones{margin-top:12px}
           <div class="caja-f caja-res" id="masFiltros">
             <div class="grupo"><label for="fRes">Resolución</label><select id="fRes" title="Con resolución: leída, o registrada en la planilla de trámites o en el inventario. Sin resolución: no la registran ni la planilla ni el inventario"><option value="">Con o sin</option><option value="CON_RESOLUCION">Con resolución</option><option value="SIN_RESOLUCION">Sin resolución</option></select></div>
             <div class="grupo"><label for="fTram">Trámite en la UEST</label><select id="fTram" title="El estado del trámite en la UEST, según la planilla de trámites, la resolución leída o el disco: es contexto, no saca a nadie de las cifras"><option value="">Cualquiera</option><option value="EMPLAZADO" hidden>Emplazado, sin respuesta</option><option value="SUSPENDIDO" hidden>Suspendido</option><option value="DESESTIMADO" hidden>Desestimado</option><option value="CANCELADO" hidden>Cancelado</option><option value="ANULADO" hidden>Anulado</option><option value="ARCHIVADO" hidden>Archivado</option><option value="ANULADO_ARCHIVADO" hidden>Anulado o archivado</option><option value="CUALQUIERA" hidden>Con algún estado</option></select></div>
+            <div class="grupo oculto" id="grupoAfe"><label for="fAfe">Afectación</label><select id="fAfe" title="Según la resolución leída (cargada o del disco de SIPO)"><option value="">Cualquiera</option><option value="TOTAL">Total</option><option value="PARCIAL">Parcial</option><option value="SIN_DATO">Sin dato</option></select></div>
             <div class="grupo oculto" id="grupoPvd"><label for="fPvd">Planilla contra el disco</label><select id="fPvd" title="La resolución leída por texto en el disco, sin controlar, contra la estimación de la planilla, con el criterio configurado"><option value="">Cualquiera</option><option value="CAMBIA">Cambia el resultado</option><option value="PL_ELEGIBLE">La planilla, elegible; el disco, no</option><option value="PL_NO_ELEGIBLE">La planilla, no elegible; el disco, sí</option></select></div>
             <div class="grupo"><label for="fInsc">Registro</label><select id="fInsc"><option value="">Cualquiera</option><option value="INSCRIPTA">Inscripta</option><option value="TRABADA">Provisoria u observada</option><option value="NO_FIGURA_EN_PADRON">No figura en el Padrón</option><option value="AMBIGUO">Ambigua</option><option value="SIN_RESOLUCION">Sin resolución según la planilla</option><option value="SIN">Sin cruzar</option></select></div>
             <div class="anios-f"><div class="grupo"><label for="fAnioD">Resolución: desde</label><select id="fAnioD"><option value="">—</option></select></div>
@@ -3305,7 +3306,7 @@ function navReemplazar(v){
 const DIR = { lista: false };   // la dirección se reescribe recién después de la primera pantalla (la inicial la lee ir())
 // La planilla contra el disco (ver pintarPvd): lo que devolvió pierri_web.js y, por expediente, de qué lado cambia.
 const PVD_T = { datos: null, mapa: new Map(), tarea: 0, cargado: false, espera: null };
-const DIR_SEL = [['dep', 'fDep'], ['loc', 'fLoc'], ['sec', 'fSec'], ['reg', 'fInsc'], ['desde', 'fAnioD'], ['hasta', 'fAnioH'], ['tram', 'fTram'], ['pvd', 'fPvd']];
+const DIR_SEL = [['dep', 'fDep'], ['loc', 'fLoc'], ['sec', 'fSec'], ['reg', 'fInsc'], ['desde', 'fAnioD'], ['hasta', 'fAnioH'], ['tram', 'fTram'], ['afe', 'fAfe'], ['pvd', 'fPvd']];
 const DIR_ORDEN = ['expediente', 'rogante', 'posee_desde', 'clasif', 'localidad', 'manzana', 'fuente', 'cargado', 'paso'];
 /** La dirección de una pantalla: «#resumen», o «#expedientes?…» con los filtros puestos. */
 function hashDe(v){
@@ -3335,7 +3336,7 @@ function filtrosDeDireccion(t){
   // Cada lugar se busca entre las opciones que dejó el anterior (departamento › localidad › sección), también sin tildes
   // ni mayúsculas («RIO CUARTO» encuentra «RÍO CUARTO»). Lo que no está se pone igual (un enlace de antes de una carga).
   for(const [k, id] of DIR_SEL){ const x = q.get(k), s = $(id); if(!x || !s) continue;
-    const fijo = id === 'fInsc' || id === 'fTram' || id === 'fPvd';
+    const fijo = id === 'fInsc' || id === 'fTram' || id === 'fAfe' || id === 'fPvd';
     if(registros.length && !fijo) poblarFiltros();
     const op = [...s.options].find(o => o.value === x) || [...s.options].find(o => o.value && P.normalizarTexto(o.value) === P.normalizarTexto(x));
     if(op) s.value = op.value; else if(!fijo){ s.add(new Option(x, x)); s.value = x; } }   // el Registro y el Trámite tienen sus opciones fijas
@@ -3931,7 +3932,7 @@ function pintarDisco(f){
   // corre: el diagnóstico en marcha; la lectura de los documentos usa el mismo candado (ocupa el panel) y tiene su recuadro.
   const est = f.estado, enMarcha = est === 'trabajando' || est === 'pausando', corre = enMarcha && f.que !== 'docs', correDocs = enMarcha && f.que === 'docs', otra = est === 'otra_llave';
   const resumiendo = !!(f.avance && f.avance.que === 'resumen'), ocupado = enMarcha || est === 'listando' || est === 'abriendo' || resumiendo;
-  const completo = f.total != null && f.total > 0 && f.hechos >= f.total;
+  const completo = f.total != null && f.total > 0 && f.hechos >= f.total && !f.dominioFaltan;
   $('discoSub').textContent = 'Diagnóstico gratis · ' + (f.mirados ? `${miles(f.mirados)} ${f.mirados === 1 ? 'expediente mirado' : 'expedientes mirados'}` : 'nada mirado todavía');
   // ── Paso 1: la carpeta (y el listado de SIPO, que es opcional) ──
   $('discoCarpeta').innerHTML = f.carpeta
@@ -4021,7 +4022,9 @@ function pintarDisco(f){
       + (f.paginas ? `<span class="da-pag"><span class="da-sep"> · </span>${miles(f.paginas)} ${f.paginas === 1 ? 'página' : 'páginas'}</span>` : '')
       + (falta ? `<span class="da-falta"><span class="da-sep"> · </span>${esc(falta)}</span>` : '')
       // Lo mirado con reglas anteriores que las nuevas cambian (solo esos se vuelven a mirar, con «Seguir»).
-      + (!corre && f.reglasViejas ? `<span class="da-falta"><span class="da-sep"> · </span>${miles(f.reglasViejas)} para volver a mirar con las reglas nuevas</span>` : '');
+      + (!corre && f.reglasViejas ? `<span class="da-falta"><span class="da-sep"> · </span>${miles(f.reglasViejas)} para volver a mirar con las reglas nuevas</span>` : '')
+      // Lo mirado antes de disco-8 con la resolución leída entera: «Seguir» vuelve a abrir solo las páginas de la resolución.
+      + (f.dominioFaltan ? `<span class="da-falta" id="discoDominio"><span class="da-sep"> · </span>${plural(f.dominioFaltan, 'resolución', 'resoluciones')} para leer el dominio (solo sus páginas)</span>` : '');
   }
   $('discoEstado').innerHTML = html;
   $('discoRot').textContent = f.total == null ? (f.carpeta ? 'Expedientes mirados' : 'Primero, elegí la carpeta del disco (paso 1)') : f.modo === 'muestra' ? 'Expedientes mirados de la muestra rápida' : 'Expedientes mirados de todo el disco';
@@ -5091,7 +5094,7 @@ const eligLista = (e = F.elig) => !e || e === 'TODOS' ? [] : String(e).split(','
 const unirElig = l => { const a = ORDEN_ELIG.filter(x => l.includes(x)); return a.length ? a.join(',') : 'TODOS'; };
 /** El nombre de lo elegido en Resultado, para el título de la lista y el panel: «elegibles o en el borde». t: [singular, plural] de cada uno. */
 const nombreElig = (t, e = F.elig) => { const l = eligLista(e).map(x => t[x]).filter(Boolean); return l.length ? [l.map(x => x[0]).join(' o '), l.map(x => x[1]).join(' o ')] : null; };
-const IDS_FILTRO = ['fDep','fLoc','fSec','fInsc','fAnioD','fAnioH','fTram','fPvd'];
+const IDS_FILTRO = ['fDep','fLoc','fSec','fInsc','fAnioD','fAnioH','fTram','fAfe','fPvd'];
 const CHIPS = '#filtros .chip[data-f]';
 function marcarChips(){
   document.querySelectorAll(CHIPS).forEach(x => { const f = x.dataset.f, g = GRUPO_DE[f];
@@ -5118,6 +5121,7 @@ function etiquetasPuestas(){
   if($('fSec').value) et.push(['fSec', 'Sección catastral: ' + sel('fSec')]);
   if($('fInsc').value) et.push(['fInsc', 'Registro: ' + sel('fInsc').toLowerCase()]);
   if($('fTram').value) et.push(['fTram', 'En la UEST: ' + sel('fTram').toLowerCase()]);
+  if($('fAfe').value) et.push(['fAfe', 'Afectación: ' + sel('fAfe').toLowerCase()]);
   if($('fPvd').value && puedeDocsFicha()) et.push(['fPvd', 'Planilla contra el disco: ' + sel('fPvd').toLowerCase()]);
   if($('fAnioD').value || $('fAnioH').value) et.push(['anios', 'Resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…')]);
   if($('fSinUbicar').checked) et.push(['fSinUbicar', 'No están en el mapa']);
@@ -5146,7 +5150,7 @@ $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[da
   else if(q === 'fLoc'){ $('fLoc').value = ''; $('fSec').value = ''; }
   else if(q === 'anios'){ $('fAnioD').value = ''; $('fAnioH').value = ''; }
   else if(q === 'fSinUbicar') $('fSinUbicar').checked = false;
-  else if(q === 'fSec' || q === 'fInsc' || q === 'fTram' || q === 'fPvd') $(q).value = '';
+  else if(q === 'fSec' || q === 'fInsc' || q === 'fTram' || q === 'fAfe' || q === 'fPvd') $(q).value = '';
   else F[q] = null;
   marcarChips(); filtrar(); });
 function ponerFiltro(f){
@@ -5225,7 +5229,7 @@ function poblarFiltros(){
 let esperaBusqueda = null;
 $('buscar').addEventListener('input', () => { guardados = null; clearTimeout(esperaBusqueda); esperaBusqueda = setTimeout(() => { pagina = 0; pintarFiltrado(); }, 200); });
 /** Lo que hay elegido en los desplegables y el buscador, leído una sola vez por dibujo (no en cada una de las filas). */
-function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec: $('fSec').value, insc: $('fInsc').value, tram: $('fTram').value, sinUbic: $('fSinUbicar').checked,
+function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec: $('fSec').value, insc: $('fInsc').value, tram: $('fTram').value, afe: $('fAfe').value, sinUbic: $('fSinUbicar').checked,
   pvd: puedeDocsFicha() ? $('fPvd').value : '',
   aD: Number($('fAnioD').value), aH: Number($('fAnioH').value), q: palabrasBusca($('buscar').value) }; }
 /**
@@ -5282,6 +5286,8 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
   // El documento que va con la estimación no entra: lo trae su expediente, así la lista cierra con «Estado en la UEST».
   if(fv.tram){ if(d.sigue_estimada) return false; const e = estadoUEST(d); if(fv.tram === 'CUALQUIERA' ? !e : fv.tram === 'ANULADO_ARCHIVADO' ? e !== 'ANULADO' && e !== 'ARCHIVADO' : e !== fv.tram) return false; }
   if(fv.insc && estadoInsc(d) !== fv.insc) return false;
+  // Afectación (total, parcial o sin dato): de la resolución leída, cargada o del disco. Un dato, no saca a nadie de las cifras.
+  if(fv.afe){ const a = afectacionDe(r); if(fv.afe === 'SIN_DATO' ? !!a : !a || a.valor !== fv.afe.toLowerCase()) return false; }
   if(fv.pvd && !pasaPvd(d, fv.pvd)) return false;   // la planilla contra el disco: los que cambian de lado del corte
   const ar = Number(d.resolucion_anio);
   if(fv.aD && !(ar >= fv.aD)) return false;
@@ -5331,6 +5337,8 @@ function pintarFiltrado(){
   // "Resolución" (con o sin) es de la planilla: sin ella (el kit, el modo suelto) todo es una resolución, y no aparece.
   $('fRes').closest('.grupo').classList.toggle('oculto', !hayPlan && !F.res);
   $('fTram').closest('.grupo').classList.toggle('oculto', !hayUEST && !tv);
+  // «Afectación»: con alguna resolución leída que la dice (o puesto).
+  $('grupoAfe').classList.toggle('oculto', !$('fAfe').value && !registros.some(afectacionDe));
   // «Planilla contra el disco»: solo el administrador en la web, con algo que cambia (o puesto).
   $('grupoPvd').classList.toggle('oculto', !puedeDocsFicha() || !((PVD_T.datos && PVD_T.datos.cambian.length) || $('fPvd').value));
   if(fv.pvd && !PVD_T.cargado) pedirPvd();
@@ -5574,7 +5582,32 @@ function datoP(valor, src){
 }
 const datoF = (valor, src) => { const p = datoP(valor, src); return p.b + p.c; };
 /** El ícono de cada renglón de los datos (los de «Más datos» van sin). */
-const ICO_DATO = { Resolución: 'resol', Iniciador: 'persona', Iniciadores: 'persona', 'Trámite en la UEST': 'tramite', Inmueble: 'catastro', Cuenta: 'cuenta', Matrícula: 'matricula', Parcela: 'parcela' };
+const ICO_DATO = { Resolución: 'resol', Iniciador: 'persona', Iniciadores: 'persona', 'Trámite en la UEST': 'tramite', Inmueble: 'catastro', Cuenta: 'cuenta', Matrícula: 'matricula', Afectación: 'sup', Parcela: 'parcela' };
+/** De dónde sale el dominio leído en el disco de SIPO (d.dominio_disco): «disco de SIPO, resolución, pág. 12». */
+function fuenteDominioDisco(dd){
+  const pg = dd.global != null ? 'pág. ' + miles(dd.global + 1) : dd.desde === dd.hasta ? 'pág. ' + miles(dd.desde + 1) : `págs. ${miles(dd.desde + 1)} a ${miles(dd.hasta + 1)}`;
+  return fuenteTag('disco de SIPO, resolución, ' + pg, 'leída por texto, sin controlar');
+}
+/**
+ * La afectación del inmueble inscripto (total o parcial): de la resolución leída cargada y, si no la dice (o el resultado es
+ * la estimación), del disco de SIPO. { valor: 'total'|'parcial', fuente, dd } o null. Es un dato: no concluye nada.
+ */
+function afectacionDe(r){
+  const d = r.derivado;
+  if(!deLaPlanilla(r)){
+    const dom = (r.extraido || {}).dominio || {}, af = (Array.isArray(dom.afectados) ? dom.afectados.filter(a => a && (a.matricula || a.cuenta)) : [])[0] || (dom.matricula || dom.cuenta ? dom : null);
+    if(af && (af.afectacion === 'total' || af.afectacion === 'parcial')) return { valor: af.afectacion, fuente: fuenteResolucion(r), dd: null };
+  }
+  const dd = d.dominio_disco;
+  return dd && (dd.afectacion === 'total' || dd.afectacion === 'parcial') ? { valor: dd.afectacion, fuente: fuenteDominioDisco(dd), dd } : null;
+}
+/** El titular registral: de la resolución leída cargada o, en lo estimado, del disco de SIPO. { titulares, matriculas, fuente, dd } o null. */
+function titularDe(r){
+  const d = r.derivado, est = deLaPlanilla(r);
+  if(!est && d.titulares_registrales) return { titulares: d.titulares_registrales, matriculas: (d.matriculas || []).join(', '), fuente: fuenteResolucion(r), dd: null };
+  const dd = est ? d.dominio_disco : null;
+  return dd && dd.titulares.length ? { titulares: dd.titulares.join(' | '), matriculas: dd.matriculas.join(', '), fuente: fuenteDominioDisco(dd), dd } : null;
+}
 /**
  * Los datos del expediente, a la vista: la resolución, el inmueble, la cuenta, la matrícula y la parcela de Catastro (lo
  * que no hay dice «sin dato»), y lo que hay que revisar. Cada valor lleva su fuente al tocarlo. Si dos fuentes se
@@ -5620,8 +5653,14 @@ function datosFicha(r){
   const depto = g.dep_nombre ? 'Departamento ' + depLindo(g.dep_nombre) : '', inm = trozos([donde, sup, depto]);
   filas.push(inm ? fila('Inmueble', esc(inm), [(pd.domicilio || pd.barrio || pd.localidad) && (est ? PL : RES), deCat && CAT]) : sinDato('Inmueble'));
   // La cuenta: la de la planilla o la de la resolución.
-  filas.push(g.cuenta_normalizada ? fila('Cuenta', esc(g.cuenta_normalizada), est ? PL : RES, '', v && rojo(v.cuenta_coincide) ? noCoincide('el inventario') : '') : sinDato('Cuenta'));
-  filas.push((d.matriculas || []).length || d.titulares_registrales ? fila('Matrícula', esc(trozos([(d.matriculas || []).join(', '), d.titulares_registrales && 'titular ' + d.titulares_registrales])), RES) : sinDato('Matrícula'));
+  // Lo estimado: si el disco de SIPO tiene la resolución leída entera, su dominio (la cuenta, si la planilla no la trae).
+  const dd = est ? d.dominio_disco : null, DD = dd ? fuenteDominioDisco(dd) : null;
+  filas.push(g.cuenta_normalizada ? fila('Cuenta', esc(g.cuenta_normalizada), est ? PL : RES, '', v && rojo(v.cuenta_coincide) ? noCoincide('el inventario') : '')
+    : dd && dd.cuentas.length ? fila('Cuenta', esc(dd.cuentas.join(', ')), DD) : sinDato('Cuenta'));
+  filas.push((d.matriculas || []).length || d.titulares_registrales ? fila('Matrícula', esc(trozos([(d.matriculas || []).join(', '), d.titulares_registrales && 'titular ' + d.titulares_registrales])), RES)
+    : dd && (dd.matriculas.length || dd.titulares.length) ? fila('Matrícula', esc(trozos([dd.matriculas.join(', '), dd.titulares.length && 'titular ' + dd.titulares.join(' | ')])), DD) : sinDato('Matrícula'));
+  // La afectación (total o parcial), de la resolución leída: el dato, sin concluir nada. Sin dato, no va.
+  { const af = afectacionDe(r); if(af) filas.push(fila('Afectación', esc(mayus1(af.valor)), af.fuente)); }
   // La parcela según Catastro y, si no está en el mapa, por qué (con «Ubicar en Catastro» a quien puede cargar).
   const m = fichaMapa(r);
   if(c.encontrada) filas.push(fila('Parcela', esc(catastroTexto(c)), CAT, '', m.abajo ? '<br>' + m.abajo : ''));
@@ -7301,6 +7340,9 @@ function indiciosRequisitos(r, x){
   if(ed === 'baldía') poner('URBANO_EDIFICADO', 'en_contra', 'Parcela baldía', 'Catastro', 'catastro');
   if(!est && inm.superficie_texto) poner('CARACTERISTICAS_INMUEBLE', 'neutro', `Superficie ${inm.superficie_texto}: sin juzgar si alcanza, lo fija la reglamentación`, fuenteResolucion(r).t, 'resol');
   if(c.encontrada && Number(c.sup_tierra) > 0) poner('CARACTERISTICAS_INMUEBLE', 'neutro', `${miles(c.sup_tierra)} m² de tierra: sin juzgar si alcanza, lo fija la reglamentación`, 'Catastro', 'catastro');
+  // La afectación del inmueble inscripto, de la resolución leída (cargada o del disco): un dato, sin juzgar.
+  { const af = afectacionDe(r), pg = af && af.dd && af.dd.global != null && x && x.mirado ? af.dd.global : null;
+    if(af) poner('CARACTERISTICAS_INMUEBLE', 'neutro', `Afectación ${af.valor} del inmueble inscripto`, af.fuente.t, 'resol', pg != null ? [pg, pg] : null); }
   const i = d.inscripcion, e = i && i.estado;
   if(i && sinResolucionPlanilla(d) && ['INSCRIPTA', 'PROVISORIA', 'OBSERVADA', 'AMBIGUO'].includes(e)) poner('OTROS_INMUEBLES', 'en_contra', 'Sin resolución, el nombre figura en el Padrón: puede ser un homónimo u otro inmueble', 'Padrón del Registro', 'padron');
   else if(e === 'AMBIGUO' && i.confianza !== 'anio_incompatible') poner('OTROS_INMUEBLES', 'en_contra', 'El nombre aparece más de una vez en el Padrón: puede ser un homónimo u otro inmueble', 'Padrón del Registro', 'padron');
@@ -7322,6 +7364,8 @@ function htmlRequisitos(r, x, err){
   const aviso = `<p class="rq-aviso">Indicios para quien revisa: no deciden nada. El resultado sigue siendo el de ${est ? 'la estimación de la planilla' : 'la resolución'}; los demás requisitos se verifican en el trámite. Ley 24.374, arts. 1 y 4 (texto a cotejar con el oficial).</p>`;
   // El estado en la UEST, como contexto (el emplazado va como indicio de la antigüedad).
   const eu = estadoUEST(d), uest = eu && eu !== 'EMPLAZADO' ? `<p class="mini rq-uest">${ico(UEST_ICO[eu] || 'tramite')}En la UEST: ${esc(UEST_NOMBRE[eu])} (contexto) · ${esc(fuentesTexto(fuenteUEST(r)))}</p>` : '';
+  // El titular registral, como contexto: de la resolución leída (o, en lo estimado, del disco de SIPO), con su fuente.
+  const ti = titularDe(r), tit = ti ? `<p class="mini rq-tit">${ico('matricula')}Titular registral: ${esc(ti.titulares)}${ti.matriculas ? ` (matrícula ${esc(ti.matriculas)})` : ''} · ${esc(ti.fuente.t)}</p>` : '';
   const nota = err ? `<p class="mini fd-estado">No se pudo abrir lo leído del disco: ${esc(err)}</p>` : !x ? '<p class="mini fd-estado">Todavía no se miró el disco de SIPO: solo lo que está en Datos.</p>'
     : !x.mirado ? '<p class="mini fd-estado">No está entre lo mirado del disco: solo lo que está en Datos.</p>'
     : !x.partes.some(p => p.docs) ? '<p class="mini fd-estado">Sus documentos todavía no se leyeron por texto.</p>' : !x.conDisco ? '<p class="mini fd-estado">Para ver las páginas hace falta el disco en esta computadora.</p>' : '';
@@ -7330,7 +7374,7 @@ function htmlRequisitos(r, x, err){
     return `<li class="rq-ev rq-ev-${y.sentido}">${ico(ic, 'rq-s', t)}<span class="rq-t">${esc(y.texto)}</span><span class="rq-src">${ico(y.ico, 's')}${esc(y.fuente)}${y.ver ? botonVerPagina(x, y.ver[0], y.ver[1], 'Ver la página', true) : ''}</span></li>`; };
   const fila = q => `<li class="rq" data-req="${q.k}" data-estado="${q.estado}"><span class="rq-ic" aria-hidden="true">${ico(ICO_REQ[q.k])}</span><div class="rq-c"><h4>${esc(q.nombre)}</h4>${sub(q.k)}`
     + (q.indicios.length ? `<ul class="rq-evs">${q.indicios.map(ev).join('')}</ul>` : '') + `</div><span class="rq-est rq-${q.estado}">${esc(PP.ESTADOS_REQUISITO[q.estado])}</span></li>`;
-  return { html: cnt + aviso + uest + nota + '<div class="fd-visor oculto"></div>' + `<ul class="rq-lista">${reqs.map(fila).join('')}</ul>`, revisar: n('a_revisar') };
+  return { html: cnt + aviso + tit + uest + nota + '<div class="fd-visor oculto"></div>' + `<ul class="rq-lista">${reqs.map(fila).join('')}</ul>`, revisar: n('a_revisar') };
 }
 /** Dibuja la pestaña y pone en la pestaña cuántos quedan a revisar. */
 function pintarRequisitos(det, r, x, err){
@@ -7857,23 +7901,30 @@ window.addEventListener('pierri-disco', () => {
  * (PierriDisco.emplazadosDe, en pierri_web.js). Quedan en la memoria de la página y se ponen en d.emplazado (nunca se
  * guardan ni van al respaldo): P.estadoUEST los da por 'EMPLAZADO', contexto (se evalúan igual). Se piden al traer los datos y
  * cuando el disco avisa que cambió, si no está mirando (al terminar avisa de nuevo).
+ * Con ellos, EL DOMINIO DE LA RESOLUCIÓN del disco (disco-8, PierriDisco.dominiosDe): las matrículas, las cuentas, el
+ * titular registral y la afectación de la resolución leída entera por texto, con su página. Van en d.dominio_disco, también
+ * solo en la memoria (lleva un nombre: el titular registral): la ficha, la afectación y Requisitos. No cambia ninguna cifra.
  */
-var EMP_T = { mapa: new Map(), tarea: 0, espera: null, firma: '' };   // var: cargarDesdeServidor puede correr antes de llegar acá
+var EMP_T = { mapa: new Map(), dom: new Map(), tarea: 0, espera: null, firma: '' };   // var: cargarDesdeServidor puede correr antes de llegar acá
 function aplicarEmplazados(){
-  const S = window.PierriSIA, m = EMP_T && EMP_T.mapa;
+  const S = window.PierriSIA, m = EMP_T && EMP_T.mapa, dm = EMP_T && EMP_T.dom;
   for(const r of registros){
-    const d = r.derivado, e = m && m.size && S ? m.get(S.canonExpediente(d.expediente)) : null;
+    const d = r.derivado, k = S && ((m && m.size) || (dm && dm.size)) ? S.canonExpediente(d.expediente) : null;
+    const e = k && m.size ? m.get(k) : null, dd = k && dm.size ? dm.get(k) : null;
     if(e) d.emplazado = e; else if(d.emplazado) delete d.emplazado;
+    if(dd) d.dominio_disco = dd; else if(d.dominio_disco) delete d.dominio_disco;
   }
 }
 async function pedirEmplazados(){
   if(!EMP_T || !puedeDocsFicha() || !discoWeb().emplazados) return;
-  const yo = ++EMP_T.tarea; let l = null;
-  try{ l = await discoWeb().emplazados(); }catch(e){ l = null; }
+  const yo = ++EMP_T.tarea; let l = null, dl = [];
+  try{ l = await discoWeb().emplazados(); if(discoWeb().dominios) dl = await discoWeb().dominios(); }catch(e){ l = null; }
   if(yo !== EMP_T.tarea || !Array.isArray(l)) return;
-  const firma = JSON.stringify(l);
+  const firma = JSON.stringify(l) + '|' + JSON.stringify(dl || []);
   if(firma === EMP_T.firma) return;
   EMP_T.firma = firma; EMP_T.mapa = new Map(l.map(x => [x.expediente, { global: x.global, pagina: x.pagina, ruta: x.ruta }]));
+  EMP_T.dom = new Map((dl || []).map(x => [x.expediente, { matriculas: x.matriculas || [], cuentas: x.cuentas || [], titulares: x.titulares || [], afectacion: x.afectacion || null,
+    global: x.global, desde: x.desde, hasta: x.hasta, ruta: x.ruta }]));
   const antes = estadoFicha();
   aplicarEmplazados(); pintarTodo();
   if(antes) reponerFicha(antes);
@@ -7918,7 +7969,7 @@ const COLUMNAS_EXCEL = [['certeza', 'Certeza'], ['expediente', 'Expediente'], ['
   ['precision', 'Precisión de la fecha'], ['criterio', 'Cómo se fijó la antigüedad'], ['rogante', 'Rogante o iniciador'], ['dni', 'DNI'], ['cuil', 'CUIL'], ['cantidad_rogantes', 'Cantidad de rogantes'],
   ['departamento', 'Departamento'], ['pedania', 'Pedanía'], ['localidad_catastro', 'Localidad según Catastro'], ['localidad_resolucion', 'Localidad según la resolución o la planilla'],
   ['nomenclatura', 'Nomenclatura catastral'], ['manzana_catastro', 'Manzana (Catastro)'], ['parcela_catastro', 'Parcela (Catastro)'], ['manzana_resolucion', 'Manzana según la resolución'],
-  ['ubicacion', 'Ubicación en el mapa'], ['lat', 'Latitud'], ['lon', 'Longitud'], ['cuenta', 'Cuenta'], ['matriculas', 'Matrículas'], ['titulares_registrales', 'Titulares registrales'],
+  ['ubicacion', 'Ubicación en el mapa'], ['lat', 'Latitud'], ['lon', 'Longitud'], ['cuenta', 'Cuenta'], ['matriculas', 'Matrículas'], ['titulares_registrales', 'Titulares registrales'], ['afectacion', 'Afectación'],
   ['superficie_poseida_m2', 'Superficie poseída (m²)'], ['estado_parcela', 'Estado de la parcela (Catastro)'], ['sup_mejoras_parcela', 'Superficie construida (m², Catastro)'], ['valuacion_parcela', 'Valuación (Catastro)'],
   ['inscripcion', 'Registro'], ['resolucion', 'Resolución N°'], ['fecha_resolucion', 'Fecha de la resolución'], ['dudas', 'Con dudas'], ['motivos', 'Motivos de las dudas'],
   ['senales', 'Señales'], ['grupo_domicilio', 'Grupo de domicilio compartido'], ['grupo_matricula', 'Grupo de matrícula compartida'], ['archivo', 'Archivo']];
@@ -7974,6 +8025,8 @@ function planillaExcel(lista){
       clasificacion: d.sigue_estimada ? 'Va con la estimación de su expediente (no se cuenta aparte)' : conEstimado(mayus1(nombreClase(cl(d))), est),
       // El estado en la UEST, con su fuente: contexto, no cambia el resultado.
       estado_uest: estadoUEST(d) ? mayus1(palabraUEST(d)) + ' (' + fuentesTexto(fuenteUEST(r)) + ')' : '',
+      // La afectación (total o parcial) con su fuente: la resolución leída, cargada o del disco de SIPO.
+      afectacion: (a => a ? mayus1(a.valor) + ' (' + a.fuente.t + ')' : '')(afectacionDe(r)),
       // Con o sin resolución, y de dónde sale: la resolución leída o lo que registra la planilla de trámites.
       con_resolucion: !est ? (r.fuente === 'texto_incompleto' ? 'Con resolución (el PDF está cargado, sin leer del todo)' : 'Con resolución (leída)') : planillaContraInventario(r) ? 'Con resolución (la registra el inventario, no la planilla)' : conResolucion(r) ? 'Con resolución (según la planilla)' : 'Sin resolución (según la planilla)',
       posee_desde: fechaExcel(d.posee_desde, d.posee_desde_precision),
@@ -8850,7 +8903,7 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-ver-
   const s = $('fLoc'), v = a.dataset.verLoc; $('fDep').value = ''; $('fSec').value = ''; if(![...s.options].some(o => o.value === v)) s.add(new Option(v, v)); s.value = v;
   ir('expedientes'); pagina = 0; pintarFiltrado(); }); });
 
-$('expJson').addEventListener('click', () => descargar(JSON.stringify({ sistema: 'Relevamiento Ley Pierri', autor: 'Baltasar Corna Fantin', organismo: 'Escribanía General de Gobierno de Córdoba', fecha: new Date().toISOString(), origen: origenNombre, config: config(), resumen: resumenSrv, resultados: registros }, (k, v) => k === 'emplazado' ? undefined : v, 1), 'relevamiento_ley_pierri.json', 'application/json'));
+$('expJson').addEventListener('click', () => descargar(JSON.stringify({ sistema: 'Relevamiento Ley Pierri', autor: 'Baltasar Corna Fantin', organismo: 'Escribanía General de Gobierno de Córdoba', fecha: new Date().toISOString(), origen: origenNombre, config: config(), resumen: resumenSrv, resultados: registros }, (k, v) => k === 'emplazado' || k === 'dominio_disco' ? undefined : v, 1), 'relevamiento_ley_pierri.json', 'application/json'));
 /**
  * El .kml para Google Maps baja lo mismo que dibuja el mapa (con la parcela). Cada punto lleva el color del resultado,
  * más claro si incluye estimados o un PDF sin leer, y la certeza en el nombre: "estimado", "incluye estimados", "PDF sin
@@ -8861,7 +8914,7 @@ $('expKml').addEventListener('click', () => {
   const x = s => String(s == null ? '' : s).replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
   const CERT_KML = { estimado: 'estimado con la planilla', sinLeer: 'PDF sin leer', leido: 'leído', controlado: 'controlado' };
   const marcas = Array.from(grupos.entries()).map(([k, rs]) => { const [lat, lon] = k.split(','), ds = rs.map(r => r.derivado);
-    const desc = rs.map(r => { const d = r.derivado, c = marcaDe(r); return `${d.expediente} — ${d.rogante_principal || ''} — ${mayus1(nombreClase(cl(d)))}${c === 'estimado' ? ' (estimado con la planilla de trámites, sin la resolución leída)' : c === 'controlado' ? ' (resolución leída y controlada)' : c === 'sinLeer' ? ' (PDF sin leer)' : ' (resolución leída)'} — posee desde ${fechaExcel(d.posee_desde, d.posee_desde_precision) || '?'}${estadoUEST(d) ? ` — Estado en la UEST: ${palabraUEST(d)} (${fuentesTexto(fuenteUEST(r))})` : ''}`; }).join('\n');
+    const desc = rs.map(r => { const d = r.derivado, c = marcaDe(r); return `${d.expediente} — ${d.rogante_principal || ''} — ${mayus1(nombreClase(cl(d)))}${c === 'estimado' ? ' (estimado con la planilla de trámites, sin la resolución leída)' : c === 'controlado' ? ' (resolución leída y controlada)' : c === 'sinLeer' ? ' (PDF sin leer)' : ' (resolución leída)'} — posee desde ${fechaExcel(d.posee_desde, d.posee_desde_precision) || '?'}${estadoUEST(d) ? ` — Estado en la UEST: ${palabraUEST(d)} (${fuentesTexto(fuenteUEST(r))})` : ''}${(a => a ? ` — Afectación: ${a.valor} (${a.fuente.t})` : '')(afectacionDe(r))}`; }).join('\n');
     const cert = certezaPunto(rs), nEst = rs.filter(deLaPlanilla).length, cual = nEst && nEst < rs.length ? 'incluye estimados' : CERT_KML[cert];
     return `<Placemark><name>${x([loc(ds[0]), mz(ds[0])].filter(Boolean).join(' ') + ' (' + ds.length + ') · ' + cual)}</name><description>${x(desc)}</description><styleUrl>#${colorDe(ds.map(cl))}${cert === 'estimado' || cert === 'sinLeer' ? '-est' : cert === 'controlado' ? '-ctrl' : ''}</styleUrl><Point><coordinates>${lon},${lat},0</coordinates></Point></Placemark>`; }).join('\n');
   // Los colores del mapa, en el orden de KML (aabbggrr): leído el color, controlado el oscuro y lo que incluye estimados, translúcido.
