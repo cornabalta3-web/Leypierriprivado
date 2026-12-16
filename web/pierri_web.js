@@ -1950,12 +1950,20 @@
     dbDocs: null,           // la base «pierri_disco_docs»
     cambios: 0,             // sube con cada cosa guardada: lo que se calcula sobre todo lo mirado se recalcula solo si cambió
   };
-  /** Lo calculado sobre todo lo mirado (35.007 expedientes), una vez por cambio: el panel se dibuja hasta cuatro veces por segundo. */
+  /**
+   * Lo calculado sobre todo lo mirado (35.007 expedientes), una vez por cambio: el panel se dibuja hasta cuatro veces por
+   * segundo. Durante una corrida cada expediente guardado es un cambio: para dibujar el panel (fotoDisco, DISCO.enFoto), si
+   * la cuenta tarda (más de FOTO_LENTA_MS: con el disco entero, cientos), vale la hecha hace menos de FOTO_VIVA_MS; lo demás
+   * (el resumen, la revisión, la corrida misma) se calcula siempre al día. Sin esto, con el disco entero, recorrer todo lo
+   * mirado varias veces por cada expediente guardado trababa la página.
+   */
+  const FOTO_VIVA_MS = 2000, FOTO_LENTA_MS = 15;
   function memoDisco(nombre, fn) {
     const a = DISCO.ajustes, m = DISCO._memo || (DISCO._memo = {}), x = m[nombre];
-    if (x && x.k === DISCO.cambios && x.a === a.archivos && x.c === a.carpetas && x.p === a.preferencias && x.r === DISCO.registros && x.d === DISCO.docs) return x.v;
-    const v = fn();
-    m[nombre] = { k: DISCO.cambios, a: a.archivos, c: a.carpetas, p: a.preferencias, r: DISCO.registros, d: DISCO.docs, v };
+    if (x && x.a === a.archivos && x.c === a.carpetas && x.p === a.preferencias && x.r === DISCO.registros && x.d === DISCO.docs
+      && (x.k === DISCO.cambios || (DISCO.enFoto && DISCO.corrida && x.ms > FOTO_LENTA_MS && performance.now() - x.t < FOTO_VIVA_MS))) return x.v;
+    const t = performance.now(), v = fn(), ms = performance.now() - t;
+    m[nombre] = { k: DISCO.cambios, a: a.archivos, c: a.carpetas, p: a.preferencias, r: DISCO.registros, d: DISCO.docs, t, ms, v };
     return v;
   }
   // También mientras lee el piloto con IA (PIL.corrida, ver «El piloto»): una sola cosa a la vez con el disco.
@@ -2015,46 +2023,58 @@
   const procesosRapido = () => Math.max(1, Math.min((Number(navigator.hardwareConcurrency) || 2) - 1, PROCESOS_MAXIMOS));
   /** Lo que el Tablero necesita para dibujar el panel. Las rutas van solo en la lista de problemas. */
   function fotoDisco() {
+    DISCO.enFoto = true;
+    try { return fotoDiscoAhora(); } finally { DISCO.enFoto = false; }
+  }
+  /** Lo que sale de recorrer todo lo mirado: una vez por cambio (y en una corrida, como mucho cada FOTO_VIVA_MS). */
+  function cuentasFoto(objetivo, pdfs) {
+    return memoDisco('cuentasFoto', () => {
+      let hechos = 0;
+      if (objetivo) for (const x of objetivo) if (window.PierriDisco.yaMirado(DISCO.registros.get(x.ruta), x)) hechos++;
+      const lista = [];
+      let problemas = 0, paginas = 0, reglasViejas = 0;
+      const medidos = [];
+      for (const r of DISCO.registros.values()) {
+        if (r.estado === 'ok') {
+          paginas += r.paginas || 0;
+          // Mirado con reglas anteriores que lo cambian (PierriDisco.vigente): «Seguir» lo vuelve a mirar.
+          if (!window.PierriDisco.vigente(r)) reglasViejas++;
+          if (r.ms && r.ms.total > 0) medidos.push(r);
+          // Una carpeta de páginas con algún archivo que no se pudo abrir: se miró sin esas páginas, y se avisa.
+          if (r.archivos_mal) {
+            const n = Object.values(r.archivos_mal).reduce((a, b) => a + b, 0);
+            problemas++;
+            if (lista.length < MOSTRAR_PROBLEMAS) lista.push({ ruta: r.ruta, que: `${n === 1 ? 'un archivo no se pudo abrir' : `${miles(n)} archivos no se pudieron abrir`} (dañado, vacío o con contraseña): se miró sin esas páginas` });
+          }
+          continue;
+        }
+        problemas++;
+        if (lista.length < MOSTRAR_PROBLEMAS) lista.push({ ruta: r.ruta, que: PROBLEMAS_DISCO[r.estado === 'falla' && r.lectura ? 'lectura' : r.estado] || PROBLEMAS_DISCO.falla });
+      }
+      // Lo que tarda cada archivo, con los procesos con que se midió (con «Rápido», cada uno tarda más pero van varios a la vez).
+      // Con la muestra rápida mirada entera, con ella sola: es al azar. Si no, con lo mirado, que en el orden de las carpetas
+      // no es una muestra (alAzar false): el panel lo dice, como el resumen.
+      let tp = null, alAzar = false;
+      if (pdfs && pdfs.length) {
+        const m = muestraDe(pdfs), enMuestra = pdfs.filter(x => m.has(x.ruta));
+        if (enMuestra.length && enMuestra.every(intentadoDisco)) {
+          const t = window.PierriDisco.tiempoPorArchivo(medidos.filter(r => m.has(r.ruta)), 1);
+          if (t.cuantos >= 20) { tp = t; alAzar = true; }
+        }
+      }
+      if (!tp) tp = window.PierriDisco.tiempoPorArchivo(medidos, 1);
+      return { hechos, lista, problemas, paginas, reglasViejas, tp, alAzar };
+    });
+  }
+  function fotoDiscoAhora() {
     const a = DISCO.ajustes, c = DISCO.corrida, pref = a.preferencias || {}, modo = pref.modo === 'todo' ? 'todo' : 'muestra';
     const objetivo = objetivoDisco(modo), pdfs = unidadesListadas(), cuenta = cuentaListada();
-    let hechos = 0;
-    if (objetivo) for (const x of objetivo) if (window.PierriDisco.yaMirado(DISCO.registros.get(x.ruta), x)) hechos++;
-    const lista = [];
-    let problemas = 0, paginas = 0, reglasViejas = 0;
-    const medidos = [];
-    for (const r of DISCO.registros.values()) {
-      if (r.estado === 'ok') {
-        paginas += r.paginas || 0;
-        // Mirado con reglas anteriores que lo cambian (PierriDisco.vigente): «Seguir» lo vuelve a mirar.
-        if (!window.PierriDisco.vigente(r)) reglasViejas++;
-        if (r.ms && r.ms.total > 0) medidos.push(r);
-        // Una carpeta de páginas con algún archivo que no se pudo abrir: se miró sin esas páginas, y se avisa.
-        if (r.archivos_mal) {
-          const n = Object.values(r.archivos_mal).reduce((a, b) => a + b, 0);
-          problemas++;
-          if (lista.length < MOSTRAR_PROBLEMAS) lista.push({ ruta: r.ruta, que: `${n === 1 ? 'un archivo no se pudo abrir' : `${miles(n)} archivos no se pudieron abrir`} (dañado, vacío o con contraseña): se miró sin esas páginas` });
-        }
-        continue;
-      }
-      problemas++;
-      if (lista.length < MOSTRAR_PROBLEMAS) lista.push({ ruta: r.ruta, que: PROBLEMAS_DISCO[r.estado === 'falla' && r.lectura ? 'lectura' : r.estado] || PROBLEMAS_DISCO.falla });
-    }
+    const k = cuentasFoto(objetivo, pdfs), { hechos, paginas, reglasViejas, tp, alAzar } = k, lista = k.lista.slice();
+    let problemas = k.problemas;
     if (c && !c.docs) for (const it of c.reintentos.concat(c.leerAlFinal)) {
       if (it.lectura) { problemas++; if (lista.length < MOSTRAR_PROBLEMAS) lista.push({ ruta: it.ruta, que: PROBLEMAS_DISCO.pendiente }); }
     }
     lista.sort((x, y) => ordenRutas(x.ruta, y.ruta));
-    // Lo que tarda cada archivo, con los procesos con que se midió (con «Rápido», cada uno tarda más pero van varios a la vez).
-    // Con la muestra rápida mirada entera, con ella sola: es al azar. Si no, con lo mirado, que en el orden de las carpetas
-    // no es una muestra (alAzar false): el panel lo dice, como el resumen.
-    let tp = null, alAzar = false;
-    if (pdfs && pdfs.length) {
-      const m = muestraDe(pdfs), enMuestra = pdfs.filter(x => m.has(x.ruta));
-      if (enMuestra.length && enMuestra.every(intentadoDisco)) {
-        const t = window.PierriDisco.tiempoPorArchivo(medidos.filter(r => m.has(r.ruta)), 1);
-        if (t.cuantos >= 20) { tp = t; alAzar = true; }
-      }
-    }
-    if (!tp) tp = window.PierriDisco.tiempoPorArchivo(medidos, 1);
     let faltaMs = null;
     // Lo que falta, a la velocidad de esta corrida (con todos sus procesos): desde el tercer archivo.
     if (c && !c.docs && c.hechos >= 3 && objetivo) faltaMs = (performance.now() - c.inicio) / c.hechos * Math.max(0, objetivo.length - hechos);
@@ -2067,6 +2087,7 @@
       archivos: cuenta ? cuenta.archivos : null, pdfs: cuenta ? cuenta.pdfs : null, expedientes: pdfs ? pdfs.length : null,
       enCarpetas: a.carpetas && a.carpetas.unidades ? a.carpetas.unidades.length : 0,
       total: objetivo ? objetivo.length : null, hechos, faltaMs, mirados: DISCO.registros.size, paginas, reglasViejas,
+      cambios: DISCO.cambios,   // sube con cada cosa guardada: la lista vuelve a pedir lo que tiene cada expediente
       // Lo que lleva en promedio cada expediente ya mirado, con los procesos con que se midió (procesosMedidos): con eso el
       // panel dice cuánto lleva todo el disco.
       msArchivo: tp.cuantos >= 20 ? tp.ms / tp.procesos : null, procesosMedidos: tp.procesos, alAzar,
@@ -2336,11 +2357,23 @@
   }
   /** La base abierta para este administrador. Con crear, hace la LLD si todavía no existe. false: falta la LLD. */
   async function asegurarBaseDisco(s, crear) {
+    // Mientras se abre (descifrar 35.007 registros lleva segundos), quien pregunta espera a que termine: DISCO.db ya está
+    // puesto pero DISCO.registros todavía vacío, y la lista se quedaba sin los íconos de lo que tiene cada expediente.
+    // Dos que preguntan a la vez esperan la misma apertura: la base no se abre dos veces.
+    while (DISCO.preparando) { try { await DISCO.preparando; } catch (e) { /* lo dice el que la abría; se vuelve a mirar abajo */ } }
     if (DISCO.db && DISCO.llaves && DISCO.usuario === s.usuario && DISCO.estado !== 'otra_llave') return true;
     if (DISCO.estado === 'otra_llave') throw new Error(OTRA_LLAVE);
-    const lld = await llaveDelDisco(s, crear);
-    if (!lld) { DISCO.estado = 'sin_llave'; avisarDisco(true); return false; }
-    await prepararBaseDisco(s, lld);
+    if (!DISCO.preparando) {
+      DISCO.preparando = (async () => {
+        const lld = await llaveDelDisco(s, crear);
+        if (!lld) { DISCO.estado = 'sin_llave'; avisarDisco(true); return false; }
+        await prepararBaseDisco(s, lld);
+        return true;
+      })();
+    }
+    let abierta;
+    try { abierta = await DISCO.preparando; } finally { DISCO.preparando = null; }
+    if (!abierta) return false;
     if (DISCO.estado === 'otra_llave') throw new Error(OTRA_LLAVE);
     // Recién abierta: se trae lo guardado en el sistema (lo mirado en otra computadora) y se sube lo pendiente. No se espera.
     SISTEMA.desde = Date.now();
@@ -2764,8 +2797,27 @@
         else fin(ok, r);
       };
       w.onerror = e => { e.preventDefault(); fin(mal, new Error('no se pudo (¿la computadora se quedó sin memoria?)')); };
-      w.postMessage(Object.assign({ de: 'pagina', id }, m), transferir || []);
+      mandarDePartes(w, id, m, transferir).catch(e => fin(mal, e));
     });
+  }
+  /**
+   * Copiar 35.007 registros (y sus documentos) al proceso de una sola vez traba la página unos segundos (es en este hilo):
+   * las listas largas van de a 2.000, con una pausa entre una y otra, y el proceso las junta antes de empezar.
+   */
+  const parteProceso = () => (window.__parteProcesoPrueba > 0 ? window.__parteProcesoPrueba : 2000);   // las pruebas la achican
+  async function mandarDePartes(w, id, m, transferir) {
+    const PARTE_PROCESO = parteProceso(), largas = [['registros', m.registros], ['documentos', m.extra && m.extra.documentos]].filter(([, l]) => Array.isArray(l) && l.length > PARTE_PROCESO);
+    if (!largas.length) { w.postMessage(Object.assign({ de: 'pagina', id }, m), transferir || []); return; }
+    for (const [campo, lista] of largas) {
+      for (let i = 0; i < lista.length; i += PARTE_PROCESO) {
+        w.postMessage({ de: 'pagina', id, tipo: 'parte', campo, lista: lista.slice(i, i + PARTE_PROCESO) });
+        await new Promise(ok => setTimeout(ok, 0));
+      }
+    }
+    const sin = Object.assign({}, m, { partes: largas.map(([c]) => c) });
+    if (sin.partes.includes('registros')) sin.registros = null;
+    if (sin.partes.includes('documentos')) sin.extra = Object.assign({}, sin.extra, { documentos: null });
+    w.postMessage(Object.assign({ de: 'pagina', id }, sin), transferir || []);
   }
   /**
    * «Cargar el listado de SIPO (opcional)»: el Excel se lee en esta computadora, en el proceso del disco (como las
@@ -3192,7 +3244,8 @@
   const yaLeidoDocs = reg => window.PierriDocumentos.yaLeido(DISCO.docs.get(reg.ruta), reg);
   /** Los expedientes que lee esta pasada: los mirados bien (con páginas), de lo listado, en el orden de las rutas. */
   function baseDocs() {
-    return memoDisco('baseDocs', () => registrosDelDisco().filter(r => r.estado === 'ok' && r.paginas > 0).sort((a, b) => ordenRutas(a.ruta, b.ruta)));
+    // Lo listado ya va en el orden de las rutas (unidadesListadas): se ordena solo si no hay nada listado.
+    return memoDisco('baseDocs', () => { const b = registrosDelDisco().filter(r => r.estado === 'ok' && r.paginas > 0); return (unidadesListadas() || []).length ? b : b.sort((a, b2) => ordenRutas(a.ruta, b2.ruta)); });
   }
   /** Los de la muestra (200, siempre los mismos para lo mismo mirado) o todos. */
   function objetivoDocs(modo) {
@@ -3431,15 +3484,32 @@
    * archivo, sin nada después (PierriDisco.emplazadosDe, de lo guardado: no vuelve a mirar el disco). [{ expediente, ruta,
    * pagina, global }]; [] sin nada mirado; null sin la llave del disco. La cuenta se guarda mientras lo mirado no cambie.
    */
-  const EMPLAZADOS = { firma: null, lista: null };
+  const EMPLAZADOS = { firma: null, lista: null, recuerdo: new Map(), calculando: null };
+  // (Lo vuelto a mirar con las reglas nuevas no cambia la firma de la base: se cuentan las de cada versión.)
+  const firmaEmplazados = () => firmaBaseDisco() + ':' + memoDisco('reglasNuevas', () => { let n = 0; for (const r of DISCO.registros.values()) if (r.v === window.PierriDisco.VERSION_REGLAS) n++; return n; });
+  /**
+   * La cuenta, de a partes de 2.000 expedientes con una pausa entre una y otra: la primera vez, con 35.007, son segundos y
+   * la página no se traba. Lo decidido de cada expediente queda en el recuerdo: después solo se decide lo que cambió, y la
+   * lista final (en el orden de siempre) sale de una pasada sobre todo, con todo ya decidido.
+   */
+  async function calcularEmplazados() {
+    const PD = window.PierriDisco, firma = firmaEmplazados(), porExp = new Map();
+    for (const r of DISCO.registros.values()) if (r && r.expediente) { const l = porExp.get(r.expediente); if (l) l.push(r); else porExp.set(r.expediente, [r]); }
+    let parte = [], n = 0;
+    for (const l of porExp.values()) {
+      for (const r of l) parte.push(r);
+      if (++n % 2000 === 0) { PD.emplazadosDe(parte, EMPLAZADOS.recuerdo); parte = []; await new Promise(ok => setTimeout(ok, 0)); }
+    }
+    Object.assign(EMPLAZADOS, { firma, lista: PD.emplazadosDe([...DISCO.registros.values()], EMPLAZADOS.recuerdo) });
+  }
   async function emplazadosDe() {
     const s = exigir('administrar');
     if (!(await asegurarBaseDisco(s, false))) return null;
-    // (Lo vuelto a mirar con las reglas nuevas no cambia la firma de la base: se cuentan las de cada versión.)
-    let nuevas = 0;
-    for (const r of DISCO.registros.values()) if (r.v === window.PierriDisco.VERSION_REGLAS) nuevas++;
-    const firma = firmaBaseDisco() + ':' + nuevas;
-    if (EMPLAZADOS.firma !== firma) Object.assign(EMPLAZADOS, { firma, lista: window.PierriDisco.emplazadosDe([...DISCO.registros.values()]) });
+    // Si lo mirado cambió mientras se contaba, se cuenta de nuevo (con el recuerdo, solo lo nuevo).
+    for (let k = 0; k < 3 && EMPLAZADOS.firma !== firmaEmplazados(); k++) {
+      if (!EMPLAZADOS.calculando) EMPLAZADOS.calculando = calcularEmplazados().finally(() => { EMPLAZADOS.calculando = null; });
+      await EMPLAZADOS.calculando;
+    }
     return structuredClone(EMPLAZADOS.lista);
   }
   /** «Ver la página» desde la ficha: la página n (desde 0) del registro del disco con esa ruta. */
@@ -3859,8 +3929,7 @@
   }
   /** Lo que cambia el resumen: lo mirado, lo listado, el listado de SIPO y la planilla. Si cambió, el guardado es de antes. */
   function firmaBaseDisco() {
-    let ok = 0;
-    for (const r of DISCO.registros.values()) if (r.estado === 'ok') ok++;
+    const ok = memoDisco('registrosOk', () => { let n = 0; for (const r of DISCO.registros.values()) if (r.estado === 'ok') n++; return n; });
     const a = DISCO.ajustes, plan = CACHE && CACHE.sia && CACHE.sia.filas ? CACHE.sia.filas.length : 0;
     const docs = documentosAlDia().length;
     return [DISCO.registros.size, ok, a.archivos ? a.archivos.length : 0, a.carpetas ? a.carpetas.unidades.length : 0, a.listado ? a.listado.filas.length : 0, plan].join(':')
@@ -3873,8 +3942,10 @@
   }
   /** Los registros que van al resumen y a la revisión a ojo: los de lo listado (o todos, si no hay nada listado). */
   function registrosDelDisco() {
-    const unidades = unidadesListadas() || [];
-    return unidades.length ? unidades.map(x => DISCO.registros.get(x.ruta)).filter(Boolean) : [...DISCO.registros.values()];
+    return memoDisco('registrosDelDisco', () => {
+      const unidades = unidadesListadas() || [];
+      return unidades.length ? unidades.map(x => DISCO.registros.get(x.ruta)).filter(Boolean) : [...DISCO.registros.values()];
+    });
   }
   /** El resumen, con el candado ya tomado (el botón, el fin de una corrida). */
   async function armarResumen(s) {

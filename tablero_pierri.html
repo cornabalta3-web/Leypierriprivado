@@ -6806,10 +6806,24 @@ async function pintarTiene(){
   if(!puedeDocsFicha() || !discoWeb().tienen) return;
   const yo = ++tieneTarea, celdas = [...document.querySelectorAll('#filas tr.fila .fila-tiene[data-tiene]')].filter(e => e.dataset.tiene);
   if(!celdas.length) return;
-  let t; try{ t = await discoWeb().tienen(celdas.map(e => e.dataset.tiene)); }catch(e){ return; }
+  // Si falla, los íconos quedan como estaban y se dice en la consola (el panel «Disco» dice por qué: la llave, la sesión).
+  let t; try{ t = await discoWeb().tienen(celdas.map(e => e.dataset.tiene)); }catch(e){ console.warn('No se pudo ver lo que tiene cada expediente en el disco: ' + e.message); return; }
   if(yo !== tieneTarea || !t) return;
   for(const e of celdas){ const tr = e.closest('tr.fila'), r = tr && registros[Number(tr.dataset.i)]; if(r && e.isConnected) e.innerHTML = tieneHTML(r, t[e.dataset.tiene] || null); }
 }
+// Lo del disco cambia cuando termina de abrir lo guardado (35.007 registros: segundos) y mientras se mira o se leen los
+// documentos: la lista vuelve a pedir lo que tiene cada expediente sola, enseguida al abrir y después cada 3 segundos como
+// mucho (con 35.007 expedientes, cada pedido recorre todo lo mirado).
+const TIENE_T = { firma: '', espera: null };
+window.addEventListener('pierri-disco', e => {
+  const f = e.detail;
+  if(!f || !puedeDocsFicha() || !['listo', 'trabajando', 'pausando'].includes(f.estado) || !f.mirados) return;
+  const firma = f.mirados + ':' + f.cambios, primera = !TIENE_T.firma;
+  if(firma === TIENE_T.firma) return;
+  TIENE_T.firma = firma;
+  if(TIENE_T.espera) return;
+  TIENE_T.espera = setTimeout(() => { TIENE_T.espera = null; if(vistaActual() === 'expedientes') pintarTiene(); }, primera ? 0 : 3000);
+});
 /**
  * El próximo paso en la lista, como una pastilla: ámbar lo que falta hacer (conseguir el PDF, leer, confirmar en el
  * Padrón), azul controlar, gris lo que no tiene paso (sin resolución, va con la estimación) y sin
@@ -7707,7 +7721,8 @@ async function pedirEmplazados(){
 // Solo con lo del disco abierto: sin la llave (o cerrado) no hay nada que pedir, y pedirlo avisaría de nuevo.
 window.addEventListener('pierri-disco', e => {
   if(EMP_T.espera || !puedeDocsFicha() || !e.detail || e.detail.estado !== 'listo' || (discoWeb().trabajando && discoWeb().trabajando())) return;
-  EMP_T.espera = setTimeout(() => { EMP_T.espera = null; pedirEmplazados(); }, 3000);
+  // (Si en esos 3 segundos arrancó una corrida, se espera a que avise que terminó: no se recuenta todo en el medio.)
+  EMP_T.espera = setTimeout(() => { EMP_T.espera = null; if(!(discoWeb().trabajando && discoWeb().trabajando())) pedirEmplazados(); }, 3000);
 });
 /** El bloque «Contra el disco», debajo del acierto de los PDF cargados: corto, solo cifras. */
 function pintarPvd(){

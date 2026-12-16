@@ -30,6 +30,8 @@
  *        expediente (la planilla, la resolución leída), solo para comparar: no vuelve ni se guarda
  *   { tipo: 'listado', id, bytes }       → { tipo: 'listado', id, listado }       el listado de SIPO, leído acá y no en la
  *                                                                                  página (como las planillas de Excel)
+ *   { tipo: 'parte', id, campo, lista }  una parte de una lista larga (campo: 'registros' o 'documentos') del pedido id que
+ *        sigue, que llega con partes: [campo, …] y esa lista en null: se juntan en el orden en que llegan
  *   { tipo: 'resumen', id, registros, extra } → { tipo: 'resumen', id, texto }
  *   { tipo: 'revision', id, registros, extra, respuestas } → { tipo: 'revision', id, muestra }   la muestra de la revisión
  *                                                        a ojo (muestraRevision): los casos, con las rutas y las páginas
@@ -115,9 +117,27 @@ async function leerDocumentos(m) {
   responder({ tipo: 'documentos', id: m.id, registro });
 }
 
+// Las listas largas (registros, documentos) llegan de a partes antes del pedido: se juntan acá, en el orden en que llegan.
+const PARTES = new Map();
+function juntarPartes(m) {
+  if (!Array.isArray(m.partes)) return;
+  const p = PARTES.get(m.id) || {};
+  PARTES.delete(m.id);
+  if (m.partes.includes('registros')) m.registros = p.registros || [];
+  if (m.partes.includes('documentos')) m.extra = Object.assign({}, m.extra, { documentos: p.documentos || [] });
+}
+
 self.addEventListener('message', async e => {
   const m = e.data;
   if (!m || m.de !== 'pagina') return;
+  if (m.tipo === 'parte') {
+    const p = PARTES.get(m.id) || {};
+    if (!PARTES.has(m.id)) PARTES.set(m.id, p);
+    const l = p[m.campo] || (p[m.campo] = []);
+    for (const x of m.lista || []) l.push(x);
+    return;
+  }
+  juntarPartes(m);
   try {
     if (m.tipo === 'preparar') {
       PLANILLA = m.planilla instanceof Map ? m.planilla : null;
