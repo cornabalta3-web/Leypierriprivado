@@ -21,8 +21,8 @@
  *     legible; el resumen suma el punto 15 y pasa su control;
  *   - «Revisar a ojo» suma el grupo G: «Ver la página» muestra la página del documento, la respuesta queda al recargar y
  *     se cuenta en el punto 14;
- *   - en la ficha de Expedientes (sola, en su pantalla), el administrador tiene dos pestañas, «Datos» e «Índice del
- *     expediente (N págs.)»; en el índice, a la vista: los saltos a la resolución, la declaración jurada, las cédulas y los
+ *   - en la ficha de Expedientes (sola, en su pantalla), el administrador tiene tres pestañas, «Datos», «Requisitos»
+ *     (pruebas/prueba_requisitos.js) e «Índice del expediente (N págs.)»; en el índice, a la vista: los saltos a la resolución, la declaración jurada, las cédulas y los
  *     documentos con fecha; la aclaración y los indicios; los tramos en el orden de las páginas, los en blanco juntos en
  *     una línea gris, cada uno con «Ver la página» en la página que corresponde; se cambia con las flechas del teclado; el
  *     próximo expediente abre en la última pestaña elegida; sin mirar, una línea lo dice; Consulta no tiene la pestaña;
@@ -375,13 +375,13 @@ async function main() {
       const X = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), conDocs.expediente);
       let P = await pestanas(pg);
       const fd = await indiceEnPagina(pg);
-      control('la ficha abre en el lugar (con su fila), con dos pestañas, con su ícono: «Datos» (elegida) e «Índice · N págs.», N las páginas del expediente',
-        P && P.tabs.length === 2 && P.tabs[0] === 'Datos' && P.tabs[1] === `Índice · ${X.total} págs.` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1' && P.datos && !P.docs && P.lista === 1 && P.iconos === 2, JSON.stringify(P));
+      control('la ficha abre en el lugar (con su fila), con tres pestañas, con su ícono: «Datos» (elegida), «Requisitos» e «Índice · N págs.», N las páginas del expediente',
+        P && P.tabs.length === 3 && P.tabs[0] === 'Datos' && /^Requisitos/.test(P.tabs[1]) && P.tabs[2] === `Índice · ${X.total} págs.` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1,-1' && P.datos && !P.docs && P.lista === 1 && P.iconos === 3, JSON.stringify(P));
       await captura(pg, 'ficha_pestana_datos_1360_claro');
-      // Con el teclado: la flecha a la derecha pasa al índice (con el foco), Inicio vuelve a «Datos», Fin al índice.
-      await pg.focus('#filas tr.det [data-pest="datos"]'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(120);
+      // Con el teclado: la flecha a la izquierda pasa (dando la vuelta) al índice (con el foco), Inicio vuelve a «Datos», Fin al índice.
+      await pg.focus('#filas tr.det [data-pest="datos"]'); await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(120);
       P = await pestanas(pg);
-      const k1 = P.sel.join() === 'indice' && P.foco === 'indice' && P.docs && !P.datos && P.tabindex.join() === '-1,0';
+      const k1 = P.sel.join() === 'indice' && P.foco === 'indice' && P.docs && !P.datos && P.tabindex.join() === '-1,-1,0';
       await pg.keyboard.press('Home'); await pg.waitForTimeout(120); const P2 = await pestanas(pg);
       await pg.keyboard.press('End'); await pg.waitForTimeout(120); const P3 = await pestanas(pg);
       control('las pestañas andan con el teclado (flechas, Inicio y Fin), con el foco en la elegida', k1 && P2.sel.join() === 'datos' && P2.datos && P3.sel.join() === 'indice' && P3.docs && P3.foco === 'indice', JSON.stringify([P, P2, P3]));

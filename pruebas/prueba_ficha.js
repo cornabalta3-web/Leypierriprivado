@@ -713,7 +713,7 @@ async function fichaSola(nav, o, { rol, ancho, oscuro, conMovimiento }) {
   const pasoOk = IC.pasos.length > 0 && IC.pasos.every(x => x.rol === 'img' && x.title && x.aria === 'Próximo paso: ' + x.title && x.vh === x.title && x.i && (!PASO_ICO[x.title] || PASO_ICO[x.title] === x.i))
     && [...new Set(IC.pasos.map(x => x.title))].every(t => new Set(IC.pasos.filter(x => x.title === t).map(x => x.i)).size === 1) && new Set(IC.pasos.map(x => x.i)).size >= 3;
   control(`${et}: cada próximo paso es un ícono con su texto entero en el cartel y para el lector`, pasoOk, JSON.stringify([...new Map(IC.pasos.map(x => [x.title, x])).values()]));
-  control(`${et}: el sprite tiene los 40 íconos (los 39 de las maquetas: 30 de la ficha y 9 del Resumen; y el del emplazado sin respuesta) y ningún ícono apunta a uno que no está`, IC.sprite === 40 && !IC.rotos.length, `${IC.sprite} · ${IC.rotos.join(', ')}`);
+  control(`${et}: el sprite tiene los 49 íconos (los 48 de las maquetas: 30 de la ficha, 9 del Resumen y 9 de Requisitos; y el del emplazado sin respuesta) y ningún ícono apunta a uno que no está`, IC.sprite === 49 && !IC.rotos.length, `${IC.sprite} · ${IC.rotos.join(', ')}`);
   // Las fuentes en la ficha: cada una con su ícono, que con el mouse o el teclado despliega «Fuente: …».
   const FUENTE_ICO = t => /^planilla/i.test(t) ? 'planilla' : /^resoluci/i.test(t) ? 'resol' : /^catastro/i.test(t) ? 'catastro' : /^padr/i.test(t) ? 'padron' : /^inventario/i.test(t) ? 'inventario' : /^a mano/i.test(t) ? 'mano' : /^IA\b/.test(t) ? 'ia' : '?';
   const vistas = new Set(), malas = [];

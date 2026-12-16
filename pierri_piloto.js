@@ -15,6 +15,8 @@
  *   interpretar(clase, data, item, deps)       la respuesta de la API → lo que se guarda (solo fechas, tipos y páginas)
  *   casosJ(items, pedidos)                     los casos del grupo J de «Revisar a ojo» (¿la lectura es la que dice la página?)
  *   informePiloto(items, pedidos, ctx)         las cifras del informe; lineasInforme(inf): el punto 17 del resumen
+ *   requisitosDe(indicios)                     la pestaña «Requisitos» de la ficha: los siete con su estado (a favor, a
+ *                                              revisar, sin dato); indicioDeDocumento(doc): qué requisito indicia un documento
  *
  * Las tres clases de páginas que la autorización escrita de la UEST y de la EGG (informada el 14/12/2026) deja mandar:
  *   res      la resolución que el texto no leyó entera: sus páginas, si se ubicaron, o la ventana final (las últimas 8
@@ -278,6 +280,62 @@
     }
     return out;
   }
+  // ───────────────────────────── La pestaña «Requisitos» de la ficha ─────────────────────────────
+  /*
+   * Qué requisito indicia cada tipo de documento leído por texto (pierri_documentos.js, la lista de trabajo del §3). Solo
+   * los que encajan sin forzar; los demás (las piezas del trámite, el acta de constatación, los de salud o sociales, «no se
+   * sabe») no indician ningún requisito acá: las fechas de los aportes van a la antigüedad por indiciosDe.
+   *   a_favor  el boleto, la cesión, el título o el sucesorio que menciona a quien inició el trámite (causa lícita); el
+   *            impuesto, el servicio, el recibo o el documento con domicilio que lo menciona a él y al inmueble (casa
+   *            habitación). Lo que no se sabe si es suyo o del inmueble va neutro.
+   *   en_contra la oposición o la mediación (pública y pacífica).
+   *   neutro   el plano o el informe de Catastro (características: sin juzgar si alcanzan).
+   */
+  const REQUISITO_DE_TIPO = {
+    BOLETO_COMPRAVENTA: 'CAUSA_LICITA',
+    CESION_POSESORIA: 'CAUSA_LICITA',
+    DOC_SUCESORIO: 'CAUSA_LICITA',
+    TITULO_ANTECEDENTE: 'CAUSA_LICITA',
+    BOLETA_TRIBUTO: 'CASA_HABITACION',
+    SERVICIO: 'CASA_HABITACION',
+    RECIBO: 'CASA_HABITACION',
+    DNI_DOMICILIO: 'CASA_HABITACION',
+    OTRO_CON_DOMICILIO: 'CASA_HABITACION',
+    OPOSICION_MEDIACION: 'PUBLICA_PACIFICA_CONTINUA',
+    PLANO_CROQUIS: 'CARACTERISTICAS_INMUEBLE',
+    INFORME_CATASTRO: 'CARACTERISTICAS_INMUEBLE',
+  };
+  /**
+   * El indicio de un documento leído por texto ({ t, p, i, f, d, h }), o null si su tipo no indicia ningún requisito.
+   * { requisito, sentido, persona, inmueble }: persona e inmueble, 's' / 'n' / '?' (si lo menciona).
+   */
+  function indicioDeDocumento(doc) {
+    const requisito = doc && REQUISITO_DE_TIPO[doc.t];
+    if (!requisito) return null;
+    const i = doc.i || {}, persona = doc.p === 's' ? 's' : doc.p === 'n' ? 'n' : '?';
+    const inmueble = ['c', 'm', 'd'].some(k => i[k] === 's') ? 's' : ['c', 'm'].some(k => i[k] === 'n') ? 'n' : '?';
+    let sentido = 'neutro';
+    if (doc.t === 'OPOSICION_MEDIACION') sentido = 'en_contra';
+    else if (requisito === 'CAUSA_LICITA') sentido = persona === 's' ? 'a_favor' : 'neutro';
+    else if (requisito === 'CASA_HABITACION') sentido = persona === 's' && inmueble === 's' ? 'a_favor' : 'neutro';
+    return { requisito, sentido, persona, inmueble };
+  }
+  /**
+   * Los siete requisitos con su estado, para quien revisa: algo en contra (o a favor y en contra a la vez) → 'a_revisar';
+   * solo a favor → 'a_favor'; nada, o solo datos neutros → 'sin_dato'. No decide nada ni cambia ningún resultado.
+   * @param {{requisito: string, sentido: 'a_favor'|'en_contra'|'neutro'}[]} indicios   de cualquier fuente, en el orden en que se muestran
+   * @returns {{k, nombre, estado, indicios}[]}   en el orden de REQUISITOS
+   */
+  function requisitosDe(indicios) {
+    const todos = (indicios || []).filter(y => y && REQUISITO[y.requisito] && SENTIDOS[y.sentido]);
+    return REQUISITOS.map(r => {
+      const ys = todos.filter(y => y.requisito === r.k);
+      const estado = ys.some(y => y.sentido === 'en_contra') ? 'a_revisar' : ys.some(y => y.sentido === 'a_favor') ? 'a_favor' : 'sin_dato';
+      return { k: r.k, nombre: r.nombre, estado, indicios: ys };
+    });
+  }
+  const ESTADOS_REQUISITO = { a_favor: 'A favor', a_revisar: 'A revisar', sin_dato: 'Sin dato' };
+
   /*
    * Un dato personal en la respuesta: un número con forma de DNI o CUIT (7 u 8 cifras, con o sin puntos; 11 con guiones),
    * en cualquier texto o número. Los pedidos de la declaración y de las páginas sin texto no lo piden; si vuelve, la
@@ -527,13 +585,15 @@
   const fallasTexto = f => { const o = Object.entries(f).filter(([, n]) => n).map(([k, n]) => `${FALLAS[k] || 'otra falla'}: ${milesI(n)}`); return o.length ? ' · ' + o.join(' · ') : ''; };
 
   return { muestraPiloto, ventanaFinal, estimarPiloto, costoMaximo, costoDeUso, escalaImagen, tokensImagen, interpretar, casosJ, informePiloto, lineasInforme,
-    precioDe, fechaDeIA, pensamientoDe, indiciosDe, traeDatoPersonal, pedidosDe,
+    precioDe, fechaDeIA, pensamientoDe, indiciosDe, traeDatoPersonal, pedidosDe, indicioDeDocumento, requisitosDe,
     MODELO_COMPARA,
     SUFIJO_COMPARA,
     REQUISITOS,
     REQUISITO,
     SENTIDOS,
     PEDIDO_INDICIOS,
+    REQUISITO_DE_TIPO,
+    ESTADOS_REQUISITO,
     MODELO_PILOTO,
     ESFUERZO_PILOTO,
     // Las constantes, una por renglón (el barrido de armar_web.js).

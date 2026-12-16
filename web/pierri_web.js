@@ -3781,7 +3781,9 @@
       // Los indicios por requisito de cada página (sin decidir nada), uno por renglón de página.
       const porPagina = new Map();
       for (const y of L.indicios || []) { if (!porPagina.has(y.pagina)) porPagina.set(y.pagina, []); porPagina.get(y.pagina).push(y); }
-      for (const [pagina, ys] of porPagina) out.push({ clase: x.clase, pagina, indicio: true,
+      // indicios: lo mismo, como dato (la pestaña Requisitos); compara: la lectura de Sonnet, que es solo para comparar.
+      for (const [pagina, ys] of porPagina) out.push({ clase: x.clase, pagina, indicio: true, compara: !!x.compara,
+        indicios: ys.map(y => Object.assign({ requisito: y.requisito, sentido: y.sentido }, y.fecha ? { fecha: y.fecha } : {})),
         texto: `Indicios${de}: ` + ys.map(y => `${(PP.REQUISITO[y.requisito] || {}).nombre || y.requisito} (${PP.SENTIDOS[y.sentido] || y.sentido}${y.fecha ? ', ' + String(y.fecha).split('-').reverse().join('/') : ''})`).join(' · ') });
       if (!x.util) continue;
       if (x.clase === 'res' || x.clase === 'control') out.push({ clase: x.clase, pagina: L.pagina != null ? L.pagina : primera, texto: `Resolución${de}: posesión desde ${L.mostrar}` });
