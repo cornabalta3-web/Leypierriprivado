@@ -36,6 +36,12 @@
  *   - con el disco, A pasa de estimado a leído (la misma cifra en el Resumen, otra certeza: el resultado del disco); desde
  *     ahí las cifras del Resumen no cambian (tampoco con el filtro); Consulta no tiene la pestaña, ni los cuadraditos, ni el
  *     filtro, y ve el mismo resultado de A, con su fuente;
+ *   - «Otro inmueble» (17/12/2026), cargado a mano según el informe de titularidad registral: en «Datos», el renglón con sus tres
+ *     estados (sin dato, no tiene, tiene), la nota y la fuente fija; se guarda cifrado (por el expediente canónico: vale en lo
+ *     leído, en la planilla y en el disco de SIPO) con quién y cuándo, y entra a la auditoría; alimenta «Otros inmuebles» y los
+ *     cuadraditos con la misma cuenta, reemplazando al indicio del Padrón (tiene: a revisar, nunca rojo; no tiene: a favor);
+ *     borrar vuelve a como estaba; el filtro (oi= en la dirección, inválidos ignorados), el Excel, que no cambia el Resumen;
+ *     otra computadora, y Consulta en solo lectura;
  *   - claro y oscuro, 1360 y 390 px, sin correrse de costado, y sin errores de JavaScript.
  *
  * Uso (en la carpeta del sistema):  node pruebas/prueba_requisitos.js [--sitio <carpeta>] [--capturas <carpeta>] [--ver]
@@ -578,6 +584,119 @@ async function main() {
       await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400);
       if (await pg.$('#etiquetasF [data-quitar="fAfe"]')) { await pg.click('#etiquetasF [data-quitar="fAfe"]'); await pg.waitForTimeout(300); }
 
+      // 7d. «Otro inmueble», a mano según el informe de titularidad registral (17/12/2026): el renglón de «Datos» con sus tres estados,
+      // la nota y la fuente fija; se guarda cifrado (por el expediente canónico), alimenta el requisito «Otros inmuebles» y los
+      // cuadraditos con la misma cuenta, reemplaza al indicio del Padrón, el filtro oi=, el Excel; no cambia el Resumen.
+      const OIF = 'informe de titularidad registral (a mano)';
+      const oiFicha = p => p.evaluate(() => { const d = document.querySelector('#filas tr.det'), t = x => (x ? x.textContent : '').replace(/\s+/g, ' ').trim();
+        const dt = d && [...d.querySelectorAll('.fi-datos dl.ficha-datos:not(.ficha-mas) > dt')].find(x => /Otro inmueble/.test(x.textContent)); if (!dt) return null;
+        const dd = dt.nextElementSibling, ctl = dd.querySelector('.oi-ctl');
+        return { ico: (dt.querySelector('use') || { getAttribute: () => '' }).getAttribute('href'), valor: t(dd.querySelector('.df')), sinDato: dd.classList.contains('no-hay') && !dd.querySelector('.df'), fuente: t(dd.querySelector('.df-pl')),
+          ctl: !!ctl, ops: ctl ? [...ctl.querySelectorAll('.oi-op')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed')).join('|') : '', nota: ctl ? ctl.querySelector('.oi-nota').value : null,
+          fijo: ctl ? t(ctl.querySelector('.oi-fuente')) : '', botones: dd.querySelectorAll('button.oi-op, button.oi-guardar').length, rojo: !!dd.querySelector('.rq-rojo'), corrido: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+      const guardarOi = async (p, v, nota) => {
+        const n0 = await p.evaluate(() => ((document.querySelector('#aviso .msg') || { dataset: {} }).dataset.n) || '0');
+        await p.click(`#filas tr.det .oi-op[data-v="${v}"]`); await p.fill('#filas tr.det .oi-nota', nota || ''); await p.click('#filas tr.det .oi-guardar');
+        await esperar(p, n => { const m = document.querySelector('#aviso .msg'); return !!m && m.dataset.n !== n && /^Guardado ·/.test(m.textContent); }, n0, 30000);
+        await p.waitForTimeout(300); };
+      const verRequisitos = async p => { await p.click('#filas tr.det [data-pest="requisitos"]'); await esperar(p, () => !!document.querySelector('#filas tr.det .ficha-req .rq-lista'), null, 30000); return requisitos(p); };
+      const verDatos = async p => { await p.click('#filas tr.det [data-pest="datos"]'); await p.waitForTimeout(150); };
+      const estLista = async p => { for (let k = 0; k < 3 && await p.$('#filas tr.det') && await p.$('#btnVolver:not(.oculto)'); k++) { await p.click('#btnVolver'); await p.waitForTimeout(300); }
+        await p.fill('#buscar', ''); await p.waitForTimeout(500);
+        await esperar(p, () => document.querySelectorAll('#filas .fila-req .rq-pt[data-estado]').length >= 35, null, 30000).catch(() => {});
+        return p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#filas tr.fila')].map(tr => [tr.querySelector('.nro').textContent, [...tr.querySelectorAll('.fila-req .rq-pt')].map(x => x.dataset.estado || 'pend').join()]))); };
+      const lista0 = await estLista(pg);
+      await abrirFicha(pg, C);
+      const oi0 = await oiFicha(pg), fila0 = await filaReq(pg, C), filaA0 = { est: lista0[A] };
+      const rq0 = await verRequisitos(pg); await verDatos(pg);
+      control('C, «Datos»: el renglón «Otro inmueble» con su ícono, «sin dato» por defecto, los tres estados (Sin dato elegido), la nota vacía y la fuente fija a la vista',
+        !!oi0 && oi0.ico === '#ic-otros' && oi0.sinDato && oi0.ctl && oi0.ops === 'Sin dato:true|No tiene otro inmueble:false|Tiene otro inmueble:false' && oi0.nota === '' && oi0.fijo === 'Fuente: ' + OIF && oi0.botones === 4, JSON.stringify(oi0));
+      control('C, sin dato a mano: «Otros inmuebles» sale del Padrón («a revisar», «Padrón del Registro»), como siempre',
+        req(rq0, 'OTROS_INMUEBLES').estado === 'a_revisar' && req(rq0, 'OTROS_INMUEBLES').ev.length === 1 && req(rq0, 'OTROS_INMUEBLES').ev[0].f === 'Padrón del Registro', JSON.stringify(req(rq0, 'OTROS_INMUEBLES')));
+      await guardarOi(pg, 'no', 'Informe de titularidad del 10/12/2026 (inventado)');
+      const oi1 = await oiFicha(pg), rq1 = await verRequisitos(pg), fila1 = await filaReq(pg, C); await verDatos(pg);
+      const lista1 = await estLista(pg), filaA1 = { est: lista1[A] };
+      control('«No tiene otro inmueble» + nota: el renglón lo dice con su fuente («informe de titularidad registral (a mano)», quién y cuándo), sin rojo, y el control queda en ese estado',
+        oi1.valor === 'No tiene otro inmueble · Informe de titularidad del 10/12/2026 (inventado)' && oi1.fuente.startsWith('Fuente: ' + OIF + ': cargado por Administración de prueba · ') && oi1.ops === 'Sin dato:false|No tiene otro inmueble:true|Tiene otro inmueble:false'
+          && oi1.nota === 'Informe de titularidad del 10/12/2026 (inventado)' && !oi1.rojo && !PROHIBIDAS.test(oi1.valor), JSON.stringify(oi1));
+      const otro1 = req(rq1, 'OTROS_INMUEBLES');
+      control('el requisito «Otros inmuebles» pasa a «A favor» con un solo indicio (el manual, con su fuente) que REEMPLAZA al del Padrón; los otros seis, igual',
+        otro1.estado === 'a_favor' && otro1.ev.length === 1 && otro1.ev[0].s === 'a_favor' && /^No tiene otro inmueble · Informe/.test(otro1.ev[0].t) && otro1.ev[0].f === OIF && otro1.ev[0].c === 'Informe de titularidad registral' && !otro1.ev[0].ver
+          && rq1.reqs.filter(q => q.k !== 'OTROS_INMUEBLES').map(q => q.estado).join() === rq0.reqs.filter(q => q.k !== 'OTROS_INMUEBLES').map(q => q.estado).join() && !PROHIBIDAS.test(rq1.texto), JSON.stringify(otro1));
+      control('los cuadraditos de la fila de C dicen lo mismo que la pestaña (misma cuenta) y cambió solo «Otros inmuebles»; la fila de A, intacta',
+        fila1.est === rq1.reqs.map(q => q.estado).join() && fila1.est.split(',')[5] === 'a_favor' && fila0.est.split(',')[5] === 'a_revisar'
+          && fila1.est.split(',').filter((e, i) => i !== 5).join() === fila0.est.split(',').filter((e, i) => i !== 5).join() && filaA1.est === filaA0.est && [B, Dx, E5].every(e => lista1[e] === lista0[e]), JSON.stringify([fila0.est, fila1.est, filaA0.est, filaA1.est]));
+      await abrirFicha(pg, C);
+      await guardarOi(pg, 'si', 'Otra parcela, según el informe (inventado)');
+      const oi2 = await oiFicha(pg), rq2 = await verRequisitos(pg), fila2 = await filaReq(pg, C); await verDatos(pg);
+      const otro2 = req(rq2, 'OTROS_INMUEBLES');
+      control('«Tiene otro inmueble»: es un indicio «a revisar» (nunca rojo ni «excluye»), con la misma fuente; la pestaña y el cuadradito de la lista coinciden',
+        oi2.valor === 'Tiene otro inmueble · Otra parcela, según el informe (inventado)' && otro2.estado === 'a_revisar' && otro2.ev.length === 1 && otro2.ev[0].s === 'en_contra' && otro2.ev[0].f === OIF && fila2.est.split(',')[5] === 'a_revisar'
+          && fila2.est === rq2.reqs.map(q => q.estado).join() && !/exclu|cumple|acredit|inelegible/i.test(rq2.texto + oi2.valor), JSON.stringify([oi2.valor, otro2]));
+      // El mismo dato vale aunque el expediente venga de la planilla (D) o del disco de SIPO (A): la clave es el expediente canónico.
+      await abrirFicha(pg, Dx); await guardarOi(pg, 'si', '');
+      const filaD = await filaReq(pg, Dx), oiD = await oiFicha(pg);
+      await abrirFicha(pg, A); await guardarOi(pg, 'no', 'Informe inventado de A');
+      const oiA = await oiFicha(pg), filaA2 = await filaReq(pg, A), rqA = await verRequisitos(pg); await verDatos(pg);
+      control('D (de la planilla) y A (leído en el disco de SIPO): el dato se carga por su expediente y cada ficha lo muestra; en A, a favor de la IA en contra: a revisar con los dos indicios (el de la página y el manual)',
+        oiD.valor === 'Tiene otro inmueble' && filaD.est.split(',')[5] === 'a_revisar' && oiA.valor === 'No tiene otro inmueble · Informe inventado de A' && filaA2.est.split(',')[5] === 'a_revisar'
+          && req(rqA, 'OTROS_INMUEBLES').ev.some(e => e.f === OIF && e.s === 'a_favor') && req(rqA, 'OTROS_INMUEBLES').ev.some(e => /^IA/.test(e.f)) && filaA2.est === rqA.reqs.map(q => q.estado).join(), JSON.stringify([oiD, oiA, filaA2.est, req(rqA, 'OTROS_INMUEBLES').ev.map(e => e.f)]));
+      // La auditoría y lo guardado cifrado (revisiones.enc, con la clave del expediente canónico).
+      const aud = await pg.evaluate(() => window.PIERRI_WEB.api('/api/auditoria').then(r => (r.registros || []).filter(x => x.accion === 'otro_inmueble').map(x => x.detalle)));
+      control('la auditoría anota cada cambio: quién (la sesión), el expediente, qué quedó y la fuente', aud.length === 4 && aud.some(x => x.includes(C) && x.includes('tiene otro inmueble') && x.includes(OIF)) && aud.some(x => x.includes(Dx))
+        && aud.some(x => x.includes(A) && x.includes('no tiene otro inmueble')), JSON.stringify(aud));
+      const rb = G.archivoEn('main', 'datos/revisiones.enc');
+      control('lo guardado en revisiones.enc va cifrado: no se lee «inmueble», ni el expediente, ni la nota', !!rb && rb.length > 50 && !['inmueble', A, C, 'Otra parcela', 'informe'].some(t => Buffer.from(rb).includes(t)), rb ? rb.length + ' bytes' : 'sin archivo');
+      // Borrar: «Sin dato» vuelve al indicio del Padrón y al renglón «sin dato».
+      await abrirFicha(pg, Dx); await guardarOi(pg, '', '');
+      const oiD2 = await oiFicha(pg), filaD2 = await filaReq(pg, Dx);
+      control('«Sin dato» borra lo cargado: el renglón vuelve a «sin dato» y el cuadradito, a como estaba (D no tiene nada del Padrón)', oiD2.sinDato && oiD2.ops.startsWith('Sin dato:true') && filaD2.est.split(',')[5] === 'sin_dato', JSON.stringify([oiD2, filaD2.est]));
+
+      // El filtro «Otro inmueble» en «Filtros» (oi= en la dirección, valores inválidos ignorados), con su etiqueta y sin cambiar el Resumen.
+      for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
+      await pg.fill('#buscar', ''); await pg.waitForTimeout(300);
+      const oiLista = h => pg.evaluate(async h => { location.hash = h; await new Promise(r => setTimeout(r, 900));
+        return { filas: [...document.querySelectorAll('#filas tr.fila .nro')].map(b => b.textContent).sort().join(), valor: document.getElementById('fOi').value, grupo: !document.getElementById('grupoOi').classList.contains('oculto'),
+          et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.textContent.replace('×', '').trim()), hash: location.hash }; }, h);
+      const lSI = await oiLista('#expedientes?oi=SI'), lNO = await oiLista('#expedientes?oi=NO'), lSD = await oiLista('#expedientes?oi=SIN_DATO'), lXX = await oiLista('#expedientes?oi=XX');
+      control('el filtro «Otro inmueble» (oi= en la dirección): Tiene → C; No tiene → A; Sin dato → los otros tres; con su etiqueta; un valor inválido se ignora (los cinco, sin filtro)',
+        lSI.grupo && lSI.filas === C && lSI.valor === 'SI' && lSI.et.includes('Otro inmueble: tiene otro inmueble') && /oi=SI/.test(lSI.hash) && lNO.filas === A && lNO.et.includes('Otro inmueble: no tiene otro inmueble')
+          && lSD.filas === [B, Dx, E5].sort().join() && lSD.valor === 'SIN_DATO' && lXX.valor === '' && lXX.filas.split(',').length === 5 && !lXX.et.some(x => /Otro inmueble/.test(x)), JSON.stringify([lSI, lNO, lSD, lXX].map(x => [x.filas, x.valor])));
+      await pg.evaluate(() => { location.hash = '#expedientes?oi=SI'; }); await pg.waitForTimeout(500);
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#expedientes?oi=SI'); await pg.waitForTimeout(900);
+      const lRec = await listaReq(pg);
+      control('al recargar con oi=SI (y volver a ingresar), el filtro vuelve con C', lRec.filas.join() === C && /oi=SI/.test(lRec.hash) && lRec.et.includes('Otro inmueble: tiene otro inmueble'), JSON.stringify(lRec));
+      const [bajaOi] = await Promise.all([pg.waitForEvent('download'), pg.click('#expCsv')]);
+      const csvOi = fs.readFileSync(await bajaOi.path(), 'utf8').replace(/^\ufeff/, '');
+      const cabOi = csvOi.split('\r\n')[0].split(';'), filaOi = (csvOi.split('\r\n')[1] || '').split(';');
+      control('el Excel suma la columna «Otro inmueble» con su fuente (y la nota)', cabOi.includes('Otro inmueble') && filaOi[cabOi.indexOf('Otro inmueble')] === `Tiene otro inmueble (${OIF}): Otra parcela, según el informe (inventado)`, filaOi[cabOi.indexOf('Otro inmueble')]);
+      // Cambiar el filtro desde la lista: sacarlo con la ×.
+      if (await pg.$('#etiquetasF [data-quitar="fOi"]')) { await pg.click('#etiquetasF [data-quitar="fOi"]'); await pg.waitForTimeout(400); }
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
+      control('«Otro inmueble» no cambia ninguna cifra del Resumen', (await tarjetas(pg)) === resumenAntes && (await cifrasN(pg)) === cifrasSinDisco);
+      await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400);
+      // Claro y oscuro, 1360 y 390: el renglón y su control no se corren de costado; capturas.
+      await abrirFicha(pg, C);
+      for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
+        await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
+        await pg.$eval('#filas tr.det .oi-dd', e => e.scrollIntoView({ block: 'center' })); await pg.waitForTimeout(150);
+        const c = await pg.evaluate(() => { const dd = document.querySelector('#filas tr.det .oi-dd'), b = dd.getBoundingClientRect(), tr = document.querySelector('#filas tr.det').getBoundingClientRect();
+          const on = dd.querySelector('.oi-op[aria-pressed="true"]'), off = dd.querySelector('.oi-op[aria-pressed="false"]');
+          return { adentro: [...dd.querySelectorAll('button,input')].every(x => { const r = x.getBoundingClientRect(); return r.right <= tr.right + 1 && r.left >= tr.left - 1; }), ancho: b.width,
+            on: getComputedStyle(on).backgroundColor, off: getComputedStyle(off).backgroundColor, texto: getComputedStyle(dd.querySelector('.df')).color, tapa: [...dd.querySelectorAll('.oi-op')].every(x => x.getBoundingClientRect().height >= 28) }; });
+        control(`«Otro inmueble» a ${ancho} px${oscuro ? ' y en oscuro' : ''}: el control entra en la ficha, sin correrse de costado; el estado elegido se distingue de los otros`,
+          c.adentro && (await corrido(pg)) <= 0 && c.on !== c.off && c.tapa, JSON.stringify(c));
+        await captura(pg, `inmueble_ficha_${ancho}_${oscuro ? 'oscuro' : 'claro'}`);
+      }
+      await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' });
+      // Otra computadora: el mismo administrador, otro navegador, ve lo guardado en el sistema.
+      const ctx2 = await contexto(false), pg2 = await ctx2.newPage(); vigilar(pg2, 'otra computadora');
+      await ingresar(pg2, USUARIO, CLAVE, '#expedientes'); await pg2.waitForTimeout(600);
+      await abrirFicha(pg2, C);
+      const oiOtra = await oiFicha(pg2);
+      control('otra computadora: C dice «Tiene otro inmueble» con la nota y la fuente, y el control en ese estado', !!oiOtra && oiOtra.valor === 'Tiene otro inmueble · Otra parcela, según el informe (inventado)' && oiOtra.ops === 'Sin dato:false|No tiene otro inmueble:false|Tiene otro inmueble:true', JSON.stringify(oiOtra));
+      await ctx2.close();
+
       // 8. Claro y oscuro, 1360 y 390: no se corre de costado; los colores de la marca, distintos en cada modo; nunca rojo.
       await abrirFicha(pg, A);
       await pg.click('#filas tr.det [data-pest="requisitos"]'); await pg.waitForTimeout(200);
@@ -624,6 +743,19 @@ async function main() {
       control('Consulta no tiene la pestaña Requisitos (ni pestañas: ve los datos)', !!(await pgC.$('#filas tr.det .fi-datos')) && !(await pgC.$('#filas tr.det [role="tab"]')) && !(await pgC.$('#filas tr.det .ficha-req')));
       const DtC = await datosFicha(pgC);
       control('Consulta no ve lo del disco: ni el titular registral, ni la afectación', !DtC['Afectación'] && DtC['Matrícula'] && DtC['Matrícula'].v === 'sin dato' && !JSON.stringify(DtC).includes(TITULAR), JSON.stringify(DtC['Matrícula']));
+      // «Otro inmueble» en Consulta: el estado y la fuente, sin botones; el filtro sí (es un dato a la vista).
+      await pgC.fill('#buscar', C); await pgC.waitForTimeout(500);
+      await pgC.click('#filas tr.fila >> nth=0');
+      await pgC.waitForSelector('#filas tr.det', { timeout: 30000 });
+      const oiC = await pgC.evaluate(() => { const d = document.querySelector('#filas tr.det'), t = x => (x ? x.textContent : '').replace(/\s+/g, ' ').trim();
+        const dt = [...d.querySelectorAll('.fi-datos dl.ficha-datos:not(.ficha-mas) > dt')].find(x => /Otro inmueble/.test(x.textContent)); if (!dt) return null; const dd = dt.nextElementSibling;
+        return { valor: t(dd.querySelector('.df')), fuente: t(dd.querySelector('.df-pl')), botones: dd.querySelectorAll('button:not(.df):not(.df-ic), input, .oi-ctl').length };
+      });
+      control('Consulta ve «Otro inmueble» en solo lectura: el estado, la nota y la fuente («informe de titularidad registral (a mano)»), sin botones ni campos',
+        !!oiC && oiC.valor === 'Tiene otro inmueble · Otra parcela, según el informe (inventado)' && oiC.fuente.startsWith('Fuente: ' + OIF) && oiC.botones === 0, JSON.stringify(oiC));
+      await pgC.evaluate(() => { location.hash = '#expedientes?oi=SI'; }); await pgC.waitForTimeout(900);
+      const fC = await pgC.evaluate(() => ({ filas: [...document.querySelectorAll('#filas tr.fila .nro')].map(b => b.textContent).join(), grupo: !document.getElementById('grupoOi').classList.contains('oculto') }));
+      control('Consulta: el filtro «Otro inmueble» anda (oi=SI deja C) y el Excel de Consulta trae la columna', fC.grupo && fC.filas === C, JSON.stringify(fC));
       await ctxC.close();
     } catch (e) {
       control('la prueba terminó sin excepciones', false, e.stack || String(e));

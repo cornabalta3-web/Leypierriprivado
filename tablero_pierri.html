@@ -996,6 +996,17 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #filas dl.ficha-datos dd{color:var(--texto)}
 #filas dl.ficha-datos dd.no-hay{color:var(--texto2)}
 #filas dl.ficha-datos dd.ojo{color:var(--ambar)}
+/* «Otro inmueble»: el control chico de tres estados (a mano, según el informe de titularidad registral), la nota y «Guardar» */
+#filas .oi-ctl{display:flex;flex-direction:column;gap:8px;margin-top:8px;max-width:560px}
+#filas .oi-ops{display:flex;flex-wrap:wrap;gap:6px}
+#filas .ficha-datos .oi-ctl button.oi-op{margin:0;padding:6px 12px;min-height:30px;font:600 13px/1.2 var(--letra);background:var(--blanco);color:var(--texto);border:1px solid var(--linea2);border-radius:var(--r2);cursor:pointer}
+#filas .ficha-datos .oi-ctl button.oi-op:hover{background:var(--suave);border-color:var(--texto3)}
+#filas .ficha-datos .oi-ctl button.oi-op[aria-pressed="true"]{background:var(--marca);color:#fff;border-color:var(--marca)}
+#filas .oi-linea{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#filas .oi-nota{flex:1 1 220px;min-width:0;font:400 13px/1.3 var(--letra);padding:6px 10px;border:1px solid var(--linea2);border-radius:var(--r2);background:var(--blanco);color:var(--texto)}
+#filas .ficha-datos .oi-ctl button.oi-guardar{margin:0;padding:7px 14px;font-size:13px}
+#filas .oi-fuente,#filas .oi-estado{color:var(--texto2)}
+@media (max-width:700px){#filas .ficha-datos .oi-ctl button.oi-op{min-height:36px}#filas .oi-ops{gap:6px}}
 #filas dl.ficha-datos .dice{display:block;margin-top:3px;font-size:12.5px;color:var(--texto2);font-style:italic}
 #filas dl.ficha-datos .uest-ind{display:block;margin-top:3px;font-size:12.5px;color:var(--texto2)}
 #filas dl.ficha-datos .sin-mapa{margin:0;font-size:inherit}
