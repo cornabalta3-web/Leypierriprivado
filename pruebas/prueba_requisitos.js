@@ -25,10 +25,27 @@
  *     cuántos quedan a revisar;
  *   - las fuentes, cortas: el ícono y «pág. N» (o «Catastro», «Padrón», «Planilla»), la entera en el cartel y para el
  *     lector; Características en una línea, cada dato con su fuente corta y el ojo, y una vez «Sin juzgar si alcanzan»;
- *   - la lista: en cada fila los siete cuadraditos con el color de su estado, el ícono de cada requisito, el cartel que
- *     los dice en palabras y «N a revisar»; el estado de cada uno, igual al de la pestaña en todos los casos inventados (y
- *     la cuenta liviana de pierri_web.js igual a la de la ficha, para todos); el filtro «Requisitos» (con algo para
- *     revisar, sin datos), con «calculando…» mientras cuenta, en la dirección (req=) y al recargar;
+ *   - la lista: en cada fila los siete cuadraditos, cada uno con el ícono de SU requisito (el href del use), el color y
+ *     la marca de su estado (tilde, «!» o ninguna), el cartel que los dice en palabras y «N a revisar»; el estado de cada
+ *     uno, igual al de la pestaña y al de sus chips en todos los casos inventados (y la cuenta liviana de pierri_web.js
+ *     igual a la de la ficha, para todos); el filtro «Requisitos» (con algo para revisar, sin datos), con «calculando…»
+ *     mientras cuenta, en la dirección (req=) y al recargar;
+ *   - lo que sale de la planilla, punteado: el cuadradito de la Antigüedad (y su chip en la pestaña) va punteado, con la
+ *     marca hueca y «de la planilla (estimado)» en el cartel, solo cuando su estado se apoya nada más que en la
+ *     estimación (F, a favor; D, a revisar); con un documento leído que va en el mismo sentido (A), con el emplazamiento
+ *     (B) o con la resolución leída (F después de cargar su PDF), lleno; nunca otro requisito;
+ *   - los filtros rápidos: siete botones en el encabezado, cada uno con su ícono y encima de su columna (1 px a 1360);
+ *     el ciclo de cuatro toques (a favor, a revisar, falta, sin filtro) con su title, su aria-label, la cifra y las filas
+ *     en cada paso; dos combinados, y con el filtro de «Filtros»; las etiquetas con su ×, «Limpiar»; rq= en la dirección,
+ *     al recargar y desde un enlace («calculando…» la primera vez), lo inválido ignorado; cambiar un filtro reemplaza la
+ *     entrada del historial; el foco sigue en el botón; Tab, Enter y Espacio; el chip «Con algo para revisar»
+ *     sincronizado con el desplegable y con req=; el interruptor apagado esconde botones y cuadraditos y los filtros
+ *     siguen; el Excel, el KML y la hoja impresa bajan lo filtrado; la leyenda al pie y la del «?» de la ficha (seis muestras); en el
+ *     teléfono, los botones en una fila a todo el ancho, de 44 px de alto; en diez anchos del medio (de 1100 a 601),
+ *     encima de sus columnas y con lugar para «Expediente» (hasta 1000 px, cada fila en dos renglones);
+ *     mientras cuenta los estados de todos, «calculando…» y ninguna cifra ni nada para bajar, tampoco con un segundo toque
+ *     en el medio; con una ficha abierta, el filtro queda en la dirección; y lo del disco que cambia con la lista afuera
+ *     (se leyeron los documentos, corrió el piloto): al volver con el filtro puesto, la lista se cuenta de nuevo;
  *   - el dominio de la resolución leída en el disco (disco-8), en lo estimado: en «Datos», la cuenta (la planilla no la
  *     trae), la matrícula con el titular registral y la afectación, con «disco de SIPO, resolución, pág. N»; en
  *     Requisitos, la afectación como dato neutro en «Características del inmueble» y arriba «Titular registral: …
@@ -42,6 +59,8 @@
  *     cuadraditos con la misma cuenta, reemplazando al indicio del Padrón (tiene: a revisar, nunca rojo; no tiene: a favor);
  *     borrar vuelve a como estaba; el filtro (oi= en la dirección, inválidos ignorados), el Excel, que no cambia el Resumen;
  *     otra computadora, y Consulta en solo lectura;
+ *   - las cifras del Resumen no cambian (tampoco con los filtros); Consulta no tiene la pestaña, ni los cuadraditos, ni
+ *     los botones, ni el chip, ni los filtros (req= y rq= se ignoran);
  *   - claro y oscuro, 1360 y 390 px, sin correrse de costado, y sin errores de JavaScript.
  *
  * Uso (en la carpeta del sistema):  node pruebas/prueba_requisitos.js [--sitio <carpeta>] [--capturas <carpeta>] [--ver]
@@ -130,7 +149,13 @@ const cedula = E => `CEDULA DE NOTIFICACION - UNIDAD EJECUTORA DE SANEAMIENTO DE
 // A: boleto, factura, plano y la resolución que ordena la inscripción (entra al piloto como «de control»).
 // B: una oposición y, al final, el emplazamiento sin respuesta. C: nada que indicie en el disco. D y E: sin PDF (no están en el disco).
 // C: además, Catastro (la parcela edificada) y el Padrón (su nombre figura, sin resolución). E: nada de nada.
-const A = '0999-550001/2004', B = '0999-550002/2004', C = '0999-550003/2004', Dx = '0999-550004/2004', E5 = '0999-550005/2004';
+// F: elegible por la estimación de la planilla y nada más (la Antigüedad, punteada); al final se carga su resolución en
+// PDF y pasa a leída (llena).
+const A = '0999-550001/2004', B = '0999-550002/2004', C = '0999-550003/2004', Dx = '0999-550004/2004', E5 = '0999-550005/2004', F6 = '0999-550006/2004';
+const TODOS = [A, B, C, Dx, E5, F6];
+const ICOS = ['#ic-reloj', '#ic-boleto', '#ic-paz', '#ic-casa', '#ic-luz', '#ic-otros', '#ic-sup'];
+const SIN = Array(7).fill('sin_dato').join();
+const NOMBRES = ['Antigüedad', 'Causa lícita', 'Pública y pacífica', 'Urbano y edificado', 'Casa habitación', 'Otros inmuebles', 'Características'];
 const NOMBRE_C = 'TOMASA OTRA FICTICIA', CUENTA_C = '110199999003';
 const EXPS = [
   [A, E => [foja(E, 1), boleto(E), factura(E), plano(E), visto(E), inscribe(E)]],
@@ -170,7 +195,8 @@ async function main() {
     const filas = [['NRO EXP SUAC', 'FECHA INGRESO', 'ANTIGUEDAD', 'ESTADO TRAMITE', 'INICIADOR', 'DOMICILIO PARCELA', 'CUENTA', 'NUMERO RESOLUCION']];
     filas.push([A, '01/03/2012', 25, 'EN TRAMITE', NOMBRE, `${CALLE} ${PUERTA}`, null, '9001'], [B, '01/03/2012', 25, 'EN TRAMITE', NOMBRE, `${CALLE} ${PUERTA}`, null, '9002'],
       [C, '01/03/2012', null, 'EN TRAMITE', NOMBRE_C, 'Calle Supuesta 10', CUENTA_C, null], [Dx, '01/03/2024', 1, 'EN TRAMITE', NOMBRE, `${CALLE} ${PUERTA}`, null, '9004'],
-      [E5, '01/03/2012', null, 'EN TRAMITE', 'OTRO NOMBRE CUALQUIERA', null, null, null]);
+      [E5, '01/03/2012', null, 'EN TRAMITE', 'OTRO NOMBRE CUALQUIERA', null, null, null],
+      [F6, '01/03/2012', 25, 'EN TRAMITE', 'SOLO PLANILLA INVENTADA', null, null, null]);
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), 'SIA');
     const rutaSia = path.join(tmp('xlsx'), 'planilla_inventada.xlsx');
@@ -180,7 +206,10 @@ async function main() {
     XLSX.utils.book_append_sheet(padron, XLSX.utils.aoa_to_sheet([['NROUNICO', 'DIARIO', 'ESTADO_PROCESO', 'NOMBREPERSONA', 'TIPO_PARTICIPACION'], ['900001', '123/2001', 'INSCRIPTA', NOMBRE_C, 'TITULAR']]), 'Padron');
     const rutaPadron = path.join(tmp('xlsx'), 'padron_inventado.xlsx');
     fs.writeFileSync(rutaPadron, XLSX.write(padron, { type: 'buffer', bookType: 'xlsx' }));
-    console.log(`Prueba de la pestaña Requisitos: ${EXPS.length + 2} expedientes inventados · ${BASE}`);
+    console.log(`Prueba de la pestaña Requisitos: ${TODOS.length} expedientes inventados · ${BASE}`);
+    // La resolución de F, para cargarla al final como PDF (inventada, como la de A).
+    const rutaResF = path.join(tmp('res'), `resolucion_${F6.replace('/', '-')}_inventada.pdf`);
+    fs.writeFileSync(rutaResF, await pdf([visto(F6), inscribe(F6)]));
     // Catastro, falso: la cuenta de C es una parcela edificada de 410 m² (62 construidos).
     const CAT = { pedidos: 0 };
     async function rutaCatastro(route) {
@@ -271,7 +300,8 @@ async function main() {
       const t = x => (x ? x.textContent : '').replace(/\s+/g, ' ').trim(), s = d.querySelector('.ficha-req'), ts = [...d.querySelectorAll('[role="tab"]')];
       return { tabs: ts.map(t), sel: ts.filter(x => x.getAttribute('aria-selected') === 'true').map(x => x.dataset.pest), foco: (document.activeElement && document.activeElement.dataset || {}).pest || '',
         iconos: ts.filter(x => x.querySelector('use')).length, visible: !!(s && s.getClientRects().length), texto: t(s), aviso: t(s.querySelector('.rq-aviso')),
-        chips: [...s.querySelectorAll('.rq-chips .rq-chip')].map(b => ({ k: b.dataset.irReq, estado: (b.className.match(/rq-(a_favor|a_revisar|con_datos|sin_dato)/) || [])[1], label: b.getAttribute('aria-label'), txt: t(b), ico: !!b.querySelector('use'), boton: b.tagName === 'BUTTON' })),
+        chips: [...s.querySelectorAll('.rq-chips .rq-chip')].map(b => ({ k: b.dataset.irReq, estado: (b.className.match(/rq-(a_favor|a_revisar|con_datos|sin_dato)/) || [])[1], label: b.getAttribute('aria-label'), title: b.title, txt: t(b), ico: !!b.querySelector('use'), boton: b.tagName === 'BUTTON',
+          href: (b.querySelector('use') || { getAttribute: () => '' }).getAttribute('href'), pl: b.classList.contains('rq-pl'), borde: getComputedStyle(b).borderTopStyle, fondo: getComputedStyle(b).backgroundColor })),
         nota2: [...s.querySelectorAll('.rq-nota')].map(t), estados: s.dataset.estados || '',
         uest: t(s.querySelector('.rq-uest')), tit: t(s.querySelector('.rq-tit')), nota: t(s.querySelector('.fd-estado')),
         reqs: [...s.querySelectorAll('li.rq')].map(li => ({ k: li.dataset.req, estado: li.dataset.estado, pill: t(li.querySelector('.rq-est')), nombre: t(li.querySelector('h4')),
@@ -284,16 +314,40 @@ async function main() {
     const datosFicha = pg => pg.evaluate(() => { const out = {}, t = x => (x ? x.textContent : '').replace(/\s+/g, ' ').trim();
       document.querySelectorAll('#filas tr.det .fi-datos dl.ficha-datos:not(.ficha-mas) > dt').forEach(dt => { const dd = dt.nextElementSibling; out[t(dt)] = { v: t(dd.querySelector('.df') || dd), f: t(dd.querySelector('.df-pl')) }; });
       return out; });
-    // Los cuadraditos de la fila (la de la ficha abierta, o la primera): el estado de cada uno, sus íconos y el cartel.
+    // Los cuadraditos de la fila (la de la ficha abierta, o la primera): de cada uno, el estado (el dato y la clase), el
+    // ícono (el href de su use), la marca (✓, ! o ninguna), si va punteado (de la planilla) y el cartel.
     const filaReq = (pg, exp) => pg.evaluate(e => {
       const tr = [...document.querySelectorAll('#filas tr.fila')].find(x => !e || (x.querySelector('.nro') || {}).textContent === e), f = tr && tr.querySelector('.fila-req'), p = f && f.querySelector('.rq-pts');
-      return f ? { est: [...f.querySelectorAll('.rq-pt')].map(x => x.dataset.estado || 'pend').join(),
-        marcas: [...f.querySelectorAll('.rq-pt')].map(x => x.querySelector('use[href="#ic-listo"]') ? '✓' : x.textContent.trim() || '·').join(''), titulos: [...f.querySelectorAll('.rq-pt')].map(x => x.title),
+      const pts = f ? [...f.querySelectorAll('.rq-pt')] : [], cs = x => getComputedStyle(x);
+      return f ? { est: pts.map(x => x.dataset.estado || 'pend').join(), clases: pts.map(x => (x.className.match(/rq-(a_favor|a_revisar|con_datos|sin_dato|pend)/) || [])[1]).join(),
+        icos: pts.map(x => (x.querySelector(':scope > svg use') || { getAttribute: () => '' }).getAttribute('href')),
+        marcas: pts.map(x => { const m = x.querySelector(':scope > .rq-mk'); return !m ? '·' : m.querySelector('use[href="#ic-listo"]') ? '✓' : m.textContent.trim() || '?'; }).join(''),
+        pl: pts.map(x => x.classList.contains('rq-pl') ? 1 : 0).join(''), titulos: pts.map(x => x.title),
+        // El primero (la Antigüedad): cómo se ve (el fondo, el borde, y el fondo y el borde de su marca).
+        ant: pts[0] ? { fondo: cs(pts[0]).backgroundColor, borde: cs(pts[0]).borderTopStyle, cBorde: cs(pts[0]).borderTopColor, color: cs(pts[0]).color,
+          mk: (m => m ? { fondo: cs(m).backgroundColor, borde: cs(m).borderTopColor, color: cs(m).color } : null)(pts[0].querySelector('.rq-mk')) } : null,
         role: p.getAttribute('role'), label: p.getAttribute('aria-label'), td: !!f.closest('td.req'), ultima: f.closest('td') === f.closest('tr').lastElementChild, nrev: (f.querySelector('.rq-nrev') || { textContent: '' }).textContent } : null; }, exp || null);
     const loQueSigue = pg => pg.evaluate(() => { const e = document.querySelector('#filas tr.det .lo-que-sigue'); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; });
     const listaReq = pg => pg.evaluate(() => ({ filas: [...document.querySelectorAll('#filas tr.fila .nro')].map(b => b.textContent), n: (document.querySelector('#subTabla .lt-n') || { textContent: '' }).textContent,
       et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.textContent.replace('×', '').trim()), grupo: !document.getElementById('grupoReq').classList.contains('oculto'),
+      // Las etiquetas de los filtros rápidos: el texto, de qué requisito, la clase de su color, la × y el nombre para el lector.
+      rq: [...document.querySelectorAll('#etiquetasF .etiqueta-f[data-quitar="rq"]')].map(e => ({ t: e.textContent.replace('×', '').trim(), k: e.dataset.v, c: (e.className.match(/et-rq-[FRN]/) || [''])[0], x: !!e.querySelector('.x'), aria: e.getAttribute('aria-label') })),
+      mirando: document.getElementById('mirTotal').textContent, vacio: !document.getElementById('vacio').classList.contains('oculto'), excel: document.getElementById('expCsv').textContent.trim(),
+      chip: (b => ({ ve: !!b.offsetParent, on: b.getAttribute('aria-pressed'), txt: b.textContent.trim(), ico: !!b.querySelector('use[href="#ic-revisar"]') }))(document.getElementById('btnReqRev')),
       valor: document.getElementById('fReq').value, hash: location.hash, calc: !!document.querySelector('#filas tr.fila-calc') }));
+    // Los siete botones del encabezado: de cada uno, su requisito, su estado, su ícono, su marca, su cartel y dónde está;
+    // cuánto se desvía cada cuadradito de las filas del centro de su botón, y dónde está el foco.
+    const rapidos = pg => pg.evaluate(() => { const c = document.getElementById('rqRapidos'), bs = [...c.querySelectorAll('button')], cx = e => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; };
+      const pts = [...document.querySelectorAll('#filas tr.fila .fila-req')].map(f => [...f.querySelectorAll('.rq-pt')]), a = document.activeElement;
+      return { n: bs.length, ve: !!c.offsetParent, grupo: c.getAttribute('role') + ':' + c.getAttribute('aria-label'), enTh: !!c.closest('thead th#thReq'), ancho: Math.round(c.getBoundingClientRect().width),
+        b: bs.map(b => { const r = b.getBoundingClientRect(), s = getComputedStyle(b), m = b.querySelector(':scope > .rq-mk');
+          return { k: b.dataset.rq, f: b.dataset.f, tipo: b.type, title: b.title, aria: b.getAttribute('aria-label'), press: b.getAttribute('aria-pressed'), ico: (b.querySelector(':scope > svg use') || { getAttribute: () => '' }).getAttribute('href'),
+            marca: !m ? '' : m.querySelector('use[href="#ic-listo"]') ? '✓' : m.textContent.trim() || 'o', w: Math.round(r.width), h: Math.round(r.height), y: Math.round(r.top), fondo: s.backgroundColor, borde: s.borderTopStyle }; }),
+        desvio: pts.length && bs.length === 7 ? Math.max(...pts.flatMap(f => f.map((p, i) => Math.abs(cx(p) - cx(bs[i]))))) : null,
+        tam: (pts[0] || []).map(p => { const b = p.getBoundingClientRect(); return Math.round(b.width) + 'x' + Math.round(b.height); }).join(),
+        paso: pts[0] && pts[0].length > 1 ? Math.round((cx(pts[0][1]) - cx(pts[0][0])) * 10) / 10 : 0,
+        foco: (a && a.dataset && a.dataset.rq) || '', focoVe: a ? getComputedStyle(a).outlineStyle : '', ley: (l => ({ ve: !!l.offsetParent, txt: [...l.children].map(x => [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()), muestras: l.querySelectorAll('.rq-pt').length, pl: l.querySelectorAll('.rq-pt.rq-pl').length }))(document.getElementById('leyReq')) }; });
+    const sinPend = (pg, n) => esperar(pg, n => document.querySelectorAll('#filas tr.fila').length === n && !document.querySelector('#filas .rq-pt.rq-pend'), n, 30000).catch(() => {});
     const sinCalcular = pg => esperar(pg, () => !/calculando/.test(document.getElementById('subTabla').textContent) && !document.querySelector('#filas tr.fila-calc'), null, 60000);
 
     const ctx = await contexto(false);
@@ -335,14 +389,32 @@ async function main() {
       await pg.click('[data-disco-modo="todo"]'); await pg.click('[data-disco-vel="despacio"]');
       await pg.click('#btnDiscoCorrer');
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.total > 0 && f.hechos === f.total; }, null, 300000);
+      // 2a. Lo del disco cambia mientras la lista no se mira (se leen los documentos; corre el piloto): un filtro de requisitos
+      // que quedó puesto no se queda con los estados de antes. Sin los documentos, nadie tiene la causa lícita a favor; leídos,
+      // A (su boleto). Se vuelve por el menú, sin recargar (recargando siempre anduvo), pasado el aviso del disco (3 s).
+      const aLaLista = async () => { await pg.click('nav a.item[data-vista="expedientes"]'); await pg.waitForTimeout(500); await sinCalcular(pg); await pg.waitForTimeout(300); };
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=CAUSA_LICITA:F'; }); await pg.waitForTimeout(500); await sinCalcular(pg);
+      const d0 = await listaReq(pg);
+      await pg.click('nav a.item[data-vista="cargar"]'); await pg.waitForTimeout(500);
       await pg.click('[data-docs-modo="todo"]');
       await pg.click('#btnDocsCorrer');
-      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !f.que && f.documentos.hechos === f.documentos.total; }, null, 300000);
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !f.que && f.documentos.total > 0 && f.documentos.hechos === f.documentos.total; }, null, 300000);
+      await pg.waitForTimeout(4500);
+      await aLaLista();
+      const d1 = await listaReq(pg); await pg.waitForTimeout(3500); const d1b = await listaReq(pg);
+      control('lo del disco cambió con la lista afuera (se leyeron los documentos) y el filtro rápido «Causa lícita: a favor» seguía puesto: al volver trae A (su boleto) y no se queda con los estados de antes (ninguno); sigue igual unos segundos después',
+        d0.filas.length === 0 && d0.n === '0 expedientes' && d1.filas.join() === A && d1.n === '1 expediente' && d1b.filas.join() === A && !d1.calc && /rq=CAUSA_LICITA:F/.test(d1.hash), JSON.stringify([d0.filas, d1.filas, d1.n, d1b.filas, d1.hash]));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(300);
+      await pg.evaluate(() => { location.hash = '#cargar'; }); await pg.waitForTimeout(300);
       await pg.evaluate(m => window.PIERRI_WEB.api('/api/web/instrucciones', { method: 'POST', body: JSON.stringify({ prompt_sistema: m + ' Leés una resolución y devolvés JSON. ' + 'Instrucción de relleno. '.repeat(30), prompt_usuario: 'Leé la resolución y contestá con el JSON.' }) }), MARCA);
       await pg.evaluate(() => window.PIERRI_WEB.api('/api/config', { method: 'POST', body: JSON.stringify({ key: 'sk-ant-clave-de-prueba' }) }));
       await esperar(pg, () => { const p = window.PIERRI_WEB.disco.foto().piloto; return p && p.listo && p.conClave; }, null, 60000);
       const muestra = await pg.evaluate(() => window.PIERRI_WEB.disco.pilotoMuestra());
       control('el piloto toma la resolución de A como «de control» (la única de la muestra)', muestra.length === 1 && muestra[0].clase === 'control' && muestra[0].expediente === A, JSON.stringify(muestra.map(x => [x.clase, x.expediente, x.enviar])));
+      // 2b. Lo mismo con lo leído con IA: «Otros inmuebles: a revisar» antes del piloto (solo C) y después (A y C).
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=OTROS_INMUEBLES:R'; }); await pg.waitForTimeout(500); await sinCalcular(pg);
+      const i0 = await listaReq(pg);
+      await pg.click('nav a.item[data-vista="cargar"]'); await pg.waitForTimeout(500);
       await pg.click('#btnIACorrer');
       await pg.waitForSelector('#iaDialogo:not(.oculto)', { timeout: 30000 });
       await pg.click('#btnIALeer');
@@ -356,6 +428,12 @@ async function main() {
       const resumenAntes = await tarjetas(pg);
       control('con el disco, A pasa de estimado a leído: las mismas cifras en el Resumen (sigue elegible) y la certeza dice un leído', (await cifrasN(pg)) === cifrasSinDisco && /1 leído/.test(resumenAntes) && !/1 leído/.test(resumenSinDisco),
         `${resumenSinDisco.slice(0, 120)} → ${resumenAntes.slice(0, 120)}`);
+      await pg.waitForTimeout(4500);
+      await aLaLista();
+      const i1 = await listaReq(pg); await pg.waitForTimeout(3500); const i1b = await listaReq(pg);
+      control('lo mismo con lo leído con IA (corrió el piloto con la lista afuera): «Otros inmuebles: a revisar» pasa de C a A y C al volver, sin recargar',
+        i0.filas.join() === C && i1.filas.slice().sort().join() === [A, C].join() && i1.n === '2 expedientes' && i1b.filas.slice().sort().join() === [A, C].join() && !i1.calc, JSON.stringify([i0.filas, i1.filas, i1b.filas]));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(300);
 
       // 3. A: las tres pestañas, los tres estados y cada fuente con su rótulo y su página.
       await abrirFicha(pg, A);
@@ -481,7 +559,7 @@ async function main() {
       // 6. Las cifras del Resumen no cambian.
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
       const resumenDespues = await tarjetas(pg);
-      control('las cifras del Resumen son las mismas con el disco y después de la pestaña', resumenAntes && resumenAntes === resumenDespues && /5 expedientes/.test(resumenAntes + await pg.evaluate(() => document.getElementById('avisoCorte').textContent)),
+      control('las cifras del Resumen son las mismas con el disco y después de la pestaña', resumenAntes && resumenAntes === resumenDespues && /6 expedientes/.test(resumenAntes + await pg.evaluate(() => document.getElementById('avisoCorte').textContent)),
         resumenDespues.slice(0, 160));
 
       // 7. C: Catastro y el Padrón (lo que ya está en Datos).
@@ -493,24 +571,46 @@ async function main() {
         && otC.estado === 'a_revisar' && otC.ev[0].f === 'Padrón del Registro' && /puede ser un homónimo u otro inmueble$/.test(otC.ev[0].t)
         && Rq.reqs.filter(q => !['URBANO_EDIFICADO', 'CARACTERISTICAS_INMUEBLE', 'OTROS_INMUEBLES'].includes(q.k)).every(q => q.estado === 'sin_dato'), JSON.stringify([urbC, carC, otC]));
 
-      // 7a. Los cuadraditos de la lista: el estado de cada requisito igual al de la pestaña, en los cinco casos; y la cuenta
+      // 7a. Los cuadraditos de la lista: el estado de cada requisito igual al de la pestaña, en los seis casos; y la cuenta
       // liviana de pierri_web.js (requisitos) igual a la de la ficha (documentos), para todos los expedientes.
       const tabla = {};
-      for (const e of [A, B, C, Dx, E5]) {
+      for (const e of TODOS) {
         await abrirFicha(pg, e);
         await esperar(pg, x => { const tr = [...document.querySelectorAll('#filas tr.fila')].find(t => (t.querySelector('.nro') || {}).textContent === x); const s = document.querySelector('#filas tr.det .ficha-req');
           return tr && !tr.querySelector('.rq-pt.rq-pend') && s && s.dataset.estados && tr.querySelector('.fila-req').dataset.f === s.dataset.estados; }, e, 30000).catch(() => {});
         const Rq = await requisitos(pg), fr = await filaReq(pg, e);
-        tabla[e] = { pestana: Rq.reqs.map(q => q.estado).join(), chips: Rq.chips.map(c => c.estado).join(), lista: fr && fr.est, fr };
+        const dts = await pg.evaluate(x => { const tr = [...document.querySelectorAll('#filas tr.fila')].find(t => (t.querySelector('.nro') || {}).textContent === x), s = document.querySelector('#filas tr.det .ficha-req');
+          return { fila: tr.querySelector('.fila-req').dataset.pl, ficha: s.dataset.pl }; }, e);
+        tabla[e] = { pestana: Rq.reqs.map(q => q.estado).join(), chips: Rq.chips.map(c => c.estado).join(), lista: fr && fr.est, fr, Rq, dts };
       }
-      control('en la lista, cada fila con siete cuadraditos: el estado de cada uno es el de la pestaña (y el de sus chips) en los cinco casos inventados',
-        Object.values(tabla).every(x => x.lista && x.lista === x.pestana && x.chips === x.pestana) && tabla[A].pestana === 'a_favor,a_favor,sin_dato,a_favor,a_favor,a_revisar,con_datos' && tabla[E5].pestana === Array(7).fill('sin_dato').join(),
-        JSON.stringify(Object.entries(tabla).map(([k, x]) => [k, x.pestana, x.lista])));
+      control('en la lista, cada fila con siete cuadraditos: el estado de cada uno (el dato y el color) es el de la pestaña (y el de sus chips) en los seis casos inventados',
+        Object.values(tabla).every(x => x.lista && x.lista === x.pestana && x.chips === x.pestana && x.fr.clases === x.pestana) && tabla[A].pestana === 'a_favor,a_favor,sin_dato,a_favor,a_favor,a_revisar,con_datos' && tabla[E5].pestana === SIN
+        && tabla[F6].pestana === 'a_favor,' + Array(6).fill('sin_dato').join(), JSON.stringify(Object.entries(tabla).map(([k, x]) => [k, x.pestana, x.lista, x.fr && x.fr.clases])));
+      control('cada cuadradito lleva el ícono de SU requisito (el href de su use: el mismo del renglón de la pestaña y de su chip), en los seis casos; y su marca: tilde a favor, «!» a revisar, ninguna lo demás',
+        Object.values(tabla).every(x => x.fr.icos.join() === ICOS.join() && x.Rq.reqs.map(q => q.ico).join() === ICOS.join() && x.Rq.chips.map(c => c.href).join() === ICOS.join()
+          && x.fr.marcas === x.pestana.split(',').map(e => e === 'a_favor' ? '✓' : e === 'a_revisar' ? '!' : '·').join('')), JSON.stringify(Object.entries(tabla).map(([k, x]) => [k, x.fr.icos.join(' '), x.fr.marcas])));
       const frA = tabla[A].fr;
-      control('la columna de la derecha, como lista de control: tilde a favor, «!» a revisar, vacío lo demás; el nombre de cada uno en su cartel; el grupo, una imagen que los dice en palabras; «1 a revisar»',
+      control('la columna de la derecha: la marca de cada uno (tilde a favor, «!» a revisar, ninguna lo demás); el nombre y el estado de cada uno en su cartel; el grupo, una imagen que los dice en palabras; «1 a revisar»',
         frA.td && frA.ultima && frA.marcas === '✓✓·✓✓!·' && frA.titulos.join('|') === 'Antigüedad: a favor|Causa lícita: a favor|Pública y pacífica: sin dato|Urbano y edificado: a favor|Casa habitación: a favor|Otros inmuebles: a revisar|Características: con datos'
         && frA.role === 'img' && frA.label === 'Requisitos: ' + frA.titulos.join(' · ')
         && frA.nrev === '1 a revisar' && tabla[E5].fr.nrev === '' && tabla[E5].fr.marcas === '·······' && tabla[B].fr.nrev === '2 a revisar' && !PROHIBIDAS.test(frA.label), JSON.stringify(frA));
+      // 7a'. Lo que sale de la planilla, punteado: solo la Antigüedad, y solo si su estado se apoya nada más que en la estimación.
+      const claro = c => /rgba\(0, 0, 0, 0\)|transparent/.test(c || '');
+      const PL = Object.fromEntries(TODOS.map(e => [e, { lista: tabla[e].fr.pl, chips: tabla[e].Rq.chips.map(c => c.pl ? 1 : 0).join(''), t: tabla[e].fr.titulos[0], chip: tabla[e].Rq.chips[0], ant: tabla[e].fr.ant, dts: tabla[e].dts }]));
+      control('punteado «de la planilla» solo cuando el estado se apoya nada más que en la estimación: F (elegible estimado y nada más) y D (no elegible estimado), punteados; A (estimado y un documento leído que va a favor) y B (estimado a favor, y el emplazamiento en contra, que es el que decide), llenos; C y E, sin dato; nunca otro requisito; la lista, los chips y los datos de la fila y de la pestaña, iguales',
+        PL[F6].lista === '1000000' && PL[Dx].lista === '1000000' && [A, B, C, E5].every(e => PL[e].lista === '0000000') && TODOS.every(e => PL[e].chips === PL[e].lista && PL[e].dts.fila === PL[e].dts.ficha && PL[e].dts.fila === (PL[e].lista === '0000000' ? '' : PL[e].lista)),
+        JSON.stringify(Object.entries(PL).map(([k, x]) => [k, x.lista, x.chips, x.dts])));
+      control('el cartel lo dice: «Antigüedad: a favor, de la planilla (estimado)» (F) y «Antigüedad: a revisar, de la planilla (estimado)» (D), en el cuadradito, en la imagen del grupo y en el chip; A y B, a secas',
+        PL[F6].t === 'Antigüedad: a favor, de la planilla (estimado)' && PL[Dx].t === 'Antigüedad: a revisar, de la planilla (estimado)' && PL[A].t === 'Antigüedad: a favor' && PL[B].t === 'Antigüedad: a revisar'
+        && tabla[F6].fr.label.startsWith('Requisitos: Antigüedad: a favor, de la planilla (estimado) · Causa lícita: sin dato') && PL[F6].chip.label === 'Antigüedad: a favor, de la planilla (estimado)' && PL[F6].chip.title === PL[F6].chip.label
+        && PL[Dx].chip.label === 'Antigüedad: a revisar, de la planilla (estimado)' && PL[A].chip.label === 'Antigüedad: a favor' && PL[B].chip.label === 'Antigüedad: a revisar',
+        JSON.stringify(TODOS.map(e => [PL[e].t, PL[e].chip.label])));
+      control('cómo se ve: el punteado, sin relleno, con el borde punteado del color de su estado y la marca hueca (el borde del color, el fondo no); el lleno, con relleno, sin borde y con la marca llena; D, punteado en dorado; el chip punteado, igual',
+        claro(PL[F6].ant.fondo) && PL[F6].ant.borde === 'dashed' && PL[F6].ant.cBorde === PL[F6].ant.color && PL[F6].ant.mk.borde === PL[F6].ant.color && PL[F6].ant.mk.color === PL[F6].ant.color && PL[F6].ant.mk.fondo !== PL[F6].ant.color && !claro(PL[F6].ant.mk.fondo)
+        && !claro(PL[A].ant.fondo) && PL[A].ant.borde === 'none' && PL[A].ant.mk.fondo === PL[A].ant.color && PL[A].ant.color === PL[F6].ant.color
+        && claro(PL[Dx].ant.fondo) && PL[Dx].ant.borde === 'dashed' && PL[Dx].ant.color !== PL[F6].ant.color && PL[Dx].ant.color === PL[B].ant.color && !claro(PL[B].ant.fondo) && PL[B].ant.mk.fondo === PL[B].ant.color
+        && PL[F6].chip.borde === 'dashed' && claro(PL[F6].chip.fondo) && PL[A].chip.borde === 'none' && !claro(PL[A].chip.fondo) && PL[Dx].chip.borde === 'dashed',
+        JSON.stringify({ F: PL[F6].ant, A: PL[A].ant, D: PL[Dx].ant, chipF: [PL[F6].chip.borde, PL[F6].chip.fondo], chipA: [PL[A].chip.borde, PL[A].chip.fondo] }));
       const iguales = await pg.evaluate(async lista => { const out = [], J = x => JSON.stringify(x ? { m: !!x.mirado, p: (x.partes || []).map(p => [p.desde, p.docs]), ia: x.ia || [] } : { m: false, p: [], ia: [] });
         for (const e of lista) { const L = (await window.PIERRI_WEB.disco.requisitos([e]))[e] || null, Fx = await window.PIERRI_WEB.disco.documentos(e);
           out.push([e, J(L) === J(Fx), !!L, (await window.PIERRI_WEB.disco.requisitos([e]))[e] === L]); }
@@ -522,6 +622,8 @@ async function main() {
       for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
       await pg.fill('#buscar', ''); await pg.waitForTimeout(400);
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
+      // (Recargando: la primera vez que se pone un filtro de requisitos es cuando cuenta los de todos, con «calculando…».)
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#resumen'); await pg.waitForTimeout(600);
       await pg.evaluate(() => { window.__subT = []; new MutationObserver(() => window.__subT.push(document.getElementById('subTabla').textContent)).observe(document.getElementById('subTabla'), { childList: true, subtree: true, characterData: true }); });
       await pg.evaluate(() => { location.hash = '#expedientes?req=REVISAR'; });
       await pg.waitForTimeout(200); await sinCalcular(pg);
@@ -532,17 +634,17 @@ async function main() {
       await pg.evaluate(() => { const s = document.getElementById('fReq'); s.value = 'SIN_DATOS'; s.dispatchEvent(new Event('change')); });
       await pg.waitForTimeout(300); await sinCalcular(pg);
       const fS2 = await listaReq(pg);
-      control('«Sin datos de requisitos»: los que no tienen nada más que la antigüedad (D y E), y la dirección lo dice', fS2.filas.slice().sort().join() === [Dx, E5].join() && fS2.n === '2 expedientes' && /req=SIN_DATOS/.test(fS2.hash) && fS2.et.includes('Requisitos: sin datos de requisitos'), JSON.stringify(fS2));
-      await ingresar(pg, USUARIO, CLAVE, '#expedientes?req=SIN_DATOS');
+      control('«Sin datos de requisitos»: los que no tienen nada más que la antigüedad (D, E y F), y la dirección lo dice', fS2.filas.slice().sort().join() === [Dx, E5, F6].join() && fS2.n === '3 expedientes' && /req=SIN_DATOS/.test(fS2.hash) && fS2.et.includes('Requisitos: sin datos de requisitos'), JSON.stringify(fS2));
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#expedientes?req=SIN_DATOS');
       await esperar(pg, () => document.querySelectorAll('#filas tr.fila, #filas tr.fila-calc').length > 0, null, 60000); await sinCalcular(pg);
-      await esperar(pg, () => document.querySelectorAll('#filas tr.fila').length === 2, null, 30000).catch(() => {});
+      await esperar(pg, () => document.querySelectorAll('#filas tr.fila').length === 3, null, 30000).catch(() => {});
       const fRec = await listaReq(pg);
-      control('al recargar con req=SIN_DATOS (y volver a ingresar), el filtro vuelve con los mismos dos', fRec.valor === 'SIN_DATOS' && fRec.filas.slice().sort().join() === [Dx, E5].join() && fRec.n === '2 expedientes', JSON.stringify(fRec));
+      control('al recargar con req=SIN_DATOS (y volver a ingresar), el filtro vuelve con los mismos tres', fRec.valor === 'SIN_DATOS' && fRec.filas.slice().sort().join() === [Dx, E5, F6].join() && fRec.n === '3 expedientes', JSON.stringify(fRec));
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
       control('el filtro «Requisitos» no cambia las cifras del Resumen', (await tarjetas(pg)) === resumenAntes);
       await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400);
       if (await pg.$('#etiquetasF [data-quitar="fReq"]')) { await pg.click('#etiquetasF [data-quitar="fReq"]'); await pg.waitForTimeout(300); }
-      control('sacar el filtro vuelve a los cinco', (await listaReq(pg)).filas.length === 5);
+      control('sacar el filtro vuelve a los seis', (await listaReq(pg)).filas.length === 6);
       // El interruptor «Requisitos», arriba a la derecha de la lista: oculta la columna (y no la calcula); el filtro sigue andando.
       const col = () => pg.evaluate(() => { const b = document.getElementById('btnReqCol'), th = document.getElementById('thReq');
         let ls = null; try { ls = localStorage.getItem('pierri_col_requisitos'); } catch (e) { /* sin */ }
@@ -560,7 +662,7 @@ async function main() {
       const c4 = await col();
       if (await pg.$('#etiquetasF [data-quitar="fReq"]')) { await pg.click('#etiquetasF [data-quitar="fReq"]'); await pg.waitForTimeout(300); }
       control('el interruptor «Requisitos» (un switch, prendido de entrada) oculta la columna en todas las filas y lo recuerda en esta computadora (solo el sí o el no); el filtro sigue andando; prendido de nuevo, vuelve',
-        c0.ve && c0.rol === 'switch' && c0.on === 'true' && c0.th && c0.tds === 5 && c1.on === 'false' && !c1.th && c1.tds === 0 && c1.ls === '0'
+        c0.ve && c0.rol === 'switch' && c0.on === 'true' && c0.th && c0.tds === 6 && c1.on === 'false' && !c1.th && c1.tds === 0 && c1.ls === '0'
         && c2.tds === 0 && l2.filas.length === 4 && c3.on === 'false' && c3.tds === 0 && c4.on === 'true' && c4.tds > 0 && c4.ls === '1', JSON.stringify([c0, c1, c2, l2.filas.length, c3, c4]));
 
       // 7b. El filtro «Afectación» (en la dirección), el Excel y que el Resumen no cambia.
@@ -574,8 +676,8 @@ async function main() {
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
       await pg.evaluate(() => { location.hash = '#expedientes?afe=SIN_DATO'; }); await pg.waitForTimeout(800);
       const fS = await lista();
-      control('el filtro «Afectación» en «Filtros», también en la dirección (afe=): total, solo A; sin dato, los otros cuatro; con su etiqueta',
-        fT.grupo && fT.valor === 'TOTAL' && fT.filas.length === 1 && fT.filas[0].includes(A) && fT.et.includes('Afectación: total') && fS.valor === 'SIN_DATO' && fS.filas.length === 4 && !fS.filas.some(f => f.includes(A)),
+      control('el filtro «Afectación» en «Filtros», también en la dirección (afe=): total, solo A; sin dato, los otros cinco; con su etiqueta',
+        fT.grupo && fT.valor === 'TOTAL' && fT.filas.length === 1 && fT.filas[0].includes(A) && fT.et.includes('Afectación: total') && fS.valor === 'SIN_DATO' && fS.filas.length === 5 && !fS.filas.some(f => f.includes(A)),
         JSON.stringify({ t: fT.filas.length, s: fS.filas.length, et: fT.et }));
       const cab = csv.split('\r\n')[0].split(';'), filaA = (csv.split('\r\n')[1] || '').split(';');
       control('el Excel suma la columna «Afectación», con su fuente', cab.includes('Afectación') && filaA[cab.indexOf('Afectación')] === 'Total (disco de SIPO, resolución, pág. 5)', filaA[cab.indexOf('Afectación')]);
@@ -659,9 +761,9 @@ async function main() {
         return { filas: [...document.querySelectorAll('#filas tr.fila .nro')].map(b => b.textContent).sort().join(), valor: document.getElementById('fOi').value, grupo: !document.getElementById('grupoOi').classList.contains('oculto'),
           et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.textContent.replace('×', '').trim()), hash: location.hash }; }, h);
       const lSI = await oiLista('#expedientes?oi=SI'), lNO = await oiLista('#expedientes?oi=NO'), lSD = await oiLista('#expedientes?oi=SIN_DATO'), lXX = await oiLista('#expedientes?oi=XX');
-      control('el filtro «Otro inmueble» (oi= en la dirección): Tiene → C; No tiene → A; Sin dato → los otros tres; con su etiqueta; un valor inválido se ignora (los cinco, sin filtro)',
+      control('el filtro «Otro inmueble» (oi= en la dirección): Tiene → C; No tiene → A; Sin dato → los otros cuatro; con su etiqueta; un valor inválido se ignora (los seis, sin filtro)',
         lSI.grupo && lSI.filas === C && lSI.valor === 'SI' && lSI.et.includes('Otro inmueble: tiene otro inmueble') && /oi=SI/.test(lSI.hash) && lNO.filas === A && lNO.et.includes('Otro inmueble: no tiene otro inmueble')
-          && lSD.filas === [B, Dx, E5].sort().join() && lSD.valor === 'SIN_DATO' && lXX.valor === '' && lXX.filas.split(',').length === 5 && !lXX.et.some(x => /Otro inmueble/.test(x)), JSON.stringify([lSI, lNO, lSD, lXX].map(x => [x.filas, x.valor])));
+          && lSD.filas === [B, Dx, E5, F6].sort().join() && lSD.valor === 'SIN_DATO' && lXX.valor === '' && lXX.filas.split(',').length === 6 && !lXX.et.some(x => /Otro inmueble/.test(x)), JSON.stringify([lSI, lNO, lSD, lXX].map(x => [x.filas, x.valor])));
       await pg.evaluate(() => { location.hash = '#expedientes?oi=SI'; }); await pg.waitForTimeout(500);
       await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#expedientes?oi=SI'); await pg.waitForTimeout(900);
       const lRec = await listaReq(pg);
@@ -696,12 +798,212 @@ async function main() {
       const oiOtra = await oiFicha(pg2);
       control('otra computadora: C dice «Tiene otro inmueble» con la nota y la fuente, y el control en ese estado', !!oiOtra && oiOtra.valor === 'Tiene otro inmueble · Otra parcela, según el informe (inventado)' && oiOtra.ops === 'Sin dato:false|No tiene otro inmueble:false|Tiene otro inmueble:true', JSON.stringify(oiOtra));
       await ctx2.close();
+      // (Tras lo de «Otro inmueble»: la lista sin lo buscado ni la ficha abierta.)
+      await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(300);
+      await pg.fill('#buscar', ''); await pg.waitForTimeout(500);
+      // 7e. Los filtros rápidos: siete botones en el encabezado de la lista, cada uno con el ícono de su requisito y encima de su columna.
+      await sinPend(pg, 6);
+      const Q = await rapidos(pg);
+      control('arriba a la derecha, en el encabezado de la lista: siete botones (type="button"), cada uno con el ícono de su requisito, en el orden de la ley, sin filtro y sin marca; el grupo dice para qué son, y cada uno lo que hace al tocarlo',
+        Q.n === 7 && Q.ve && Q.enTh && Q.grupo === 'group:Filtrar por requisito' && Q.b.every((b, i) => b.tipo === 'button' && b.k === PP.REQUISITOS[i].k && b.ico === ICOS[i] && b.f === '' && !b.marca && b.press === 'false'
+          && b.title === `${NOMBRES[i]}. Tocar: solo los que lo tienen a favor` && b.aria === b.title), JSON.stringify(Q.b.map(b => [b.k, b.ico, b.title])));
+      control('a 1360 px: cada botón queda encima de su columna (del centro del botón al de su cuadradito, 1 px o menos, en todas las filas); los cuadraditos, de 30 px en columnas de 34 con 4 de separación; los botones, de 34 por 40, en una fila',
+        Q.desvio != null && Q.desvio <= 1 && Q.tam === Array(7).fill('30x30').join() && Q.paso === 38 && Q.b.every(b => b.w === 34 && b.h === 40 && b.y === Q.b[0].y), JSON.stringify({ desvio: Q.desvio, tam: Q.tam, paso: Q.paso, b: Q.b.map(b => [b.w, b.h]) }));
+      control('al pie de la lista, la leyenda de los cuadraditos, con una muestra de cada uno de los que se dibujan: a favor leído, a favor de la planilla (punteado), a revisar, a revisar de la planilla (punteado, dorado), con datos y sin dato',
+        Q.ley.ve && Q.ley.txt.join('|') === 'a favor, leído del expediente|a favor, de la planilla (estimado)|a revisar|a revisar, de la planilla (estimado)|con datos, sin juzgar|sin dato' && Q.ley.muestras === 6 && Q.ley.pl === 2, JSON.stringify(Q.ley));
+      // El ciclo de cuatro toques, en la Antigüedad.
+      const tocar = async k => { await pg.click(`#rqRapidos button[data-rq="${k}"]`); await pg.waitForTimeout(250); await sinCalcular(pg); await pg.waitForTimeout(150); return { q: await rapidos(pg), l: await listaReq(pg) }; };
+      const ciclo = [];
+      for (let i = 0; i < 4; i++) ciclo.push(await tocar('ANTIGUEDAD'));
+      const ESPERA = [['F', '✓', 'Antigüedad: a favor. Tocar: solo los que tienen algo para revisar', [A, F6], '2 expedientes', 'Antigüedad: a favor', 'et-rq-F'],
+        ['R', '!', 'Antigüedad: a revisar. Tocar: solo los que no lo tienen', [B, Dx], '2 expedientes', 'Antigüedad: a revisar', 'et-rq-R'],
+        ['N', 'o', 'Antigüedad: falta. Tocar: sacar el filtro', [C, E5], '2 expedientes', 'Antigüedad: falta', 'et-rq-N'],
+        ['', '', 'Antigüedad. Tocar: solo los que lo tienen a favor', TODOS, '6 expedientes', null, null]];
+      const malCiclo = ciclo.map((x, i) => { const b = x.q.b[0], [f, m, t, filas, n, et, cls] = ESPERA[i];
+        return b.f === f && b.marca === m && b.title === t && b.aria === t && b.press === String(!!f) && x.l.filas.slice().sort().join() === filas.join() && x.l.n === n && (!f || x.l.mirando === n)
+          && (et ? x.l.rq.length === 1 && x.l.rq[0].t === et && x.l.rq[0].c === cls && x.l.rq[0].x && x.l.rq[0].k === 'ANTIGUEDAD' && x.l.rq[0].aria === 'Sacar el filtro ' + et && new RegExp('[?&]rq=ANTIGUEDAD:' + f + '($|&)').test(x.l.hash) : !x.l.rq.length && !/rq=/.test(x.l.hash))
+          && x.q.foco === 'ANTIGUEDAD' && x.q.b.slice(1).every(o => o.f === '') ? null : [i, b, x.l]; }).filter(Boolean);
+      control('cada toque avanza: a favor (A y F), a revisar (B y D), falta (C y E: ni a favor ni a revisar) y sin filtro (los seis); en cada paso el botón lo muestra (su estado y su marca) y lo dice en su title y su aria-label; la cifra grande y «Mirando:» cuentan lo filtrado; la etiqueta, con su × y el color de su estado; la dirección (rq=); y el foco sigue en el botón',
+        ciclo.length === 4 && !malCiclo.length, JSON.stringify(malCiclo).slice(0, 1200));
+      control('el botón se ve distinto en cada paso: celeste a favor, dorado a revisar, gris punteado «falta»; sin filtro, como al principio',
+        ciclo[0].q.b[0].fondo === 'rgb(211, 231, 248)' && ciclo[1].q.b[0].fondo === 'rgb(245, 235, 216)' && ciclo[2].q.b[0].borde === 'dashed' && ciclo[3].q.b[0].fondo === Q.b[0].fondo && ciclo[3].q.b[0].borde === 'solid'
+        && new Set(ciclo.map(x => x.q.b[0].fondo)).size === 4, JSON.stringify(ciclo.map(x => [x.q.b[0].fondo, x.q.b[0].borde])));
+      // Dos combinados, y la × de una etiqueta.
+      await tocar('ANTIGUEDAD');
+      const dos = await tocar('CAUSA_LICITA');
+      control('dos combinados (Antigüedad a favor y Causa lícita a favor): tienen que cumplirse los dos → solo A; cada uno con su etiqueta; la dirección los lleva en el orden de la ley',
+        dos.l.filas.join() === A && dos.l.n === '1 expediente' && dos.l.rq.map(x => x.t).join('|') === 'Antigüedad: a favor|Causa lícita: a favor' && /[?&]rq=ANTIGUEDAD:F,CAUSA_LICITA:F($|&)/.test(dos.l.hash) && dos.q.foco === 'CAUSA_LICITA', JSON.stringify(dos.l));
+      await pg.click('#etiquetasF [data-quitar="rq"][data-v="CAUSA_LICITA"]'); await pg.waitForTimeout(300);
+      const una = { q: await rapidos(pg), l: await listaReq(pg) };
+      control('la × de una etiqueta saca solo ese filtro: queda Antigüedad a favor (A y F) y el botón de Causa lícita vuelve a estar sin filtro',
+        una.l.filas.slice().sort().join() === [A, F6].join() && una.l.rq.length === 1 && una.l.rq[0].k === 'ANTIGUEDAD' && una.q.b[1].f === '' && !una.q.b[1].marca && una.q.b[0].f === 'F' && /[?&]rq=ANTIGUEDAD:F($|&)/.test(una.l.hash), JSON.stringify(una.l));
+      // El chip «Con algo para revisar»: el mismo filtro que el desplegable de «Filtros» (y req= en la dirección); se combina con los rápidos.
+      const elegirReq = async v => { await pg.evaluate(x => { const s = document.getElementById('fReq'); s.value = x; s.dispatchEvent(new Event('change')); }, v); await pg.waitForTimeout(300); await sinCalcular(pg); return listaReq(pg); };
+      await pg.click('#btnReqRev'); await pg.waitForTimeout(250); await sinCalcular(pg);
+      const rv1 = await listaReq(pg);
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
+      const resumenRapidos = await tarjetas(pg);
+      await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400); await sinCalcular(pg);
+      const rv1b = await listaReq(pg);
+      const rv2 = await elegirReq(''), rv3 = await elegirReq('SIN_DATOS');
+      await pg.click('#btnReqRev'); await pg.waitForTimeout(300); await sinCalcular(pg);
+      const rv4 = await listaReq(pg);
+      await pg.click('#btnReqRev'); await pg.waitForTimeout(300);
+      const rv5 = await listaReq(pg);
+      control('el chip «Con algo para revisar», al lado del interruptor: prende el filtro de «Filtros» (el desplegable queda en «Con algo para revisar», y req= en la dirección) y se combina con el rápido (Antigüedad a favor y algo para revisar → solo A); el Resumen no cambia',
+        rv1.chip.ve && rv1.chip.ico && rv1.chip.txt === 'Con algo para revisar' && rv1.chip.on === 'true' && rv1.valor === 'REVISAR' && rv1.filas.join() === A && /[?&]req=REVISAR/.test(rv1.hash) && /[?&]rq=ANTIGUEDAD:F/.test(rv1.hash)
+        && rv1.et.includes('Requisitos: con algo para revisar') && rv1.et.includes('Antigüedad: a favor') && resumenRapidos === resumenAntes && rv1b.filas.join() === A && rv1b.chip.on === 'true', JSON.stringify(rv1));
+      control('el chip y el desplegable, sincronizados en los dos sentidos: sacarlo en el desplegable apaga el chip; «Sin datos de requisitos» no lo prende (con Antigüedad a favor, queda F); tocarlo lo pasa a «Con algo para revisar», y tocarlo de nuevo lo saca',
+        rv2.chip.on === 'false' && rv2.valor === '' && rv3.chip.on === 'false' && rv3.valor === 'SIN_DATOS' && rv3.filas.join() === F6 && rv4.chip.on === 'true' && rv4.valor === 'REVISAR' && rv5.chip.on === 'false' && rv5.valor === '' && !/[?&]req=/.test(rv5.hash),
+        JSON.stringify([rv2, rv3, rv4, rv5].map(x => [x.chip.on, x.valor, x.filas.length])));
+      // «Limpiar» saca también los filtros rápidos.
+      await pg.click('#btnReqRev'); await pg.waitForTimeout(250); await tocar('OTROS_INMUEBLES');
+      const antesL = await listaReq(pg);
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(400);
+      const limpio = { q: await rapidos(pg), l: await listaReq(pg) };
+      control('«Limpiar» saca todo: los filtros rápidos (los botones vuelven a estar sin filtro), el chip y las etiquetas; quedan los seis',
+        antesL.rq.length === 2 && antesL.valor === 'REVISAR' && limpio.l.filas.length === 6 && !limpio.l.rq.length && !limpio.l.et.length && limpio.q.b.every(b => b.f === '' && !b.marca) && limpio.l.chip.on === 'false' && limpio.l.valor === '' && !/[?&]r?eq=|[?&]rq=/.test(limpio.l.hash),
+        JSON.stringify([antesL.et, limpio.l.et, limpio.l.hash]));
+      // Con el teclado: Tab llega a cada botón, Enter y Espacio avanzan, y el foco no se mueve.
+      await pg.focus('#rqRapidos button[data-rq="ANTIGUEDAD"]'); await pg.keyboard.press('Tab'); await pg.waitForTimeout(120);
+      const tk0 = await rapidos(pg);
+      await pg.keyboard.press('Enter'); await pg.waitForTimeout(300); await sinCalcular(pg); await pg.waitForTimeout(150);
+      const tk1 = { q: await rapidos(pg), l: await listaReq(pg) };
+      await pg.keyboard.press('Space'); await pg.waitForTimeout(300); await sinCalcular(pg); await pg.waitForTimeout(150);
+      const tk2 = { q: await rapidos(pg), l: await listaReq(pg) };
+      control('con el teclado: Tab pasa de un botón al siguiente (con el foco a la vista); Enter avanza (Causa lícita a favor → A) y Espacio también (a revisar → ninguno: «Nada coincide con ese filtro», y los botones siguen ahí); el foco no se mueve',
+        tk0.foco === 'CAUSA_LICITA' && tk0.focoVe === 'solid' && tk1.q.b[1].f === 'F' && tk1.l.filas.join() === A && tk1.q.foco === 'CAUSA_LICITA' && tk2.q.b[1].f === 'R' && tk2.q.b[1].title === 'Causa lícita: a revisar. Tocar: solo los que no lo tienen'
+        && tk2.l.filas.length === 0 && tk2.l.n === '0 expedientes' && tk2.l.vacio && tk2.q.ve && tk2.q.foco === 'CAUSA_LICITA', JSON.stringify([tk0.foco, tk0.focoVe, tk1.q.b[1].f, tk1.l.filas, tk2.q.b[1].f, tk2.l.n, tk2.l.vacio, tk2.q.foco]));
+      await pg.keyboard.press('Space'); await pg.waitForTimeout(250); await pg.keyboard.press('Space'); await pg.waitForTimeout(300);
+      // rq= en la dirección: un enlace (lo inválido se ignora).
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=OTROS_INMUEBLES:R,CAUSA_LICITA:X,NADA:F,ANTIGUEDAD:F:F,constructor:F,URBANO_EDIFICADO:F,:N'; }); await pg.waitForTimeout(400); await sinCalcular(pg);
+      const en1 = { q: await rapidos(pg), l: await listaReq(pg) };
+      control('rq= escrito en la dirección (un enlace): pone los filtros válidos (Urbano y edificado a favor y Otros inmuebles a revisar → A y C) e ignora lo demás sin error (un estado o un requisito que no existen, uno mal escrito); la dirección queda con lo válido, en el orden de la ley',
+        en1.l.filas.slice().sort().join() === [A, C].join() && en1.q.b.map(b => b.f).join('|') === '|||F||R|' && en1.l.rq.map(x => x.t).join('|') === 'Urbano y edificado: a favor|Otros inmuebles: a revisar' && /[?&]rq=URBANO_EDIFICADO:F,OTROS_INMUEBLES:R($|&)/.test(en1.l.hash),
+        JSON.stringify([en1.l.filas, en1.l.rq, en1.l.hash]));
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=cualquier,cosa:Z,ANTIGUEDAD'; }); await pg.waitForTimeout(500);
+      const en2 = { q: await rapidos(pg), l: await listaReq(pg) };
+      control('un rq= inválido entero se ignora sin error: los seis, sin etiquetas, y la dirección ya no lo lleva', en2.l.filas.length === 6 && !en2.l.rq.length && en2.q.b.every(b => b.f === '') && !/rq=/.test(en2.l.hash), JSON.stringify([en2.l.filas.length, en2.l.hash]));
+      // Recién ingresado, desde un enlace: la primera vez, «calculando…» (hacen falta los estados de todos). Y al recargar.
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#resumen'); await pg.waitForTimeout(600);
+      await pg.evaluate(() => { window.__subT = []; new MutationObserver(() => window.__subT.push(document.getElementById('subTabla').textContent)).observe(document.getElementById('subTabla'), { childList: true, subtree: true, characterData: true }); });
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=ANTIGUEDAD:R,PUBLICA_PACIFICA_CONTINUA:R'; });
+      await pg.waitForTimeout(200); await sinCalcular(pg); await pg.waitForTimeout(200);
+      const enl = { q: await rapidos(pg), l: await listaReq(pg), vio: await pg.evaluate(() => window.__subT.some(t => /^calculando…/.test(t))) };
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, enl.l.hash);
+      await esperar(pg, () => document.querySelectorAll('#filas tr.fila, #filas tr.fila-calc').length > 0, null, 60000); await sinCalcular(pg);
+      await esperar(pg, () => document.querySelectorAll('#filas tr.fila').length === 1, null, 30000).catch(() => {});
+      await pg.waitForTimeout(300);
+      const rec = { q: await rapidos(pg), l: await listaReq(pg) };
+      control('desde un enlace, recién ingresado: Antigüedad a revisar y Pública y pacífica a revisar → solo B; la primera vez dice «calculando…» mientras cuenta los de todos',
+        enl.vio && enl.l.filas.join() === B && enl.l.n === '1 expediente' && enl.q.b.map(b => b.f).join('|') === 'R||R||||' && enl.l.rq.length === 2, JSON.stringify([enl.vio, enl.l.filas, enl.l.hash]));
+      control('al recargar con rq= en la dirección (y volver a ingresar), los filtros vuelven: los mismos botones, las mismas etiquetas y la misma fila',
+        rec.l.filas.join() === B && rec.q.b.map(b => b.f).join('|') === 'R||R||||' && rec.q.b[0].marca === '!' && rec.l.rq.map(x => x.t).join('|') === 'Antigüedad: a revisar|Pública y pacífica: a revisar' && /[?&]rq=ANTIGUEDAD:R,PUBLICA_PACIFICA_CONTINUA:R($|&)/.test(rec.l.hash),
+        JSON.stringify([rec.l.filas, rec.l.rq, rec.l.hash]));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(400);
+      // Mientras cuenta (la primera vez, con los estados de todos sin calcular): «calculando…» y ninguna cifra ni nada para
+      // bajar, tampoco si en el medio se toca otro botón (se ponen dos o tres seguidos): la lista no se arma con los que ya
+      // están contados (con 35.007, el Excel salía con 2.211 filas de 11.630 y sin aviso). Se demora la cuenta a propósito.
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#resumen'); await pg.waitForTimeout(600);
+      await pg.evaluate(() => { const d = window.PIERRI_WEB.disco, o = d.requisitos; window.__reqOrig = o; d.requisitos = async (...a) => { await new Promise(r => setTimeout(r, 1500)); return o.apply(d, a); }; });
+      const calcEstado = () => pg.evaluate(() => ({ n: document.querySelector('#subTabla .lt-n').textContent, mir: document.getElementById('mirTotal').textContent, pag: document.getElementById('pagInfo').textContent,
+        pagN: document.getElementById('pagNums').children.length, excel: document.getElementById('expCsv').textContent.trim(), excelDis: document.getElementById('expCsv').disabled, impDis: document.getElementById('expImprimir').disabled,
+        filas: document.querySelectorAll('#filas tr.fila').length, calc: !!document.querySelector('#filas tr.fila-calc'), vacio: !document.getElementById('vacio').classList.contains('oculto'), botones: document.querySelectorAll('#rqRapidos button').length }));
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=ANTIGUEDAD:F'; }); await pg.waitForTimeout(350);
+      const kc1 = await calcEstado();
+      await pg.click('#rqRapidos button[data-rq="CAUSA_LICITA"]'); await pg.waitForTimeout(250);
+      const kc2 = await calcEstado();
+      await sinCalcular(pg); await pg.waitForTimeout(300);
+      const kc3 = await calcEstado(), kc3l = await listaReq(pg);
+      await pg.evaluate(() => { window.PIERRI_WEB.disco.requisitos = window.__reqOrig; });
+      const SIN_CIFRAS = k => k.n === 'calculando…' && k.mir === 'calculando…' && k.pag === '' && k.pagN === 0 && k.excel === 'Bajar en Excel' && k.excelDis && k.impDis && k.filas === 0 && k.calc && !k.vacio && k.botones === 7;
+      control('mientras cuenta los estados de todos (la primera vez): «calculando…» en la cifra grande y en «Mirando:», sin paginación, sin cifra en «Bajar en Excel» (apagado, igual que «Imprimir la lista»), sin filas ni «Nada coincide»; los botones siguen ahí; también después de un segundo toque en el medio; y al terminar, todo con la cifra de verdad (A) y el Excel prendido',
+        SIN_CIFRAS(kc1) && SIN_CIFRAS(kc2) && kc3.n === '1 expediente' && kc3.mir === '1 expediente' && kc3.excel === 'Bajar en Excel (1)' && !kc3.excelDis && !kc3.impDis && kc3l.filas.join() === A && kc3l.rq.length === 2, JSON.stringify([kc1, kc2, kc3, kc3l.filas]));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(400);
+      // Cambiar un filtro rápido reemplaza la entrada del historial: el «atrás» vuelve a la pantalla anterior, no al filtro anterior.
+      await pg.click('nav a.item[data-vista="resumen"]'); await pg.waitForTimeout(500);
+      await pg.click('nav a.item[data-vista="expedientes"]'); await pg.waitForTimeout(500); await sinPend(pg, 6);
+      const h0 = await pg.evaluate(() => history.length);
+      await tocar('URBANO_EDIFICADO'); await tocar('URBANO_EDIFICADO');
+      const hx = await tocar('OTROS_INMUEBLES');
+      const h1 = await pg.evaluate(() => history.length);
+      await pg.goBack(); await pg.waitForTimeout(700);
+      const atras = await pg.evaluate(() => ({ resumen: !document.getElementById('v-resumen').classList.contains('oculto'), lista: !document.getElementById('v-expedientes').classList.contains('oculto'), hash: location.hash }));
+      control('cambiar un filtro rápido reemplaza la entrada del historial (tres toques no suman ningún «atrás»): el «atrás» del navegador vuelve a la pantalla anterior, el Resumen',
+        h1 === h0 && /[?&]rq=URBANO_EDIFICADO:R,OTROS_INMUEBLES:F($|&)/.test(hx.l.hash) && atras.resumen && !atras.lista && atras.hash === '#resumen', JSON.stringify({ h0, h1, hash: hx.l.hash, atras }));
+      await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400);
+      if (await pg.$('#gfOtros:not(.oculto) #fLimpiar')) { await pg.click('#fLimpiar'); await pg.waitForTimeout(300); }
+      // Con una ficha abierta, tocar un filtro la cierra: la dirección tiene que llevar el filtro igual (quedaba en «#expedientes»
+      // y al recargar o pasar el enlace se perdía). Lo mismo con el botón de Resultado, que ya pasaba.
+      await sinPend(pg, 6);
+      const conFicha = async clic => { await pg.click('#filas tr.fila .nro >> nth=1'); await pg.waitForSelector('#filas tr.det'); await pg.waitForTimeout(400);
+        const antes = await pg.evaluate(() => ({ hash: location.hash, ficha: !!document.querySelector('#filas tr.det') }));
+        await clic(); await pg.waitForTimeout(1200); await sinCalcular(pg);
+        return { antes, despues: await pg.evaluate(() => ({ hash: location.hash, ficha: !!document.querySelector('#filas tr.det'), n: document.querySelector('#subTabla .lt-n').textContent })) }; };
+      const cf1 = await conFicha(() => pg.click('#rqRapidos button[data-rq="ANTIGUEDAD"]'));
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, cf1.despues.hash);
+      await esperar(pg, () => document.querySelectorAll('#filas tr.fila, #filas tr.fila-calc').length > 0, null, 60000); await sinCalcular(pg);
+      await esperar(pg, () => document.querySelectorAll('#filas tr.fila').length === 2, null, 30000).catch(() => {});
+      const cf1r = { l: await listaReq(pg), q: await rapidos(pg) };
+      if (await pg.$('#gfOtros:not(.oculto) #fLimpiar')) { await pg.click('#fLimpiar'); await pg.waitForTimeout(300); }
+      const cf2 = await conFicha(() => pg.click('#filtros .chips-res .chip[data-f="ELEGIBLE"]'));
+      if (await pg.$('#gfOtros:not(.oculto) #fLimpiar')) { await pg.click('#fLimpiar'); await pg.waitForTimeout(300); }
+      control('con una ficha abierta, tocar un filtro rápido (o el botón de Resultado) cierra la ficha y la dirección lleva el filtro (rq= o res=): al recargar con ese enlace vuelve (Antigüedad a favor: A y F)',
+        cf1.antes.ficha && !cf1.despues.ficha && /[?&]rq=ANTIGUEDAD:F($|&)/.test(cf1.despues.hash) && cf1.despues.n === '2 expedientes' && cf1r.l.filas.slice().sort().join() === [A, F6].join() && cf1r.q.b[0].f === 'F'
+        && cf2.antes.ficha && !cf2.despues.ficha && /[?&]res=ELEGIBLE($|&)/.test(cf2.despues.hash), JSON.stringify({ cf1, cf1r: cf1r.l.filas, cf2 }));
+      // El interruptor apagado: ni botones ni cuadraditos (ni la leyenda); los filtros puestos siguen filtrando y sus etiquetas siguen a la vista.
+      await sinPend(pg, 6);
+      await tocar('ANTIGUEDAD');
+      const cuadros = () => pg.evaluate(() => ({ n: document.querySelectorAll('#filas td.req, #filas tr.fila .rq-pt').length, th: !!document.getElementById('thReq').offsetParent }));
+      await pg.click('#btnReqCol'); await pg.waitForTimeout(300);
+      const ap = { q: await rapidos(pg), l: await listaReq(pg), c: await cuadros() };
+      await pg.click('#etiquetasF [data-quitar="rq"]'); await pg.waitForTimeout(300);
+      const ap2 = { l: await listaReq(pg), c: await cuadros() };
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=CAUSA_LICITA:F'; }); await pg.waitForTimeout(400); await sinCalcular(pg);
+      const ap3 = { l: await listaReq(pg), c: await cuadros() };
+      await pg.click('#btnReqCol'); await pg.waitForTimeout(300); await sinPend(pg, 1);
+      const pr = { q: await rapidos(pg), l: await listaReq(pg), c: await cuadros() };
+      control('con el interruptor apagado se esconden los botones, los cuadraditos y la leyenda, pero el filtro rápido puesto sigue filtrando (A y F) y su etiqueta sigue a la vista, con su × (que lo saca); un enlace con rq= también filtra; prendido de nuevo, vuelven los botones con su estado',
+        !ap.q.ve && !ap.c.th && ap.c.n === 0 && !ap.q.ley.ve && ap.l.filas.slice().sort().join() === [A, F6].join() && ap.l.rq.length === 1 && ap.l.rq[0].x && ap.l.chip.ve && ap2.l.filas.length === 6 && ap2.c.n === 0
+        && ap3.l.filas.join() === A && ap3.l.rq.length === 1 && ap3.l.rq[0].t === 'Causa lícita: a favor' && ap3.c.n === 0 && pr.q.ve && pr.c.th && pr.c.n > 0 && pr.q.b[1].f === 'F' && pr.q.b[1].marca === '✓' && pr.l.filas.join() === A && pr.q.ley.ve,
+        JSON.stringify([ap.q.ve, ap.c, ap.l.filas, ap.l.rq, ap2.l.filas.length, ap3.l.filas, pr.q.ve, pr.c, pr.q.b[1].f]));
+      // El Excel, el KML y la hoja impresa bajan lo filtrado: con Urbano y edificado a favor, A y C (de los dos, solo C está en el mapa).
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=URBANO_EDIFICADO:F'; }); await pg.waitForTimeout(400); await sinCalcular(pg);
+      const lx = await listaReq(pg);
+      const bajar = async clic => { const [b] = await Promise.all([pg.waitForEvent('download'), clic()]); return fs.readFileSync(await b.path(), 'utf8').replace(/^\ufeff/, ''); };
+      const csvX = (await bajar(() => pg.click('#expCsv'))).split('\r\n').filter(Boolean), colExp = csvX[0].split(';').indexOf('Expediente');
+      const kml1 = await bajar(() => pg.$eval('#expKml', b => b.click()));
+      await pg.evaluate(() => { window.__impreso = 0; window.print = () => { window.__impreso++; }; });
+      await pg.click('#expImprimir'); await pg.waitForTimeout(300);
+      const hoja = await pg.evaluate(() => { const h = document.getElementById('hojaImpresion');
+        const o = h && h.querySelector('.hi-cab') ? { filas: [...h.querySelectorAll('tbody tr td.hi-exp')].map(x => x.textContent), cab: h.querySelector('.hi-cab').textContent.replace(/\s+/g, ' '), impreso: window.__impreso } : null;
+        window.dispatchEvent(new Event('afterprint')); return o; });
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=CAUSA_LICITA:F'; }); await pg.waitForTimeout(400); await sinCalcular(pg);
+      const kml2 = await bajar(() => pg.$eval('#expKml', b => b.click()));
+      const marcasKml = t => (t.match(/<Placemark>/g) || []).length;
+      control('el Excel, el KML y la hoja impresa bajan lo filtrado con los filtros rápidos: con Urbano y edificado a favor, el Excel y la hoja traen A y C (y la hoja nombra el filtro) y el KML solo C (A no está en el mapa); con Causa lícita a favor (solo A), el KML no trae ninguno',
+        lx.filas.slice().sort().join() === [A, C].join() && lx.excel === 'Bajar en Excel (2)' && csvX.length === 3 && colExp >= 0 && csvX.slice(1).map(l => l.split(';')[colExp]).sort().join() === [A, C].join()
+        && marcasKml(kml1) === 1 && kml1.includes(C) && !kml1.includes(A) && hoja && hoja.impreso === 1 && hoja.filas.slice().sort().join() === [A, C].join() && /Filtros: Urbano y edificado: a favor/.test(hoja.cab) && marcasKml(kml2) === 0,
+        JSON.stringify({ lista: lx.filas, excel: csvX.slice(1).map(l => l.split(';')[colExp]), kml1: marcasKml(kml1), kml2: marcasKml(kml2), hoja }));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(400);
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
+      control('los filtros rápidos no cambian las cifras del Resumen', (await tarjetas(pg)) === resumenAntes);
+      await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400);
 
       // 8. Claro y oscuro, 1360 y 390: no se corre de costado; los colores de la marca, distintos en cada modo; nunca rojo.
       await abrirFicha(pg, A);
       await pg.click('#filas tr.det [data-pest="requisitos"]'); await pg.waitForTimeout(200);
-      for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
-        await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
+      const MODOS = [[1360, 900, false], [1360, 900, true], [390, 844, false], [390, 844, true]];
+      const TINTES = oscuro => oscuro ? ['rgb(26, 48, 73)', 'rgb(58, 47, 28)'] : ['rgb(211, 231, 248)', 'rgb(245, 235, 216)'];
+      for (const [ancho, alto, oscuro] of MODOS) {
+        await pg.setViewportSize({ width: ancho, height: alto }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
         const c = await pg.evaluate(() => { const g = s => { const e = document.querySelector('#filas tr.det .ficha-req ' + s); return e ? getComputedStyle(e).backgroundColor : ''; };
           const li = document.querySelector('#filas tr.det .ficha-req li.rq'), est = li.querySelector('.rq-est').getBoundingClientRect(), h = li.querySelector('h4').getBoundingClientRect();
           const tl = document.querySelector('#filas tr.det .fi-tabs');
@@ -711,31 +1013,130 @@ async function main() {
           (await corrido(pg)) <= 0 && c.adentro && c.tabsEntran && c.fav === esperado[0] && c.rev === esperado[1] && c.sin && (ancho === 390 ? c.apilado : !c.apilado), JSON.stringify(c));
         await captura(pg, `requisitos_${ancho}_${oscuro ? 'oscuro' : 'claro'}`);
       }
-      // 8b. La lista con los cuadraditos: claro y oscuro, 1360 y 390 (en el teléfono, la fila es una tarjeta y entran sin romperla).
+      // 8a. F (solo la estimación de la planilla): el chip de la Antigüedad, punteado, en los cuatro modos.
+      await pg.setViewportSize({ width: 1360, height: 900 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(200);
+      await abrirFicha(pg, F6);
+      await pg.click('#filas tr.det [data-pest="requisitos"]'); await pg.waitForTimeout(200);
+      // La leyenda del «?» de la ficha: los mismos cinco cuadraditos que la del pie de la lista.
+      await pg.click('#filas tr.det .fi-ley-b'); await pg.waitForTimeout(250);
+      const leyF = await pg.$eval('#filas tr.det .fi-ley', e => { const g = [...e.children].find(d => (d.querySelector('h4') || {}).textContent === 'Requisitos'); if (!g) return null;
+        const c = e.getBoundingClientRect();
+        return { txt: [...g.querySelectorAll(':scope > span')].map(x => [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()), muestras: g.querySelectorAll('.rq-pt').length, pl: g.querySelectorAll('.rq-pt.rq-pl').length,
+          tam: [...g.querySelectorAll('.rq-pt')].map(x => Math.round(x.getBoundingClientRect().width)).join(), adentro: c.height > 0 && [...g.querySelectorAll('.rq-pt, .rq-mk')].every(x => { const b = x.getBoundingClientRect(); return b.left >= c.left && b.right <= c.right; }) }; });
+      control('la leyenda del «?» de la ficha muestra los mismos seis cuadraditos que la del pie de la lista (a favor leído, a favor de la planilla punteado, a revisar, a revisar de la planilla punteado, con datos y sin dato), chicos y adentro de su caja',
+        leyF && leyF.txt.join('|') === 'A favor, leído del expediente|A favor, de la planilla (estimado)|A revisar|A revisar, de la planilla (estimado)|Con datos, sin juzgar|Sin dato' && leyF.muestras === 6 && leyF.pl === 2 && leyF.tam === Array(6).fill(24).join() && leyF.adentro, JSON.stringify(leyF));
+      await captura(pg, 'ficha_leyenda_1360x900_claro');
+      await pg.click('#filas tr.det .fi-ley-b'); await pg.waitForTimeout(250);
+      const chipsPl = [];
+      for (const [ancho, alto, oscuro] of MODOS) {
+        await pg.setViewportSize({ width: ancho, height: alto }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
+        chipsPl.push(await pg.evaluate(() => { const bs = [...document.querySelectorAll('#filas tr.det .ficha-req .rq-chip')], b = bs[0], s = getComputedStyle(b), r = b.getBoundingClientRect(), o = getComputedStyle(bs[1]);
+          return { pl: b.classList.contains('rq-pl'), k: b.dataset.irReq, borde: s.borderTopStyle, cBorde: s.borderTopColor, color: s.color, fondo: s.backgroundColor, label: b.getAttribute('aria-label'), ve: r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1,
+            otros: bs.slice(1).filter(x => x.classList.contains('rq-pl')).length, alto: Math.round(r.height), altoOtro: Math.round(bs[1].getBoundingClientRect().height), bordeOtro: o.borderTopStyle }; }));
+        await captura(pg, `ficha_requisitos_chip_punteado_${ancho}x${alto}_${oscuro ? 'oscuro' : 'claro'}`);
+      }
+      control('en la pestaña Requisitos de F, el chip de la Antigüedad va punteado en los cuatro modos (1360 y 390, claro y oscuro): sin relleno, con el borde punteado del color de su texto, del mismo alto que los demás, y lo dice («de la planilla (estimado)»); ningún otro chip; el celeste cambia entre claro y oscuro',
+        chipsPl.length === 4 && chipsPl.every(c => c.pl && c.k === 'ANTIGUEDAD' && c.borde === 'dashed' && c.cBorde === c.color && claro(c.fondo) && c.label === 'Antigüedad: a favor, de la planilla (estimado)' && c.ve && !c.otros && c.alto === c.altoOtro && c.bordeOtro === 'none')
+        && chipsPl[0].color === chipsPl[2].color && chipsPl[1].color === chipsPl[3].color && chipsPl[0].color !== chipsPl[1].color, JSON.stringify(chipsPl.map(c => [c.pl, c.borde, c.cBorde, c.color, c.fondo, c.alto, c.altoOtro, c.otros])));
+
+      // 8b. La lista con los botones y los cuadraditos: claro y oscuro, 1360 y 390 (en el teléfono, los siete botones en una
+      // fila a todo el ancho arriba de las tarjetas, de 44 px de alto, y los cuadraditos adentro de cada tarjeta); sin
+      // filtro y con dos filtros rápidos puestos.
       for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
       await pg.fill('#buscar', ''); await pg.waitForTimeout(500);
-      await esperar(pg, () => document.querySelectorAll('#filas .fila-req .rq-pt[data-estado]').length >= 35, null, 30000).catch(() => {});
-      for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
-        await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
-        const c = await pg.evaluate(() => { const fs = [...document.querySelectorAll('#filas tr.fila .fila-req')];
-          const col = k => { const e = document.querySelector(`#filas .fila-req .rq-pt.rq-${k}`); return e ? getComputedStyle(e).backgroundColor : ''; };
+      await esperar(pg, () => document.querySelectorAll('#filas .fila-req .rq-pt[data-estado]').length >= 42, null, 30000).catch(() => {});
+      const alaLista = () => pg.evaluate(() => { const e = document.querySelector('#v-lista .bajada'); window.scrollTo(0, Math.max(0, window.scrollY + e.getBoundingClientRect().top - 12)); });
+      for (const [ancho, alto, oscuro] of MODOS) {
+        await pg.setViewportSize({ width: ancho, height: alto }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
+        await sinPend(pg, 6);
+        const c = await pg.evaluate(() => { const fs = [...document.querySelectorAll('#filas tr.fila .fila-req')], cs = e => getComputedStyle(e);
+          const col = k => { const e = document.querySelector(`#filas .fila-req .rq-pt.rq-${k}:not(.rq-pl)`); return e ? cs(e).backgroundColor : ''; };
+          const bs = [...document.querySelectorAll('#rqRapidos button')].map(b => b.getBoundingClientRect()), f0 = document.querySelector('#filas tr.fila').getBoundingClientRect(), t = document.querySelector('#v-lista table').getBoundingClientRect();
+          const pl = document.querySelector('#filas .fila-req .rq-pt.rq-a_favor.rq-pl');
           return { n: fs.length, adentro: fs.every(f => { const t = f.closest('tr').getBoundingClientRect(), b = f.getBoundingClientRect(); return b.right <= t.right + 1 && b.left >= t.left - 1; }),
             unaLinea: fs.every(f => { const ps = [...f.querySelectorAll('.rq-pt')].map(p => p.getBoundingClientRect().top); return ps.length === 7 && ps.every(y => Math.abs(y - ps[0]) < 2); }),
-            fav: col('a_favor'), rev: col('a_revisar'), rojo: [...document.querySelectorAll('#filas .fila-req .rq-pt')].some(p => /rgb\((1[5-9]\d|2\d\d), (\d|[1-6]\d), (\d|[1-6]\d)\)/.test(getComputedStyle(p).backgroundColor)) }; });
-        const esperado = oscuro ? ['rgb(26, 48, 73)', 'rgb(58, 47, 28)'] : ['rgb(211, 231, 248)', 'rgb(245, 235, 216)'];
-        control(`la lista a ${ancho} px${oscuro ? ' y en oscuro' : ''}: los siete cuadraditos en una línea, dentro de su fila (o tarjeta), a favor celeste, a revisar dorado, nunca rojo, sin correrse de costado`,
-          c.n === 5 && c.adentro && c.unaLinea && c.fav === esperado[0] && c.rev === esperado[1] && !c.rojo && (await corrido(pg)) <= 0, JSON.stringify(c));
-        await captura(pg, `lista_requisitos_${ancho}_${oscuro ? 'oscuro' : 'claro'}`);
+            iconos: fs.every(f => f.querySelectorAll('.rq-pt > svg use').length === 7), marcas: document.querySelectorAll('#filas .fila-req .rq-pt:is(.rq-a_favor, .rq-a_revisar) > .rq-mk').length === document.querySelectorAll('#filas .fila-req .rq-pt:is(.rq-a_favor, .rq-a_revisar)').length,
+            fav: col('a_favor'), rev: col('a_revisar'), rojo: [...document.querySelectorAll('#filas .fila-req .rq-pt, #rqRapidos button')].some(p => /rgb\((1[5-9]\d|2\d\d), (\d|[1-6]\d), (\d|[1-6]\d)\)/.test(cs(p).backgroundColor)),
+            pl: pl ? { fondo: cs(pl).backgroundColor, borde: cs(pl).borderTopStyle, cBorde: cs(pl).borderTopColor, color: cs(pl).color } : null,
+            // Los botones: en una fila, adentro de la pantalla, arriba de la primera fila (o tarjeta); a qué ancho llegan de la lista.
+            bAltos: bs.map(b => Math.round(b.height)).join(), bAnchos: bs.map(b => Math.round(b.width)), bFila: bs.every(b => Math.abs(b.top - bs[0].top) < 1), bAdentro: bs.every(b => b.left >= 0 && b.right <= innerWidth + 1),
+            bArriba: Math.max(...bs.map(b => b.bottom)) <= f0.top + 1, bAncho: Math.round(bs[6].right - bs[0].left), tabla: Math.round(t.width), minTactil: Math.min(...bs.map(b => Math.min(b.width, b.height))) }; });
+        const q = await rapidos(pg), esperado = TINTES(oscuro), tel = ancho === 390;
+        control(`la lista a ${ancho} px${oscuro ? ' y en oscuro' : ''}: los siete cuadraditos en una línea, dentro de su fila (o tarjeta), cada uno con su ícono y su marca, a favor celeste, a revisar dorado, el de la planilla punteado sin relleno, nunca rojo, sin correrse de costado`,
+          c.n === 6 && c.adentro && c.unaLinea && c.iconos && c.marcas && c.fav === esperado[0] && c.rev === esperado[1] && !c.rojo && c.pl && claro(c.pl.fondo) && c.pl.borde === 'dashed' && c.pl.cBorde === c.pl.color && q.tam === Array(7).fill('30x30').join() && (await corrido(pg)) <= 0, JSON.stringify(c));
+        control(tel ? `los botones a 390 px${oscuro ? ' y en oscuro' : ''}: los siete en una fila a todo el ancho, arriba de las tarjetas, de 44 px de alto (y de 40 o más de ancho), adentro de la pantalla`
+          : `los botones a 1360 px${oscuro ? ' y en oscuro' : ''}: en el encabezado, cada uno encima de su columna (1 px o menos), de 34 por 40`,
+          q.n === 7 && q.ve && c.bFila && c.bAdentro && c.bArriba && (tel ? c.bAltos === Array(7).fill(44).join() && c.minTactil >= 40 && c.bAncho >= c.tabla - 26 && c.bAncho <= c.tabla
+            : q.desvio != null && q.desvio <= 1 && c.bAltos === Array(7).fill(40).join() && c.bAnchos.every(w => w === 34)), JSON.stringify({ altos: c.bAltos, anchos: c.bAnchos, fila: c.bFila, arriba: c.bArriba, ancho: c.bAncho, tabla: c.tabla, desvio: q.desvio }));
+        await alaLista(); await pg.waitForTimeout(150);
+        await captura(pg, `lista_sin_filtro_${ancho}x${alto}_${oscuro ? 'oscuro' : 'claro'}`);
+        // Con dos filtros rápidos puestos (tocando los botones, también en el teléfono): Urbano y edificado a favor y Otros inmuebles a revisar → A y C.
+        await tocar('URBANO_EDIFICADO'); await tocar('OTROS_INMUEBLES');
+        const d2 = await tocar('OTROS_INMUEBLES');
+        const e2 = await pg.evaluate(() => { const g = s => { const e = document.querySelector(s); return e ? [getComputedStyle(e).backgroundColor, getComputedStyle(e).color] : null; };
+          const ets = [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.getBoundingClientRect());
+          return { F: g('#etiquetasF .et-rq-F'), R: g('#etiquetasF .et-rq-R'), adentro: ets.every(b => b.left >= 0 && b.right <= innerWidth + 1), mkF: g('#rqRapidos button[data-f="F"] > .rq-mk'), mkR: g('#rqRapidos button[data-f="R"] > .rq-mk') }; });
+        await alaLista(); await pg.waitForTimeout(150);
+        await captura(pg, `lista_dos_filtros_${ancho}x${alto}_${oscuro ? 'oscuro' : 'claro'}`);
+        const d3 = await tocar('OTROS_INMUEBLES');
+        control(`dos filtros rápidos a ${ancho} px${oscuro ? ' y en oscuro' : ''}: quedan A y C; el botón a favor, celeste con el tilde; el de a revisar, dorado con «!»; sus etiquetas, del mismo color y adentro de la pantalla; «falta», punteado con la marca hueca; sin correrse de costado`,
+          d2.l.filas.slice().sort().join() === [A, C].join() && d2.q.b[3].fondo === esperado[0] && d2.q.b[3].marca === '✓' && d2.q.b[5].fondo === esperado[1] && d2.q.b[5].marca === '!' && e2.F && e2.F[0] === esperado[0] && e2.R && e2.R[0] === esperado[1] && e2.adentro
+          && e2.mkF && e2.mkR && e2.mkF[0] !== e2.mkR[0] && d3.q.b[5].f === 'N' && d3.q.b[5].borde === 'dashed' && d3.q.b[5].marca === 'o' && d3.l.filas.length === 0 && d3.l.rq.map(x => x.c).join() === 'et-rq-F,et-rq-N' && (await corrido(pg)) <= 0,
+          JSON.stringify({ filas: d2.l.filas, b: d2.q.b.map(b => [b.f, b.fondo]), e2, n: d3.q.b[5] }));
+        await pg.click('#fLimpiar'); await pg.waitForTimeout(350);
       }
-      await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' });
+      // En el medio (una tableta, o la ventana angosta): los botones siguen encima de su columna, la página no se corre de
+      // costado y «Expediente» tiene lugar: hasta 1000 px (con el menú lateral a la vista no entran tres columnas más la de
+      // los requisitos) cada fila va en dos renglones —quién y dónde junto al resultado, y abajo los siete cuadraditos— y arriba
+      // quedan solo los botones; desde 1001, las tres columnas.
+      const medio = [];
+      for (const ancho of [1100, 1024, 1001, 1000, 900, 800, 768, 721, 680, 601]) {
+        await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(300); await sinPend(pg, 6);
+        const q = await rapidos(pg);
+        const g = await pg.evaluate(() => { const tr = document.querySelector('#filas tr.fila'), e = tr.querySelector('td.exp').getBoundingClientRect();
+          return { exp: Math.round(e.width), alto: Math.round(tr.getBoundingClientRect().height), disp: getComputedStyle(tr).display,
+            cortadas: [...document.querySelectorAll('#filas td.exp, #filas td.res, #filas td.req')].filter(td => td.scrollWidth > td.clientWidth + 1).length,
+            nombres: [...document.querySelectorAll('#filas .fila-nombre')].every(n => n.getBoundingClientRect().height < 80) }; });
+        medio.push({ ancho, desvio: q.desvio, tam: q.tam, ve: q.ve, b: q.b.map(b => b.w + 'x' + b.h).join(), fila: q.b.every(b => b.y === q.b[0].y), corrido: await corrido(pg), g });
+      }
+      control('a 1100, 1024, 1001, 1000, 900, 800, 768, 721, 680 y 601 px: los siete botones siguen en una fila, cada uno encima de su columna (1 px o menos), con los cuadraditos de 30 px, y la página no se corre de costado',
+        medio.every(m => m.ve && m.desvio != null && m.desvio <= 1 && m.tam === Array(7).fill('30x30').join() && m.b === Array(7).fill('34x40').join() && m.fila && m.corrido <= 0), JSON.stringify(medio));
+      control('en el medio «Expediente» tiene lugar (190 px o más a cualquier ancho; antes quedaba en 50 a 800 px y en 28 a 768, con el nombre partido en letras), ninguna celda queda cortada, los nombres no pasan de dos o tres renglones y cada fila mide menos de 200 px; hasta 1000 px, en dos renglones; desde 1001, en tres columnas',
+        medio.every(m => m.g.exp >= 190 && m.g.cortadas === 0 && m.g.nombres && m.g.alto < 200 && m.g.disp === (m.ancho <= 1000 ? 'grid' : 'table-row')), JSON.stringify(medio.map(m => [m.ancho, m.g])));
+      await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(200);
+
+      // 8c. F con su resolución cargada en PDF: el resultado deja de ser estimado (la certeza pasa a «leído») y el cuadradito y
+      // el chip de la Antigüedad pasan de punteados a llenos, sin tocar nada más. (Cambia el Resumen: va al final.)
+      await pg.evaluate(() => { location.hash = '#cargar'; }); await pg.waitForTimeout(300);
+      await pg.setInputFiles('#filePdf', rutaResF);
+      await esperar(pg, () => !document.getElementById('balanceCarga').classList.contains('oculto') && /archivo/.test(document.getElementById('balanceCarga').textContent), null, 120000);
+      await abrirFicha(pg, F6);
+      await esperar(pg, x => { const tr = [...document.querySelectorAll('#filas tr.fila')].find(t => (t.querySelector('.nro') || {}).textContent === x); const s = document.querySelector('#filas tr.det .ficha-req');
+        return tr && !tr.querySelector('.rq-pt.rq-pend') && s && s.dataset.estados && tr.querySelector('.fila-req').dataset.f === s.dataset.estados; }, F6, 30000).catch(() => {});
+      const RqF = await requisitos(pg), frF = await filaReq(pg, F6);
+      const resF = await pg.evaluate(x => { const tr = [...document.querySelectorAll('#filas tr.fila')].find(t => (t.querySelector('.nro') || {}).textContent === x); return tr ? tr.querySelector('td.res .tag').textContent.replace(/\s+/g, ' ').trim() : ''; }, F6);
+      control('con la resolución de F cargada (leída por texto), el resultado ya no es estimado y la Antigüedad queda llena: en la lista (a favor, con relleno, sin borde, la marca llena, «Antigüedad: a favor» a secas) y en el chip de la pestaña; ningún punteado',
+        frF && !/estimado/.test(resF) && /^Elegible/.test(resF) && frF.est.split(',')[0] === 'a_favor' && frF.pl === '0000000' && frF.titulos[0] === 'Antigüedad: a favor' && !claro(frF.ant.fondo) && frF.ant.borde === 'none' && frF.ant.mk.fondo === frF.ant.color
+        && RqF.chips[0].estado === 'a_favor' && !RqF.chips[0].pl && RqF.chips[0].label === 'Antigüedad: a favor' && RqF.chips[0].borde === 'none' && !claro(RqF.chips[0].fondo) && RqF.estados === frF.est,
+        JSON.stringify({ resF, fila: frF && [frF.est, frF.pl, frF.titulos[0], frF.ant], chip: RqF.chips[0] }));
+      for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
+      await pg.fill('#buscar', ''); await pg.waitForTimeout(400);
 
       // 9. Consulta: no tiene pestañas ni Requisitos.
       await pg.evaluate(() => window.PIERRI_WEB.api('/api/usuarios', { method: 'POST', body: JSON.stringify({ accion: 'crear', usuario: 'consulta', nombre: 'Consulta de prueba', rol: 'veedor', clave: 'clave-de-consulta-1' }) }));
       const ctxC = await contexto(true), pgC = await ctxC.newPage(); vigilar(pgC, 'Consulta');
-      await ingresar(pgC, 'consulta', 'clave-de-consulta-1', '#expedientes?req=REVISAR');
+      await ingresar(pgC, 'consulta', 'clave-de-consulta-1', '#expedientes?req=REVISAR&rq=CAUSA_LICITA:F,ANTIGUEDAD:R');
       await pgC.waitForSelector('#buscar', { state: 'visible' }); await pgC.waitForTimeout(600);
-      const lC = await pgC.evaluate(() => ({ filas: document.querySelectorAll('#filas tr.fila').length, req: document.querySelectorAll('#filas .fila-req').length, grupo: !document.getElementById('grupoReq').classList.contains('oculto'), et: document.getElementById('etiquetasF').textContent, hash: location.hash }));
-      control('Consulta no tiene los cuadraditos ni el filtro «Requisitos» (un enlace con req= no filtra nada)', lC.filas === 5 && !lC.req && !lC.grupo && !/Requisitos/.test(lC.et), JSON.stringify(lC));
+      const fotoC = () => pgC.evaluate(() => { const ve = id => { const e = document.getElementById(id); return !!(e && e.offsetParent); };
+        return { filas: document.querySelectorAll('#filas tr.fila').length, req: document.querySelectorAll('#filas .fila-req, #filas .rq-pt').length, grupo: !document.getElementById('grupoReq').classList.contains('oculto'), et: document.getElementById('etiquetasF').textContent, hash: location.hash,
+          botones: ve('rqRapidos'), th: ve('thReq'), chip: ve('btnReqRev'), interruptor: ve('btnReqCol'), ley: ve('leyReq'), n: (document.querySelector('#subTabla .lt-n') || { textContent: '' }).textContent }; });
+      const lC = await fotoC();
+      control('Consulta no tiene los cuadraditos ni el filtro «Requisitos» (un enlace con req= no filtra nada)', lC.filas === 6 && !lC.req && !lC.grupo && !/Requisitos/.test(lC.et), JSON.stringify(lC));
+      await pgC.evaluate(() => { location.hash = '#resumen'; }); await pgC.waitForTimeout(400);
+      await pgC.evaluate(() => { location.hash = '#expedientes?rq=URBANO_EDIFICADO:F'; }); await pgC.waitForTimeout(600);
+      const lC2 = await fotoC();
+      control('Consulta no tiene los botones de los filtros rápidos, ni el chip «Con algo para revisar», ni el interruptor, ni la leyenda; un rq= en la dirección (al ingresar o en un enlace) se ignora sin error: los seis, sin etiquetas, y la dirección no lo lleva',
+        [lC, lC2].every(x => !x.botones && !x.th && !x.chip && !x.interruptor && !x.ley && x.filas === 6 && x.n === '6 expedientes' && !x.req && !/favor|revisar/i.test(x.et)) && !/[?&]rq=/.test(lC2.hash), JSON.stringify([lC, lC2]));
       await pgC.fill('#buscar', A); await pgC.waitForTimeout(500);
       await pgC.click('#filas tr.fila >> nth=0');
       await pgC.waitForSelector('#filas tr.det', { timeout: 30000 });

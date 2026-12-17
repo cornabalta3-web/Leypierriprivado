@@ -15,7 +15,9 @@
  * Mide las tareas largas del hilo principal (PerformanceObserver «longtask»: más de 50 ms sin que la página responda) en
  * cada paso, cuánto tarda cada clic en dibujar, si la lista tiene los íconos de lo que tiene cada expediente y los siete
  * requisitos de cada fila, cuánto tarda el filtro «Requisitos» con los 35.007 (la primera vez, con «calculando…», y las
- * siguientes), y (con --perfil) las funciones que más tiempo llevan, con el perfilador de Chromium.
+ * siguientes) y cuánto un filtro rápido por requisito (los botones del encabezado de la lista: uno, dos combinados, otro
+ * toque y sacarlos; y, al final, recién ingresado, la primera vez), y (con --perfil) las funciones que más tiempo llevan,
+ * con el perfilador de Chromium.
  *
  * Uso (en la carpeta del sistema):
  *   node pruebas/medir_lista_disco.js [--cantidad 35007] [--reales 120] [--pdf <carpeta>] [--sitio <carpeta>] [--perfil] [--v6] [--ver]
@@ -251,6 +253,32 @@ async function main() {
       await esperar(() => !/calculando/.test(document.getElementById('subTabla').textContent) && !document.querySelector('#filas tr.fila-calc'));
       return { filtro_ms: Date.now() - t1, calculando: vio, cuantos: await pg.evaluate(() => document.querySelector('#subTabla .lt-n').textContent) };
     };
+    // Un filtro rápido: toca el botón de ese requisito en el encabezado de la lista, como la persona, y espera a que deje de
+    // decir «calculando…». (Con un sitio de antes de los filtros rápidos no hay botones: el paso lo dice y sigue.)
+    const tocarRapido = async k => {
+      const t1 = Date.now();
+      const hay = await pg.evaluate(x => { const b = document.querySelector(`#rqRapidos button[data-rq="${x}"]`); if (b) b.click(); return !!b; }, k);
+      if (!hay) return { sin_filtros_rapidos: true };
+      const vio = await pg.evaluate(() => /calculando/.test(document.getElementById('subTabla').textContent));
+      await esperar(() => !/calculando/.test(document.getElementById('subTabla').textContent) && !document.querySelector('#filas tr.fila-calc'));
+      return { filtro_ms: Date.now() - t1, calculando: vio, cuantos: await pg.evaluate(() => document.querySelector('#subTabla .lt-n').textContent), rq: await pg.evaluate(() => decodeURIComponent((location.hash.match(/[?&]rq=([^&]*)/) || [])[1] || '')) };
+    };
+    const limpiar = async () => {
+      const t1 = Date.now();
+      await pg.evaluate(() => { const b = document.getElementById('fLimpiar'); if (b && b.offsetParent) b.click(); });
+      await esperar(() => !/calculando/.test(document.getElementById('subTabla').textContent) && document.querySelectorAll('#filas tr.fila').length > 0);
+      return { filtro_ms: Date.now() - t1, cuantos: await pg.evaluate(() => document.querySelector('#subTabla .lt-n').textContent) };
+    };
+    // Los filtros rápidos de cada tramo: uno, dos combinados, otro toque del segundo, la página siguiente y sacarlos.
+    const rapidos = async (cuando, quieta) => {
+      await paso(`filtro rápido «Causa lícita: a favor», ${cuando}`, async () => Object.assign(await tocarRapido('CAUSA_LICITA'), await iconos()));
+      await paso(`dos filtros rápidos (más «Casa habitación: a favor»), ${cuando}`, async () => Object.assign(await tocarRapido('CASA_HABITACION'), await iconos()));
+      await paso(`otro toque («Casa habitación: a revisar»), ${cuando}`, async () => Object.assign(await tocarRapido('CASA_HABITACION'), await iconos()));
+      await paso(`otro toque («Casa habitación: falta»), ${cuando}`, async () => Object.assign(await tocarRapido('CASA_HABITACION'), await iconos()));
+      if (quieta) await paso(`5 s quieta con los filtros rápidos, ${cuando}`, async () => { await pg.waitForTimeout(5000); return iconos(); });
+      else await paso(`página siguiente con los filtros rápidos, ${cuando}`, async () => { await aPagina(1); await pg.waitForTimeout(1500); return iconos(); });
+      await paso(`sacar los filtros rápidos («Limpiar»), ${cuando}`, async () => Object.assign(await limpiar(), await iconos()));
+    };
     const aPagina = async n => {
       await pg.evaluate(() => { const b = document.querySelector('#pagNums [aria-label="Página siguiente"]'); if (b && !b.disabled) b.click(); else throw new Error('sin la página siguiente'); });
       await esperar(() => document.querySelectorAll('#filas tr.fila').length > 0);
@@ -286,6 +314,7 @@ async function main() {
       await paso('página siguiente del filtro, sin corrida', async () => { await aPagina(1); await pg.waitForTimeout(1500); return iconos(); });
       await paso('sacar el filtro, sin corrida', async () => Object.assign(await filtrarReq(''), await iconos()));
     });
+    await perfilar('los filtros rápidos, sin corrida', async () => { await rapidos('sin corrida', false); });
     // La pasada de los documentos, como la deja andando la persona.
     await aCargar();
     await pg.evaluate(() => { window.__docsDemora = 0; });
@@ -308,6 +337,7 @@ async function main() {
       await paso('filtro «Requisitos: con algo para revisar», con la pasada', async () => Object.assign(await filtrarReq('REVISAR'), await iconos()));
       await paso('5 s quieta con el filtro, con la pasada', async () => { await pg.waitForTimeout(5000); return iconos(); });
       await paso('sacar el filtro, con la pasada', async () => Object.assign(await filtrarReq(''), await iconos()));
+      await rapidos('con la pasada', true);
     });
     let fin = await pg.evaluate(() => { const f = window.PIERRI_WEB.disco.foto(); return { hechos: f.documentos.hechos, total: f.documentos.total, que: f.que }; });
     console.log(`  la pasada de los documentos: ${JSON.stringify(fin)}`);
@@ -333,9 +363,27 @@ async function main() {
       await paso('filtro «Requisitos: con algo para revisar», con «Seguir»', async () => Object.assign(await filtrarReq('REVISAR'), await iconos()));
       await paso('5 s quieta con el filtro, con «Seguir»', async () => { await pg.waitForTimeout(5000); return iconos(); });
       await paso('sacar el filtro, con «Seguir»', async () => Object.assign(await filtrarReq(''), await iconos()));
+      await rapidos('con «Seguir»', true);
     });
     fin = await pg.evaluate(() => { const f = window.PIERRI_WEB.disco.foto(); return { hechos: f.hechos, total: f.total, que: f.que }; });
     console.log(`  «Seguir»: ${JSON.stringify(fin)}`);
+    // Un filtro rápido la primera vez: recién ingresado, con el disco abierto y sin que se haya contado nada todavía (los
+    // estados de los 35.007 se calculan con el primer toque, con «calculando…»), y el filtro general después.
+    await aCargar();
+    if (await pg.evaluate(() => !!window.PIERRI_WEB.disco.foto().que)) { await pg.click(await pg.evaluate(() => window.PIERRI_WEB.disco.foto().que === 'docs' ? '#btnDocsPausar' : '#btnDiscoPausar')); await esperar(() => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !f.que; }); }
+    await esperar(() => { const s = window.PIERRI_WEB.disco.foto().sistema; return !s || s.estado === 'listo'; }, null, 120000).catch(() => {});
+    await ingresar();
+    await aCargar();
+    await pg.waitForTimeout(8000);
+    await pg.evaluate(() => { location.hash = '#expedientes'; });
+    await esperar(() => document.querySelectorAll('#filas tr.fila').length > 0);
+    await pg.waitForTimeout(2500);
+    await perfilar('un filtro rápido, la primera vez', async () => {
+      await paso('filtro rápido «Causa lícita: a favor», la primera vez (recién ingresado), sin corrida', async () => Object.assign(await tocarRapido('CAUSA_LICITA'), await iconos()));
+      await paso('otro filtro rápido («Otros inmuebles: a favor»), después de la primera vez', async () => Object.assign(await tocarRapido('OTROS_INMUEBLES'), await iconos()));
+      await paso('filtro «Requisitos: con algo para revisar», con los rápidos puestos', async () => Object.assign(await filtrarReq('REVISAR'), await iconos()));
+      await paso('sacar todo («Limpiar»)', async () => Object.assign(await limpiar(), await iconos()));
+    });
     for (const [k, v] of Object.entries(perfiles)) console.log(`\n  Perfil, ${k}:\n    ` + v.join('\n    '));
     console.log(`\n  errores de JavaScript: ${errores.length ? errores.slice(0, 5).join(' | ') : 'ninguno'}`);
     console.log(JSON.stringify(tabla));

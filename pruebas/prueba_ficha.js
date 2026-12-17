@@ -342,6 +342,15 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     await pg.evaluate(() => { location.hash = '#expedientes?res=ELEGIBLE&paso=PDF'; }); await pg.waitForTimeout(600);
     const viejo = await pg.evaluate(() => ({ et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.dataset.quitar), hash: location.hash, n: document.querySelectorAll('#filas tr.fila').length }));
     control(`${et}: un enlace viejo con paso= se ignora sin error (queda el Resultado, sin filtro de paso, y la dirección ya no lo lleva)`, viejo.et.join() === 'elig' && !/paso=/.test(viejo.hash) && viejo.n > 0, JSON.stringify(viejo));
+    // Los filtros rápidos por requisito son del administrador en la web: acá (el kit) no hay botones, ni chip, ni leyenda, ni
+    // cuadraditos, y un rq= en la dirección se ignora sin error.
+    await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+    await pg.evaluate(() => { location.hash = '#expedientes?res=ELEGIBLE&rq=CAUSA_LICITA:F,ANTIGUEDAD:R'; }); await pg.waitForTimeout(600);
+    const sinRq = await pg.evaluate(() => { const ve = id => { const e = document.getElementById(id); return !!(e && e.offsetParent); };
+      return { et: [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.dataset.quitar), hash: location.hash, n: document.querySelectorAll('#filas tr.fila').length,
+        botones: ve('rqRapidos'), chip: ve('btnReqRev'), ley: ve('leyReq'), cuadros: document.querySelectorAll('#filas .rq-pt').length }; });
+    control(`${et}: en el kit no hay filtros rápidos por requisito (ni botones, ni chip, ni leyenda, ni cuadraditos) y un rq= en la dirección se ignora sin error`,
+      sinRq.et.join() === 'elig' && !/rq=/.test(sinRq.hash) && sinRq.n === viejo.n && !sinRq.botones && !sinRq.chip && !sinRq.ley && !sinRq.cuadros, JSON.stringify(sinRq));
     await pg.click('#etiquetasF [data-quitar="elig"]'); await pg.waitForTimeout(300);
   }
 
