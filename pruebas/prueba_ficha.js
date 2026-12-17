@@ -119,6 +119,11 @@ function registros() {
     leido(9, { d: { geo: geo(RIO, 9, { lat: -33.11, lon: -64.33 }), posee_desde: '2012-01-01', inscripcion: { estado: 'PROVISORIA', diario: '9005' } } }),
     leido(10, { d: { geo: geo(RIO, 10, { lat: -33.11, lon: -64.33 }), revision: { revisado: true } } }),
   ];
+  // 60: la resolución leída en el disco de SIPO: su número y su fecha son los de la planilla (02/05/2019), y la página, la del disco.
+  // 61: leída, con número pero sin fecha en el texto (el evento dice «sin fecha», no desaparece).
+  { const e = estimado(80, { d: { resolucion_numero: '88', resolucion_fecha: '2019-05-02', resolucion_anio: 2019, tipo_documento: 'RESOLUCION_INSCRIPCION', posee_desde: '1996-04-01', posee_desde_precision: 'fecha', posesion_criterio: 'DISCO_SIPO' } });
+    e.hash = 'disco:' + exp(80); e.fuente = 'disco'; e.disco = { global: 4, desde: 4, hasta: 6, v: 'disco-8' }; e.en_planilla = e.planilla; delete e.planilla; L.push(e); }
+  L.push(leido(81, { d: { resolucion_numero: '77', resolucion_fecha: null, resolucion_anio: null } }));
   // Más, para que los botones tengan cantidades: estimados con y sin resolución, leídos elegibles y no elegibles.
   for (let n = 11; n < 60; n++) {
     const anio = 1975 + (n * 7) % 45, f = n % 13 === 0 ? null : `${anio}-01-01`;
@@ -367,7 +372,8 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   control(`${et}: … y tocarlo otra vez lo pliega`, P.ex === 'false' && !P.ve, JSON.stringify(P));
   control(`${et}: la línea de tiempo de un estimado: la posesión punteada (estimada con la planilla), el trámite con lo que declaró y el corte`,
     JSON.stringify(f.tl.map(x => [x.cls, x.f, x.t, x.fuente])) === JSON.stringify([['ev-pos ev-est', '2003', 'Empieza la posesión · estimado con la planilla', 'planilla SIA'],
-      ['ev-tram', '2005', 'Inicia el trámite · 14/03/2005, declaró 2 años', 'planilla SIA'], ['ev-corte', '2006', 'Corte del criterio · 01/01/2006', '']]) && f.tl[0].boton && !f.tl[2].boton, JSON.stringify(f.tl));
+      ['ev-tram', '2005', 'Inicia el trámite · 14/03/2005, declaró 2 años', 'planilla SIA'], ['ev-corte', '2006', 'Corte del criterio · 01/01/2006', ''],
+      ['ev-res ev-sinf', '—', 'Resolución N° 152 · sin fecha · sin leer', 'inventario']]) && f.tl[0].boton && !f.tl[2].boton, JSON.stringify(f.tl));
   control(`${et}: sin los pasos numerados y sin «details» plegados`, !f.escalera && !f.plegado.length, JSON.stringify(f.plegado));
   control(`${et}: los datos a la vista: Resolución, Inmueble, Cuenta, Matrícula y Parcela, cada uno con su fuente; lo que no hay, «sin dato» en gris`,
     f.datos.map(x => x.dt).join() === 'Resolución,Inmueble,Cuenta,Matrícula,Parcela'
@@ -416,7 +422,7 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
       && f.nota === 'A 7 meses del corte.' && f.notaFuente.join() === 'resolución, págs. 3 a 5' && /tomo_inventado\.pdf/.test(f.notaDet) && /solo la antigüedad de la posesión$/.test(f.i.texto), `${f.res} · ${f.caja} · ${f.fecha} · ${f.nota} · ${f.notaFuente} · ${f.notaDet}`);
   control(`${et}: … su línea de tiempo: la posesión (06/2005, según la resolución), el corte y la resolución que ordena la inscripción`,
     JSON.stringify(f.tl.map(x => [x.cls, x.f, x.t, x.fuente])) === JSON.stringify([['ev-pos', '2005', 'Empieza la posesión · 06/2005 · según la resolución', 'resolución, págs. 3 a 5'],
-      ['ev-corte', '2006', 'Corte del criterio · 01/01/2006', ''], ['ev-res', '2020', 'Resolución N° 304 · ordena la inscripción', 'resolución, págs. 3 a 5']]), JSON.stringify(f.tl));
+      ['ev-corte', '2006', 'Corte del criterio · 01/01/2006', ''], ['ev-res', '2020', 'Resolución N° 304 · 14/08/2020 · ordena la inscripción', 'resolución, págs. 3 a 5']]), JSON.stringify(f.tl));
   control(`${et}: … su resolución y su cuenta, con la resolución como fuente`, dato(f, 'Resolución').v === 'N° 304 del 14/08/2020 · ordena la inscripción' && dato(f, 'Resolución').fuentes.join() === 'resolución, págs. 3 a 5'
     && dato(f, 'Cuenta').fuentes.join() === 'resolución, págs. 3 a 5', JSON.stringify([dato(f, 'Resolución'), dato(f, 'Cuenta')]));
   control(`${et}: … en el Registro, «No figura», y al tocarlo, que el cruce es por nombre (no dice «no inscripta»), sin rojo`, f.reg.est === 'No figura'
@@ -452,7 +458,21 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   control(`${et}: el Registro de una ambigua: «Ambigua», por qué y las candidatas; la resolución que registra la planilla, sin leer, también en la línea de tiempo`,
     f.reg.est === 'Ambigua' && f.reg.det === 'El nombre aparece más de una vez · diario 9002 (inscripta), diario 9003 (provisoria). Fuente: Padrón del Registro.' && !f.reg.rojo
       && dato(f, 'Resolución').v === 'N° 203 del 04/05/2015 · sin leer' && dato(f, 'Resolución').fuentes.join() === 'planilla SIA'
-      && f.tl.some(x => x.cls === 'ev-res' && x.f === '2015' && x.t === 'Resolución N° 203 · sin leer' && x.fuente === 'planilla SIA'), JSON.stringify([f.reg, dato(f, 'Resolución'), f.tl]));
+      && f.tl.some(x => x.cls === 'ev-res' && x.f === '2015' && x.t === 'Resolución N° 203 · 04/05/2015 · sin leer' && x.fuente === 'planilla SIA'), JSON.stringify([f.reg, dato(f, 'Resolución'), f.tl]));
+  // La línea de tiempo dice la fecha de la resolución completa, su número y de dónde sale; sin fecha, lo dice (no desaparece).
+  f = await ficha(pg, exp(80));
+  const rd = f.tl.find(x => x.cls === 'ev-res');
+  control(`${et}: la línea de tiempo de la resolución leída en el disco: «Resolución N° 88 · 02/05/2019 · …», con la planilla (número y fecha) y el disco de SIPO con su página como fuentes`,
+    !!rd && rd.f === '2019' && rd.t === 'Resolución N° 88 · 02/05/2019 · ordena la inscripción' && /planilla SIA/.test(rd.fuente) && /disco de SIPO, resolución, pág\. 5/.test(rd.fuente), JSON.stringify(f.tl));
+  f = await ficha(pg, exp(81));
+  const r61 = f.tl.find(x => /ev-res/.test(x.cls));
+  control(`${et}: la resolución leída sin fecha en su texto sigue en la línea de tiempo: «Resolución N° 77 · sin fecha · …», después de lo que tiene fecha, con la resolución como fuente`,
+    !!r61 && r61.f === '—' && /^Resolución N° 77 · sin fecha/.test(r61.t) && /resolución/.test(r61.fuente) && f.tl[f.tl.length - 1] === r61, JSON.stringify(f.tl));
+  // «Otro inmueble» es de la web: el kit (que es lo que sirve esta prueba) no lo tiene, ni en la ficha ni en «Filtros».
+  control(`${et}: el kit no tiene «Otro inmueble»: ni el renglón en la ficha, ni el filtro, ni la columna del Excel`,
+    !f.datos.some(x => x.dt === 'Otro inmueble') && await pg.evaluate(() => document.getElementById('grupoOi').classList.contains('oculto')), JSON.stringify(f.datos.map(x => x.dt)));
+  const cron = f.tl.filter(x => /^\d{4}$/.test(x.f)).map(x => x.f);
+  control(`${et}: … y lo que tiene fecha va en orden cronológico`, cron.join() === cron.slice().sort().join(), cron.join());
   f = await ficha(pg, exp(6));
   control(`${et}: el PDF sin leer: «Sin fecha», hueco, «PDF sin leer» y lo que sigue es leerla`, f.res === 'Sin fecha' && /\brc-sinLeer\b/.test(f.caja) && f.cert === 'PDF sin leer' && f.sigue === (admin ? 'Lo que sigue: leer la resolución' : 'Falta leer la resolución')
     && f.nota === 'El texto del PDF no alcanzó.', `${f.res} · ${f.caja} · ${f.sigue} · ${f.nota}`);
