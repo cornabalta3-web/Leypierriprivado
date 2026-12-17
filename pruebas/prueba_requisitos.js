@@ -798,8 +798,10 @@ async function main() {
       // 8. Claro y oscuro, 1360 y 390: no se corre de costado; los colores de la marca, distintos en cada modo; nunca rojo.
       await abrirFicha(pg, A);
       await pg.click('#filas tr.det [data-pest="requisitos"]'); await pg.waitForTimeout(200);
-      for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
-        await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
+      const MODOS = [[1360, 900, false], [1360, 900, true], [390, 844, false], [390, 844, true]];
+      const TINTES = oscuro => oscuro ? ['rgb(26, 48, 73)', 'rgb(58, 47, 28)'] : ['rgb(211, 231, 248)', 'rgb(245, 235, 216)'];
+      for (const [ancho, alto, oscuro] of MODOS) {
+        await pg.setViewportSize({ width: ancho, height: alto }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
         const c = await pg.evaluate(() => { const g = s => { const e = document.querySelector('#filas tr.det .ficha-req ' + s); return e ? getComputedStyle(e).backgroundColor : ''; };
           const li = document.querySelector('#filas tr.det .ficha-req li.rq'), est = li.querySelector('.rq-est').getBoundingClientRect(), h = li.querySelector('h4').getBoundingClientRect();
           const tl = document.querySelector('#filas tr.det .fi-tabs');
@@ -809,31 +811,102 @@ async function main() {
           (await corrido(pg)) <= 0 && c.adentro && c.tabsEntran && c.fav === esperado[0] && c.rev === esperado[1] && c.sin && (ancho === 390 ? c.apilado : !c.apilado), JSON.stringify(c));
         await captura(pg, `requisitos_${ancho}_${oscuro ? 'oscuro' : 'claro'}`);
       }
-      // 8b. La lista con los cuadraditos: claro y oscuro, 1360 y 390 (en el teléfono, la fila es una tarjeta y entran sin romperla).
+      // 8a. F (solo la estimación de la planilla): el chip de la Antigüedad, punteado, en los cuatro modos.
+      await pg.setViewportSize({ width: 1360, height: 900 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(200);
+      await abrirFicha(pg, F6);
+      await pg.click('#filas tr.det [data-pest="requisitos"]'); await pg.waitForTimeout(200);
+      const chipsPl = [];
+      for (const [ancho, alto, oscuro] of MODOS) {
+        await pg.setViewportSize({ width: ancho, height: alto }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
+        chipsPl.push(await pg.evaluate(() => { const bs = [...document.querySelectorAll('#filas tr.det .ficha-req .rq-chip')], b = bs[0], s = getComputedStyle(b), r = b.getBoundingClientRect(), o = getComputedStyle(bs[1]);
+          return { pl: b.classList.contains('rq-pl'), k: b.dataset.irReq, borde: s.borderTopStyle, cBorde: s.borderTopColor, color: s.color, fondo: s.backgroundColor, label: b.getAttribute('aria-label'), ve: r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1,
+            otros: bs.slice(1).filter(x => x.classList.contains('rq-pl')).length, alto: Math.round(r.height), altoOtro: Math.round(bs[1].getBoundingClientRect().height), bordeOtro: o.borderTopStyle }; }));
+        await captura(pg, `ficha_requisitos_chip_punteado_${ancho}x${alto}_${oscuro ? 'oscuro' : 'claro'}`);
+      }
+      control('en la pestaña Requisitos de F, el chip de la Antigüedad va punteado en los cuatro modos (1360 y 390, claro y oscuro): sin relleno, con el borde punteado del color de su texto, del mismo alto que los demás, y lo dice («de la planilla (estimado)»); ningún otro chip; el celeste cambia entre claro y oscuro',
+        chipsPl.length === 4 && chipsPl.every(c => c.pl && c.k === 'ANTIGUEDAD' && c.borde === 'dashed' && c.cBorde === c.color && claro(c.fondo) && c.label === 'Antigüedad: a favor, de la planilla (estimado)' && c.ve && !c.otros && c.alto === c.altoOtro && c.bordeOtro === 'none')
+        && chipsPl[0].color === chipsPl[2].color && chipsPl[1].color === chipsPl[3].color && chipsPl[0].color !== chipsPl[1].color, JSON.stringify(chipsPl.map(c => [c.pl, c.borde, c.cBorde, c.color, c.fondo, c.alto, c.altoOtro, c.otros])));
+
+      // 8b. La lista con los botones y los cuadraditos: claro y oscuro, 1360 y 390 (en el teléfono, los siete botones en una
+      // fila a todo el ancho arriba de las tarjetas, de 44 px de alto, y los cuadraditos adentro de cada tarjeta); sin
+      // filtro y con dos filtros rápidos puestos.
       for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
       await pg.fill('#buscar', ''); await pg.waitForTimeout(500);
       await esperar(pg, () => document.querySelectorAll('#filas .fila-req .rq-pt[data-estado]').length >= 42, null, 30000).catch(() => {});
-      for (const [ancho, oscuro] of [[1360, false], [1360, true], [390, false], [390, true]]) {
-        await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
-        const c = await pg.evaluate(() => { const fs = [...document.querySelectorAll('#filas tr.fila .fila-req')];
-          const col = k => { const e = document.querySelector(`#filas .fila-req .rq-pt.rq-${k}`); return e ? getComputedStyle(e).backgroundColor : ''; };
+      const alaLista = () => pg.evaluate(() => { const e = document.querySelector('#v-lista .bajada'); window.scrollTo(0, Math.max(0, window.scrollY + e.getBoundingClientRect().top - 12)); });
+      for (const [ancho, alto, oscuro] of MODOS) {
+        await pg.setViewportSize({ width: ancho, height: alto }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
+        await sinPend(pg, 6);
+        const c = await pg.evaluate(() => { const fs = [...document.querySelectorAll('#filas tr.fila .fila-req')], cs = e => getComputedStyle(e);
+          const col = k => { const e = document.querySelector(`#filas .fila-req .rq-pt.rq-${k}:not(.rq-pl)`); return e ? cs(e).backgroundColor : ''; };
+          const bs = [...document.querySelectorAll('#rqRapidos button')].map(b => b.getBoundingClientRect()), f0 = document.querySelector('#filas tr.fila').getBoundingClientRect(), t = document.querySelector('#v-lista table').getBoundingClientRect();
+          const pl = document.querySelector('#filas .fila-req .rq-pt.rq-a_favor.rq-pl');
           return { n: fs.length, adentro: fs.every(f => { const t = f.closest('tr').getBoundingClientRect(), b = f.getBoundingClientRect(); return b.right <= t.right + 1 && b.left >= t.left - 1; }),
             unaLinea: fs.every(f => { const ps = [...f.querySelectorAll('.rq-pt')].map(p => p.getBoundingClientRect().top); return ps.length === 7 && ps.every(y => Math.abs(y - ps[0]) < 2); }),
-            fav: col('a_favor'), rev: col('a_revisar'), rojo: [...document.querySelectorAll('#filas .fila-req .rq-pt')].some(p => /rgb\((1[5-9]\d|2\d\d), (\d|[1-6]\d), (\d|[1-6]\d)\)/.test(getComputedStyle(p).backgroundColor)) }; });
-        const esperado = oscuro ? ['rgb(26, 48, 73)', 'rgb(58, 47, 28)'] : ['rgb(211, 231, 248)', 'rgb(245, 235, 216)'];
-        control(`la lista a ${ancho} px${oscuro ? ' y en oscuro' : ''}: los siete cuadraditos en una línea, dentro de su fila (o tarjeta), a favor celeste, a revisar dorado, nunca rojo, sin correrse de costado`,
-          c.n === 6 && c.adentro && c.unaLinea && c.fav === esperado[0] && c.rev === esperado[1] && !c.rojo && (await corrido(pg)) <= 0, JSON.stringify(c));
-        await captura(pg, `lista_requisitos_${ancho}_${oscuro ? 'oscuro' : 'claro'}`);
+            iconos: fs.every(f => f.querySelectorAll('.rq-pt > svg use').length === 7), marcas: document.querySelectorAll('#filas .fila-req .rq-pt:is(.rq-a_favor, .rq-a_revisar) > .rq-mk').length === document.querySelectorAll('#filas .fila-req .rq-pt:is(.rq-a_favor, .rq-a_revisar)').length,
+            fav: col('a_favor'), rev: col('a_revisar'), rojo: [...document.querySelectorAll('#filas .fila-req .rq-pt, #rqRapidos button')].some(p => /rgb\((1[5-9]\d|2\d\d), (\d|[1-6]\d), (\d|[1-6]\d)\)/.test(cs(p).backgroundColor)),
+            pl: pl ? { fondo: cs(pl).backgroundColor, borde: cs(pl).borderTopStyle, cBorde: cs(pl).borderTopColor, color: cs(pl).color } : null,
+            // Los botones: en una fila, adentro de la pantalla, arriba de la primera fila (o tarjeta); a qué ancho llegan de la lista.
+            bAltos: bs.map(b => Math.round(b.height)).join(), bAnchos: bs.map(b => Math.round(b.width)), bFila: bs.every(b => Math.abs(b.top - bs[0].top) < 1), bAdentro: bs.every(b => b.left >= 0 && b.right <= innerWidth + 1),
+            bArriba: Math.max(...bs.map(b => b.bottom)) <= f0.top + 1, bAncho: Math.round(bs[6].right - bs[0].left), tabla: Math.round(t.width), minTactil: Math.min(...bs.map(b => Math.min(b.width, b.height))) }; });
+        const q = await rapidos(pg), esperado = TINTES(oscuro), tel = ancho === 390;
+        control(`la lista a ${ancho} px${oscuro ? ' y en oscuro' : ''}: los siete cuadraditos en una línea, dentro de su fila (o tarjeta), cada uno con su ícono y su marca, a favor celeste, a revisar dorado, el de la planilla punteado sin relleno, nunca rojo, sin correrse de costado`,
+          c.n === 6 && c.adentro && c.unaLinea && c.iconos && c.marcas && c.fav === esperado[0] && c.rev === esperado[1] && !c.rojo && c.pl && claro(c.pl.fondo) && c.pl.borde === 'dashed' && c.pl.cBorde === c.pl.color && q.tam === Array(7).fill('30x30').join() && (await corrido(pg)) <= 0, JSON.stringify(c));
+        control(tel ? `los botones a 390 px${oscuro ? ' y en oscuro' : ''}: los siete en una fila a todo el ancho, arriba de las tarjetas, de 44 px de alto (y de 40 o más de ancho), adentro de la pantalla`
+          : `los botones a 1360 px${oscuro ? ' y en oscuro' : ''}: en el encabezado, cada uno encima de su columna (1 px o menos), de 34 por 40`,
+          q.n === 7 && q.ve && c.bFila && c.bAdentro && c.bArriba && (tel ? c.bAltos === Array(7).fill(44).join() && c.minTactil >= 40 && c.bAncho >= c.tabla - 26 && c.bAncho <= c.tabla
+            : q.desvio != null && q.desvio <= 1 && c.bAltos === Array(7).fill(40).join() && c.bAnchos.every(w => w === 34)), JSON.stringify({ altos: c.bAltos, anchos: c.bAnchos, fila: c.bFila, arriba: c.bArriba, ancho: c.bAncho, tabla: c.tabla, desvio: q.desvio }));
+        await alaLista(); await pg.waitForTimeout(150);
+        await captura(pg, `lista_sin_filtro_${ancho}x${alto}_${oscuro ? 'oscuro' : 'claro'}`);
+        // Con dos filtros rápidos puestos (tocando los botones, también en el teléfono): Urbano y edificado a favor y Otros inmuebles a revisar → A y C.
+        await tocar('URBANO_EDIFICADO'); await tocar('OTROS_INMUEBLES');
+        const d2 = await tocar('OTROS_INMUEBLES');
+        const e2 = await pg.evaluate(() => { const g = s => { const e = document.querySelector(s); return e ? [getComputedStyle(e).backgroundColor, getComputedStyle(e).color] : null; };
+          const ets = [...document.querySelectorAll('#etiquetasF .etiqueta-f')].map(e => e.getBoundingClientRect());
+          return { F: g('#etiquetasF .et-rq-F'), R: g('#etiquetasF .et-rq-R'), adentro: ets.every(b => b.left >= 0 && b.right <= innerWidth + 1), mkF: g('#rqRapidos button[data-f="F"] > .rq-mk'), mkR: g('#rqRapidos button[data-f="R"] > .rq-mk') }; });
+        await alaLista(); await pg.waitForTimeout(150);
+        await captura(pg, `lista_dos_filtros_${ancho}x${alto}_${oscuro ? 'oscuro' : 'claro'}`);
+        const d3 = await tocar('OTROS_INMUEBLES');
+        control(`dos filtros rápidos a ${ancho} px${oscuro ? ' y en oscuro' : ''}: quedan A y C; el botón a favor, celeste con el tilde; el de a revisar, dorado con «!»; sus etiquetas, del mismo color y adentro de la pantalla; «falta», punteado con la marca hueca; sin correrse de costado`,
+          d2.l.filas.slice().sort().join() === [A, C].join() && d2.q.b[3].fondo === esperado[0] && d2.q.b[3].marca === '✓' && d2.q.b[5].fondo === esperado[1] && d2.q.b[5].marca === '!' && e2.F && e2.F[0] === esperado[0] && e2.R && e2.R[0] === esperado[1] && e2.adentro
+          && e2.mkF && e2.mkR && e2.mkF[0] !== e2.mkR[0] && d3.q.b[5].f === 'N' && d3.q.b[5].borde === 'dashed' && d3.q.b[5].marca === 'o' && d3.l.filas.length === 0 && d3.l.rq.map(x => x.c).join() === 'et-rq-F,et-rq-N' && (await corrido(pg)) <= 0,
+          JSON.stringify({ filas: d2.l.filas, b: d2.q.b.map(b => [b.f, b.fondo]), e2, n: d3.q.b[5] }));
+        await pg.click('#fLimpiar'); await pg.waitForTimeout(350);
       }
-      await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' });
+      await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(200);
+
+      // 8c. F con su resolución cargada en PDF: el resultado deja de ser estimado (la certeza pasa a «leído») y el cuadradito y
+      // el chip de la Antigüedad pasan de punteados a llenos, sin tocar nada más. (Cambia el Resumen: va al final.)
+      await pg.evaluate(() => { location.hash = '#cargar'; }); await pg.waitForTimeout(300);
+      await pg.setInputFiles('#filePdf', rutaResF);
+      await esperar(pg, () => !document.getElementById('balanceCarga').classList.contains('oculto') && /archivo/.test(document.getElementById('balanceCarga').textContent), null, 120000);
+      await abrirFicha(pg, F6);
+      await esperar(pg, x => { const tr = [...document.querySelectorAll('#filas tr.fila')].find(t => (t.querySelector('.nro') || {}).textContent === x); const s = document.querySelector('#filas tr.det .ficha-req');
+        return tr && !tr.querySelector('.rq-pt.rq-pend') && s && s.dataset.estados && tr.querySelector('.fila-req').dataset.f === s.dataset.estados; }, F6, 30000).catch(() => {});
+      const RqF = await requisitos(pg), frF = await filaReq(pg, F6);
+      const resF = await pg.evaluate(x => { const tr = [...document.querySelectorAll('#filas tr.fila')].find(t => (t.querySelector('.nro') || {}).textContent === x); return tr ? tr.querySelector('td.res .tag').textContent.replace(/\s+/g, ' ').trim() : ''; }, F6);
+      control('con la resolución de F cargada (leída por texto), el resultado ya no es estimado y la Antigüedad queda llena: en la lista (a favor, con relleno, sin borde, la marca llena, «Antigüedad: a favor» a secas) y en el chip de la pestaña; ningún punteado',
+        frF && !/estimado/.test(resF) && /^Elegible/.test(resF) && frF.est.split(',')[0] === 'a_favor' && frF.pl === '0000000' && frF.titulos[0] === 'Antigüedad: a favor' && !claro(frF.ant.fondo) && frF.ant.borde === 'none' && frF.ant.mk.fondo === frF.ant.color
+        && RqF.chips[0].estado === 'a_favor' && !RqF.chips[0].pl && RqF.chips[0].label === 'Antigüedad: a favor' && RqF.chips[0].borde === 'none' && !claro(RqF.chips[0].fondo) && RqF.estados === frF.est,
+        JSON.stringify({ resF, fila: frF && [frF.est, frF.pl, frF.titulos[0], frF.ant], chip: RqF.chips[0] }));
+      for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
+      await pg.fill('#buscar', ''); await pg.waitForTimeout(400);
 
       // 9. Consulta: no tiene pestañas ni Requisitos.
       await pg.evaluate(() => window.PIERRI_WEB.api('/api/usuarios', { method: 'POST', body: JSON.stringify({ accion: 'crear', usuario: 'consulta', nombre: 'Consulta de prueba', rol: 'veedor', clave: 'clave-de-consulta-1' }) }));
       const ctxC = await contexto(true), pgC = await ctxC.newPage(); vigilar(pgC, 'Consulta');
-      await ingresar(pgC, 'consulta', 'clave-de-consulta-1', '#expedientes?req=REVISAR');
+      await ingresar(pgC, 'consulta', 'clave-de-consulta-1', '#expedientes?req=REVISAR&rq=CAUSA_LICITA:F,ANTIGUEDAD:R');
       await pgC.waitForSelector('#buscar', { state: 'visible' }); await pgC.waitForTimeout(600);
-      const lC = await pgC.evaluate(() => ({ filas: document.querySelectorAll('#filas tr.fila').length, req: document.querySelectorAll('#filas .fila-req').length, grupo: !document.getElementById('grupoReq').classList.contains('oculto'), et: document.getElementById('etiquetasF').textContent, hash: location.hash }));
+      const fotoC = () => pgC.evaluate(() => { const ve = id => { const e = document.getElementById(id); return !!(e && e.offsetParent); };
+        return { filas: document.querySelectorAll('#filas tr.fila').length, req: document.querySelectorAll('#filas .fila-req, #filas .rq-pt').length, grupo: !document.getElementById('grupoReq').classList.contains('oculto'), et: document.getElementById('etiquetasF').textContent, hash: location.hash,
+          botones: ve('rqRapidos'), th: ve('thReq'), chip: ve('btnReqRev'), interruptor: ve('btnReqCol'), ley: ve('leyReq'), n: (document.querySelector('#subTabla .lt-n') || { textContent: '' }).textContent }; });
+      const lC = await fotoC();
       control('Consulta no tiene los cuadraditos ni el filtro «Requisitos» (un enlace con req= no filtra nada)', lC.filas === 6 && !lC.req && !lC.grupo && !/Requisitos/.test(lC.et), JSON.stringify(lC));
+      await pgC.evaluate(() => { location.hash = '#resumen'; }); await pgC.waitForTimeout(400);
+      await pgC.evaluate(() => { location.hash = '#expedientes?rq=URBANO_EDIFICADO:F'; }); await pgC.waitForTimeout(600);
+      const lC2 = await fotoC();
+      control('Consulta no tiene los botones de los filtros rápidos, ni el chip «Con algo para revisar», ni el interruptor, ni la leyenda; un rq= en la dirección (al ingresar o en un enlace) se ignora sin error: los seis, sin etiquetas, y la dirección no lo lleva',
+        [lC, lC2].every(x => !x.botones && !x.th && !x.chip && !x.interruptor && !x.ley && x.filas === 6 && x.n === '6 expedientes' && !x.req && !/favor|revisar/i.test(x.et)) && !/[?&]rq=/.test(lC2.hash), JSON.stringify([lC, lC2]));
       await pgC.fill('#buscar', A); await pgC.waitForTimeout(500);
       await pgC.click('#filas tr.fila >> nth=0');
       await pgC.waitForSelector('#filas tr.det', { timeout: 30000 });
