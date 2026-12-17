@@ -633,7 +633,7 @@ a.rs-nc-f:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #rsDonde .mn-cifra b{font-size:28px}
 #rsDonde .mn-cifra{margin-left:0;justify-content:flex-start}
 .mn-circ,.mn-num,.mn-ref,.mn-chipm{background:none;border:0}
-.mn-circ i{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;box-sizing:border-box;background:var(--eleg-osc);border:2px solid var(--blanco);box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer}
+.mn-circ i{font-style:normal;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;box-sizing:border-box;background:var(--eleg-osc);border:2px solid var(--blanco);box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer}
 .mn-circ i.c0{background:var(--blanco);border:1.6px solid var(--texto2);box-shadow:none}
 .mn-circ i b{color:#fff;font-weight:800;line-height:1;pointer-events:none}
 .mn-circ:focus-visible i{outline:3px solid var(--foco);outline-offset:2px}
@@ -6317,6 +6317,7 @@ function mnSecciones(R, L){
   const por = new Map(), resto = [], todo = !!R.medidaTodo;
   for(const u of L.par.concat(L.apr, L.nul)){ const d = u.r.derivado, g = d.geo, s = tieneCoord(g) && !g.ubicacion_aproximada ? sec(d) : null;
     if(!s){ resto.push(u); continue; } let S = por.get(s); if(!S) por.set(s, S = { k: L.k + '#' + s, nombre: s.replace(/^.*? · /, '').replace(/\u00a0/g, ' '), dep: L.dep, esSec: true, de: L, par: [], apr: [], nul: [], m: 0, mEst: 0, t: 0 }); S.par.push(u); }
+  if(!por.size) return L.secs = [L];   // ninguno con sección: no hay qué abrir
   const lista = [...por.values()];
   for(const S of lista){ S.la = mediana(S.par.map(u => coordDe(u)[0])); S.lo = mediana(S.par.map(u => coordDe(u)[1])); S.caja = mnCaja(S.par); S.y = L.y;
     for(const u of S.par){ S.t++; if(todo || u.g === 'ELEGIBLE'){ S.m++; if(u.ce === 'estimado') S.mEst++; } } }
@@ -6553,8 +6554,8 @@ function mnPaso(R, o){
   const paso = { tipo: R.px + 'Lugar', antes, despues: null, vivo: () => R.pasoVivo === paso, etiqueta: 'Volver a lo que se veía en el mapa',
     deshacer(){ R.pasoVivo = null; if(!R.mapa) return; this.despues = { c: m.getCenter(), z: m.getZoom() }; R.lugar = antes.lugar; mnLugar(R); mnMover(R, { c: antes.c, z: antes.z }); },
     rehacer(){ if(!this.despues || !R.mapa) return; R.pasoVivo = paso; mnMover(R, this.despues); },
-    reemplaza: t => { if(!t.vivo()) return false; paso.antes = t.antes; return true; } };
-  R.pasoVivo = paso; navPaso(paso);
+    reemplaza: t => { if(t !== previo) return false; paso.antes = t.antes; return true; } };
+  const previo = R.pasoVivo; R.pasoVivo = paso; navPaso(paso);
 }
 function mnIrProv(R, o = {}){
   if(!R.mapa) return false; mnPaso(R, o); R.lugar = { dep: null, loc: null }; mnLugar(R);
@@ -6725,7 +6726,7 @@ function mnIniciar(R, o){
   // La miga: un botón por nivel (arriba a la izquierda del mapa, también en pantalla completa).
   const Miga = L.Control.extend({ options: { position: 'topleft' }, onAdd(){
     const d = L.DomUtil.create('div', 'leaflet-control mn-miga oculto'); d.setAttribute('role', 'navigation'); d.setAttribute('aria-label', 'Dónde estás'); L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d); R.miga = d;
-    d.addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return; if(b.dataset.sube === '0') mnIrProv(R, { paso: true }); else mnIrDep(R, R.lugar.dep, { paso: true }); m.getContainer().focus({ preventScroll: true }); });
+    d.addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return; if(b.dataset.sube === '0') mnIrProv(R); else mnIrDep(R, R.lugar.dep); m.getContainer().focus({ preventScroll: true }); });
     return d; } });
   new Miga().addTo(m); m.getContainer().setAttribute('tabindex', '0'); mnEnlazarBarra(R);
   const su = $(R.px + 'Su'); if(su) su.addEventListener('click', () => R.alSinUbicar && R.alSinUbicar());
@@ -6942,7 +6943,7 @@ $('rsDonde').addEventListener('pointerleave', () => { resaltar(null); ocultarTip
 // Esc sube un nivel: de la localidad al departamento, del departamento a la provincia (con el Resumen a la vista).
 document.addEventListener('keydown', e => {
   const R = MAPA_RES; if(e.key !== 'Escape' || e.defaultPrevented || !R.mapa || $('v-resumen').classList.contains('oculto')) return;
-  if(mnSubir(R, { paso: true })) e.preventDefault();
+  if(mnSubir(R)) e.preventDefault();
 });
 // El tema cambia los colores del lienzo: se vuelven a poner (también con el Resumen escondido; si no, al volver).
 try{ new MutationObserver(() => repintarTemaRes()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-tema'] });
@@ -9179,7 +9180,7 @@ function pintarPanelMG(){
   } else if(l.dep && y){
     s = p ? `${p.nombre} · ${l.dep === 'CAPITAL' ? 'Córdoba y sus secciones' : 'localidades'}` : '';
     const max = Math.max(1, ...y.locs.map(x => x.m)), lista = y.locs.slice();
-    if(l.dep === 'CAPITAL') for(const c of y.locs.slice()) for(const sc of mnSecciones(R, c)) lista.push(sc);
+    if(l.dep === 'CAPITAL') for(const c of y.locs.slice()) for(const sc of mnSecciones(R, c)) { if(sc !== c) lista.push(sc); }
     h = lista.slice(0, R.tope).map(c => fila(`data-loc="${idx(c)}"`, c.esSec ? c.nombre : c.nombre, c.esSec ? `sección de ${c.de.nombre}` : '', c.m, c.t, max)).join('') + (lista.length > R.tope ? `<button type="button" class="mn-mas2" data-mas="1">Ver ${miles(Math.min(120, lista.length - R.tope))} más</button>` : '') || '<p class="mn-vacio">Ninguno con estos filtros.</p>';
   } else {
     s = 'Departamentos'; const lista = [...R.polis].map(([clave, pp]) => ({ clave, nombre: pp.nombre, y: R.deps.get(clave) })).filter(x => x.y && x.y.t).sort((a, b) => b.y.m - a.y.m || b.y.t - a.y.t || a.nombre.localeCompare(b.nombre)), max = Math.max(1, ...lista.map(x => x.y.m));
@@ -9307,7 +9308,7 @@ document.addEventListener('keydown', e => {
   if(e.key !== 'Escape' || e.defaultPrevented || !MG.mapa || !mapaVisible()) return;
   if(MG.globoAbierto){ e.preventDefault(); mapa.closePopup(); MG.mapa.getContainer().focus({ preventScroll: true }); return; }
   if(MG.pm){ e.preventDefault(); MG.pm = ''; MG.tope = 60; pintarPanelMG(); return; }
-  if(mnSubir(MG, { paso: true })) e.preventDefault();
+  if(mnSubir(MG)) e.preventDefault();
 });
 // Para las pruebas: qué hay en el mapa grande (los departamentos con su clase, los círculos, los puntos, el panel, el fondo).
 window.PierriMapaGrande = {
