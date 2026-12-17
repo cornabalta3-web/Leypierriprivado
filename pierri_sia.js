@@ -14,6 +14,8 @@
  *
  *   filasSIA(matriz)                                la hoja (filas de celdas) → filas compactas, una por expediente
  *   registroDePlanilla(fila, cfg, tabla, meta)      un registro con la forma de los leídos, con fuente 'planilla'
+ *   registroDelDisco(fila, x, cfg, tabla, meta)     el mismo expediente con el resultado de la resolución leída en el
+ *                                                   disco de SIPO (fuente 'disco'): reemplaza a la estimación
  *   tramiteCerrado(estado)                          'ANULADO' | 'ARCHIVADO' | 'SUSPENDIDO' | null, según ESTADO TRAMITE
  *   compararConLeidas(registros, porExp, cfg, tabla) cuánto acierta la planilla contra las resoluciones leídas
  *   enMuestra(expediente)                           ¿cae en la muestra al azar fija (1 de cada 200)?
@@ -204,6 +206,31 @@
   }
 
   /**
+   * Un expediente de la planilla con la resolución leída en el disco de SIPO (Balta, 17/12/2026): el resultado sale de esa
+   * resolución, leída entera por texto y sin controlar, y no de la estimación. Lo demás (el iniciador, la cuenta, el lugar,
+   * el número y la fecha de la resolución que registra la planilla, el estado del trámite) sigue siendo de la planilla. Va
+   * con fuente 'disco' y el tipo de la resolución; la estimación que reemplaza la deja compararConLeidas en
+   * planilla_estimaba, como en una resolución cargada.
+   * @param {object} f   fila de filasSIA
+   * @param {{f, p, o, t, g, d, h, v}} x   lo publicado de ese expediente (datos/disco_resultados.enc): la fecha de posesión
+   *   (aaaa-mm-dd), su precisión y su origen, el tipo corto (INSCRIPCION, RECTIFICA), la página de la fecha y las de la
+   *   resolución (desde 0, en el expediente entero) y las reglas con que se miró
+   * @returns {object|null}   null si la fecha no sirve o el tipo no fija la posesión
+   */
+  const TIPOS_DISCO = ['INSCRIPCION', 'RECTIFICA'];
+  function registroDelDisco(f, x, cfg, tabla, meta) {
+    const pd = x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.f)) ? P.parseFecha(x.f) : null;
+    if (!pd || (x.t && !TIPOS_DISCO.includes(x.t))) return null;
+    const r = registroDePlanilla(f, cfg, tabla, meta), d = r.derivado, pl = r.planilla, ent = n => (Number.isInteger(n) && n >= 0 ? n : null);
+    Object.assign(d, { tipo_documento: 'RESOLUCION_' + (x.t || 'INSCRIPCION'), posee_desde: P.fmtFecha(pd), posee_desde_precision: ['fecha', 'mes', 'anio'].includes(x.p) ? x.p : 'fecha',
+      posee_desde_origen: x.o === 'antiguedad_y_referencia' ? x.o : 'fecha_inicio_declarada', posesion_criterio: 'DISCO_SIPO', elegibilidad: P.evaluarElegibilidad(pd, cfg) });
+    delete d.sin_estimar;
+    return { hash: 'disco:' + f.expediente, archivo: null, fuente: 'disco', extraido: null, derivado: d,
+      disco: { global: ent(x.g), desde: ent(x.d), hasta: ent(x.h), v: x.v || null },
+      en_planilla: { fecha_ingreso: pl.fecha_ingreso || null, antiguedad: pl.antiguedad, estado: pl.estado, etapa: pl.etapa, con_resolucion: pl.con_resolucion } };
+  }
+
+  /**
    * La muestra al azar para medir la planilla: 1 de cada 200 expedientes, elegidos con una cuenta fija sobre el número
    * de expediente (FNV-1a de 32 bits sobre el número canónico; entra si el resto de dividir por 200 es cero). No se guarda nada:
    * el mismo expediente cae siempre en la muestra o fuera de ella, en cualquier computadora. Como no depende de si es del
@@ -334,5 +361,5 @@
     }
   }
 
-  return { TIPO, canonExpediente, CAMPOS, filasSIA, registroDePlanilla, tramiteCerrado, compararConLeidas, compararConDisco, TRAMOS_DIFERENCIA, controlarCruce, enMuestra, MUESTRA_CADA };
+  return { TIPO, canonExpediente, CAMPOS, filasSIA, registroDePlanilla, registroDelDisco, tramiteCerrado, compararConLeidas, compararConDisco, TRAMOS_DIFERENCIA, controlarCruce, enMuestra, MUESTRA_CADA };
 });

@@ -15,7 +15,8 @@
  *     datos neutros) e indicioDeDocumento (qué requisito indicia cada tipo de documento y en qué sentido);
  *   - la ficha tiene tres pestañas, «Datos», «Requisitos» e «Índice», con su ícono; se cambian con el teclado y la última
  *     elegida queda para el próximo expediente;
- *   - los tres estados, y cada fuente con su rótulo y su página: el resultado (la estimación de la planilla), el
+ *   - los tres estados, y cada fuente con su rótulo y su página: el resultado (el de A, desde el 17/12/2026, la resolución
+ *     leída en el disco de SIPO, con su página y el ojo; el de los demás, la estimación de la planilla), el
  *     emplazamiento sin respuesta (disco de SIPO), los documentos leídos por texto, lo leído con IA en el piloto (sin la
  *     lectura de Sonnet, que es para comparar), Catastro y el Padrón; «Ver la página» muestra esa página;
  *   - arriba, la fila de siete chips (uno por requisito, con su color y su nombre corto): tocar uno baja hasta ese
@@ -32,7 +33,9 @@
  *     trae), la matrícula con el titular registral y la afectación, con «disco de SIPO, resolución, pág. N»; en
  *     Requisitos, la afectación como dato neutro en «Características del inmueble» y arriba «Titular registral: …
  *     (matrícula …)»; el filtro «Afectación» (afe= en la dirección) y la columna del Excel; Consulta no ve nada de eso;
- *   - las cifras del Resumen no cambian (tampoco con el filtro); Consulta no tiene la pestaña, ni los cuadraditos, ni el filtro;
+ *   - con el disco, A pasa de estimado a leído (la misma cifra en el Resumen, otra certeza: el resultado del disco); desde
+ *     ahí las cifras del Resumen no cambian (tampoco con el filtro); Consulta no tiene la pestaña, ni los cuadraditos, ni el
+ *     filtro, y ve el mismo resultado de A, con su fuente;
  *   - claro y oscuro, 1360 y 390 px, sin correrse de costado, y sin errores de JavaScript.
  *
  * Uso (en la carpeta del sistema):  node pruebas/prueba_requisitos.js [--sitio <carpeta>] [--capturas <carpeta>] [--ver]
@@ -246,6 +249,7 @@ async function main() {
     }
     const corrido = pg => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const tarjetas = pg => pg.evaluate(() => (document.getElementById('protagonista') || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim());
+    const cifrasN = pg => pg.evaluate(() => [...document.querySelectorAll('#protagonista a.rs-cifra')].map(a => a.dataset.lista + ':' + a.querySelector('.rs-n').textContent.trim()).join());
     async function abrirFicha(pg, exp) {
       for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
       await pg.evaluate(() => { if (location.hash.split('?')[0] !== '#expedientes') location.hash = '#expedientes'; });
@@ -307,7 +311,7 @@ async function main() {
       await esperar(pg, () => /Padrón cargado/.test(document.getElementById('aviso').textContent), null, 60000);
       control('Catastro (falso) y el Padrón (inventado) cargados como siempre', CAT.pedidos > 0, `${CAT.pedidos} pedidos a Catastro`);
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
-      const resumenAntes = await tarjetas(pg);
+      const resumenSinDisco = await tarjetas(pg), cifrasSinDisco = await cifrasN(pg);
       await pg.evaluate(async lista => {
         const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('disco', { create: true });
         for (const r of lista) {
@@ -338,6 +342,14 @@ async function main() {
       await pg.click('#btnIALeer');
       await esperar(pg, () => { const p = window.PIERRI_WEB.disco.foto().piloto; return p && !p.corriendo && p.hechos >= 1; }, null, 120000);
       control('el piloto leyó A con Haiku y con Sonnet (para comparar), con la API falsa', API.pedidos === 2, `${API.pedidos} pedidos`);
+      // Desde el 17/12/2026 la resolución de A leída en el disco da su resultado (la publica esta computadora, para todos): A
+      // pasa de estimado a leído. Sigue elegible, así que las cifras son las mismas y cambia la certeza (un leído).
+      await esperar(pg, () => { const x = window.PIERRI_WEB.disco.foto().resultados; return x && x.n === 1 && x.alDia === true; }, null, 60000).catch(() => {});
+      await esperar(pg, () => window.PIERRI_WEB.api('/api/datos').then(d => d.registros.some(r => r.fuente === 'disco')), null, 30000).catch(() => {});
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(1500);
+      const resumenAntes = await tarjetas(pg);
+      control('con el disco, A pasa de estimado a leído: las mismas cifras en el Resumen (sigue elegible) y la certeza dice un leído', (await cifrasN(pg)) === cifrasSinDisco && /1 leído/.test(resumenAntes) && !/1 leído/.test(resumenSinDisco),
+        `${resumenSinDisco.slice(0, 120)} → ${resumenAntes.slice(0, 120)}`);
 
       // 3. A: las tres pestañas, los tres estados y cada fuente con su rótulo y su página.
       await abrirFicha(pg, A);
@@ -359,13 +371,13 @@ async function main() {
       control('arriba: los siete chips en el orden de la ley, botones con su ícono, su nombre corto y el color de su estado (el del renglón), el estado en palabras para el lector; y la aclaración corta',
         Rq.chips.length === 7 && Rq.chips.every((c, i) => c.boton && c.ico && c.k === Rq.reqs[i].k && c.estado === Rq.reqs[i].estado && c.label === `${Rq.reqs[i].nombre}: ${Rq.reqs[i].pill.toLowerCase()}`)
         && Rq.chips.map(c => c.txt).join('|') === 'Antigüedad|Causa lícita|Pública y pacífica|Urbano y edificado|Casa habitación|Otros inmuebles|Características' && !(await pg.$('#filas tr.det .rq-cnt'))
-        && /^Indicios para quien revisa: no deciden nada\. El resultado sigue siendo el de la estimación de la planilla; los demás requisitos se verifican en el trámite\./.test(Rq.aviso),
+        && /^Indicios para quien revisa: no deciden nada\. El resultado sigue siendo el de la resolución leída en el disco de SIPO; los demás requisitos se verifican en el trámite\./.test(Rq.aviso),
         JSON.stringify(Rq.chips.map(c => c.txt + ':' + c.estado)) + ' · ' + Rq.aviso);
       control('los siete requisitos en el orden de la ley, cada uno con su ícono y su estado en palabras', Rq.reqs.map(q => q.k).join() === PP.REQUISITOS.map(r => r.k).join() && Rq.reqs.every(q => q.ico && q.pill === PP.ESTADOS_REQUISITO[q.estado])
         && Rq.reqs.map(q => q.estado).join() === 'a_favor,a_favor,sin_dato,a_favor,a_favor,a_revisar,con_datos', Rq.reqs.map(q => q.k + ':' + q.estado).join(' '));
       const ant = req(Rq, 'ANTIGUEDAD').ev, cau = req(Rq, 'CAUSA_LICITA').ev, casa = req(Rq, 'CASA_HABITACION').ev, car = req(Rq, 'CARACTERISTICAS_INMUEBLE').ev, urb = req(Rq, 'URBANO_EDIFICADO').ev, otros = req(Rq, 'OTROS_INMUEBLES').ev;
-      control('antigüedad, a favor: el resultado de siempre con su fuente («planilla SIA (estimado)»), y el documento más antiguo, leído por texto, con su página y el ojo',
-        ant[0] && /^Elegible \(estimado\): posee desde 1987, antes (del corte|de la fecha límite) \(\d\d\/\d\d\/\d{4}\)$/.test(ant[0].t) && ant[0].f === 'planilla SIA (estimado)' && !ant[0].ver && ant[0].marca === 'a favor'
+      control('antigüedad, a favor: el resultado con su fuente (la resolución leída en el disco, «disco de SIPO, resolución, pág. 5», con el ojo), y el documento más antiguo, leído por texto, con su página y el ojo',
+        ant[0] && /^Elegible: posee desde 1990, antes (del corte|de la fecha límite) \(\d\d\/\d\d\/\d{4}\)$/.test(ant[0].t) && ant[0].f === 'disco de SIPO, resolución, pág. 5' && ant[0].ver && ant[0].ver.pag === 5 && ant[0].ver.ojo && ant[0].marca === 'a favor'
         && ant.some(e => /^El documento más antiguo: Boleto de compraventa, de 12\/05\/1997, anterior (al corte|a la fecha límite) \(\d\d\/\d\d\/\d{4}\) \(2 de 2 con fecha, antes\)$/.test(e.t) && e.f === 'documento leído por texto, pág. 2' && e.ver && e.ver.pag === 2 && e.ver.ojo && !e.ver.dis),
         JSON.stringify(ant));
       control('causa lícita, a favor: el boleto, que menciona a quien inició el trámite, «documento leído por texto, pág. 2»; la lectura de Sonnet (en contra) no aparece',
@@ -378,7 +390,7 @@ async function main() {
       { const enLinea = await pg.evaluate(() => { const l = [...document.querySelectorAll('#filas tr.det li.rq[data-req="CARACTERISTICAS_INMUEBLE"] .rq-linea > li')].map(e => e.getBoundingClientRect()); return l.length && l.every(b => Math.abs(b.top - l[0].top) < 4); });
         control('a 1360 px, los datos de Características van en una sola línea', enLinea); }
       control('las fuentes, cortas: el ícono de la fuente y «pág. N», o el nombre corto («Planilla», «Catastro»); la entera en el cartel y para el lector',
-        ant[0].c === 'Planilla' && ant[0].f === 'planilla SIA (estimado)' && ant[0].lector === 'planilla SIA (estimado)' && ant[0].icoF
+        ant[0].c === 'pág. 5' && ant[0].f === 'disco de SIPO, resolución, pág. 5' && ant[0].lector === 'disco de SIPO, resolución, pág. 5' && ant[0].icoF
         && cau[0].c === 'pág. 2' && cau[0].lector === 'documento leído por texto, pág. 2' && cau[0].icoF && Rq.reqs.every(q => q.ev.every(e => e.c && e.f && e.c.length <= 14)),
         JSON.stringify(Rq.reqs.flatMap(q => q.ev.map(e => e.c + ' ← ' + e.f))));
       // El dominio de la resolución leída en el disco (disco-8): la afectación como dato neutro, y el titular registral arriba.
@@ -442,11 +454,11 @@ async function main() {
       const lsB = await loQueSigue(pg);
       await abrirFicha(pg, A); const lsA = await loQueSigue(pg);
       await abrirFicha(pg, Dx); const lsD = await loQueSigue(pg);
-      control('«Lo que sigue»: A, en el disco con la resolución encontrada → «La resolución está en el disco, pág. 5»; B, en el disco sin ella → «Está en el disco; la resolución no apareció»; D, fuera del disco → «conseguir el PDF», como siempre',
-        lsA === 'La resolución está en el disco, pág. 5' && lsB === 'Está en el disco; la resolución no apareció' && /^Lo que sigue: conseguir el PDF de la resolución N° 9004/.test(lsD || ''), JSON.stringify([lsA, lsB, lsD]));
+      control('«Lo que sigue»: A, con la resolución leída en el disco → controlarla contra la página del disco, con «Ver la página 5 del disco»; B, en el disco sin ella → «Está en el disco; la resolución no apareció»; D, fuera del disco → «conseguir el PDF», como siempre',
+        /^Lo que sigue: controlarla contra la página del disco ?Ver la página 5 del disco$/.test(lsA || '') && lsB === 'Está en el disco; la resolución no apareció' && /^Lo que sigue: conseguir el PDF de la resolución N° 9004/.test(lsD || ''), JSON.stringify([lsA, lsB, lsD]));
       await pg.evaluate(() => { location.hash = '#planilla'; }); await pg.waitForTimeout(700);
       const ped = await pg.evaluate(() => ({ linea: document.getElementById('siaPedirDisco').textContent, ve: !document.getElementById('siaPedirDisco').classList.contains('oculto'), boton: document.querySelector('#btnSIALista span').textContent }));
-      control('«Pedir los PDF» de la Planilla deja afuera los que están en el disco, y lo dice en una línea', ped.ve && ped.linea === 'No van los 2 que están en el disco de SIPO: el PDF está ahí.', JSON.stringify(ped));
+      control('«Pedir los PDF» de la Planilla deja afuera el que está en el disco (B: A ya tiene su resultado del disco), y lo dice en una línea', ped.ve && ped.linea === 'No va el que está en el disco de SIPO: el PDF está ahí.', JSON.stringify(ped));
       await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(300);
 
       // 5. E: nada → los siete sin dato, sin cifra en la pestaña. D: sin PDF, no elegible → antigüedad a revisar.
@@ -463,7 +475,7 @@ async function main() {
       // 6. Las cifras del Resumen no cambian.
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(700);
       const resumenDespues = await tarjetas(pg);
-      control('las cifras del Resumen son las mismas antes de mirar el disco y después de la pestaña', resumenAntes && resumenAntes === resumenDespues && /5 expedientes/.test(resumenAntes + await pg.evaluate(() => document.getElementById('avisoCorte').textContent)),
+      control('las cifras del Resumen son las mismas con el disco y después de la pestaña', resumenAntes && resumenAntes === resumenDespues && /5 expedientes/.test(resumenAntes + await pg.evaluate(() => document.getElementById('avisoCorte').textContent)),
         resumenDespues.slice(0, 160));
 
       // 7. C: Catastro y el Padrón (lo que ya está en Datos).
@@ -608,7 +620,7 @@ async function main() {
       await pgC.fill('#buscar', A); await pgC.waitForTimeout(500);
       await pgC.click('#filas tr.fila >> nth=0');
       await pgC.waitForSelector('#filas tr.det', { timeout: 30000 });
-      control('Consulta: «Lo que sigue» como siempre (no sabe del disco): falta el PDF', /^Falta el PDF de la resolución N° 9001/.test(await loQueSigue(pgC) || ''), await loQueSigue(pgC));
+      control('Consulta: el mismo resultado de A (la resolución leída en el disco): falta controlarla, y dónde está; sin botón', /^Falta controlarla contra el documento ?La resolución está en el disco de SIPO, pág\. 5\.$/.test(await loQueSigue(pgC) || ''), await loQueSigue(pgC));
       control('Consulta no tiene la pestaña Requisitos (ni pestañas: ve los datos)', !!(await pgC.$('#filas tr.det .fi-datos')) && !(await pgC.$('#filas tr.det [role="tab"]')) && !(await pgC.$('#filas tr.det .ficha-req')));
       const DtC = await datosFicha(pgC);
       control('Consulta no ve lo del disco: ni el titular registral, ni la afectación', !DtC['Afectación'] && DtC['Matrícula'] && DtC['Matrícula'].v === 'sin dato' && !JSON.stringify(DtC).includes(TITULAR), JSON.stringify(DtC['Matrícula']));

@@ -38,6 +38,8 @@
  *   fechaDeRegistro(resolucion, P)           la misma fecha, guardada en el registro desde disco-6, sin volver al disco
  *   posesionesLeidas(registros)              de cada expediente, la resolución leída entera con la fecha guardada: para
  *                                            comparar con la planilla (compararConDisco de pierri_sia.js; el punto 16)
+ *   resultadosLeidos(registros, P)           la misma resolución, con su fecha y sus páginas en el expediente: el resultado
+ *                                            del disco, que la web publica cifrado para todos (datos/disco_resultados.enc)
  *   emplazadoEn(registros) / emplazadosDe(registros, recuerdo?)   el expediente cuyo último acto con contenido es un emplazamiento
  *                                            bajo apercibimiento de archivo, sin nada después (disco-7): «Emplazado, sin
  *                                            respuesta» en el Tablero, el grupo K y el punto 9
@@ -1113,6 +1115,35 @@
       else sinGuardar++;
     }
     return { lecturas, sinGuardar };
+  }
+  /**
+   * El resultado de lo leído en el disco (Balta, 17/12/2026: la resolución leída del disco da el resultado en lugar de la
+   * estimación de la planilla). De cada expediente, la misma resolución que posesionesLeidas (la que elige porExpediente, si
+   * entra en H y guarda la posesión: disco-6 y después), con la fecha que leyeron las reglas (fechaDeLectura) y sus páginas
+   * en el expediente entero (desde 0): la de la fecha (global, o null) y las de la resolución (desde, hasta). Solo datos
+   * del trámite: ni un nombre ni texto. ruta y pagina (en ese registro) son para «Ver la página» en esta computadora: no se
+   * publican.
+   * @returns {Array<{ expediente, fecha, precision, origen, tipo, global, desde, hasta, v, ruta, pagina }>}
+   */
+  function resultadosLeidos(registros, P) {
+    const mapa = new Map();
+    for (const r of registros || []) {
+      if (!r || r.estado !== 'ok' || !r.expediente) continue;
+      if (!mapa.has(r.expediente)) mapa.set(r.expediente, []);
+      mapa.get(r.expediente).push(r);
+    }
+    const out = [];
+    for (const [expediente, lista] of mapa) {
+      const ok = lista.length > 1 ? lista.slice().sort((a, b) => compararRutas(a.ruta, b.ruta)) : lista, i = elegirResolucion(ok);
+      const res = i >= 0 ? ok[i].resolucion : null;
+      if (!hEvaluable(res) || !res.posesion) continue;
+      const f = fechaDeLectura(res.posesion, P); if (!f) continue;
+      let antes = 0; for (let k = 0; k < i; k++) antes += ok[k].paginas || 0;
+      const pagina = Number.isInteger(res.posesion.pagina) ? res.posesion.pagina : null;
+      out.push({ expediente, fecha: f.fecha, precision: f.precision, origen: f.origen, tipo: res.tipo || null, global: pagina != null ? antes + pagina : null,
+        desde: Number.isInteger(res.desde) ? antes + res.desde : null, hasta: Number.isInteger(res.hasta) ? antes + res.hasta : null, v: ok[i].v || null, ruta: ok[i].ruta, pagina });
+    }
+    return out;
   }
   // ───────────────────────────── El emplazamiento sin respuesta (disco-7) ─────────────────────────────
   /*
@@ -2300,7 +2331,7 @@
     resumenDiagnostico, controlResumen, leerListadoSipo, buscadorListado, elegirMuestra, mascaraNombre, fnv1a, familiaDe,
     modoResumen, modoDelResumen, intentado, tiempoPorArchivo, lecturasDisco, expedienteDeNombre, expedienteDeRuta, cruzarAlArmar,
     muestraRevision, muestraDeGrupos, recuentoRevision, lineasRevision, gruposDeRevision, preguntaDocumento, preguntaFecha, respuestaDe,
-    ddjjDe, paginaDdjj, fechaPosesion, fechaDeLectura, fechaDeRegistro, posesionesLeidas, lineasContraPlanilla, elegirResolucion,
+    ddjjDe, paginaDdjj, fechaPosesion, fechaDeLectura, fechaDeRegistro, posesionesLeidas, resultadosLeidos, lineasContraPlanilla, elegirResolucion,
     emplazadoEn, emplazadosDe, puedeSerEmplazado,
     faltaDominio, planDominio, completarDominio, sinDominio, dominiosDe, dominioLeido, lineasDominio, titularesDe,
     fechaEnTexto, miles, dec, huellaDe, yaMirado, vigente, hEvaluable,

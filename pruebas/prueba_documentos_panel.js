@@ -500,8 +500,11 @@ async function main() {
       await pg.keyboard.press('Home'); await pg.waitForTimeout(120); const P2 = await pestanas(pg);
       await pg.keyboard.press('End'); await pg.waitForTimeout(120); const P3 = await pestanas(pg);
       control('las pestañas andan con el teclado (flechas, Inicio y Fin), con el foco en la elegida', k1 && P2.sel.join() === 'datos' && P2.datos && P3.sel.join() === 'indice' && P3.docs && P3.foco === 'indice', JSON.stringify([P, P2, P3]));
-      control('en el índice, a la vista y sin nada plegado: la aclaración y los indicios propuestos, arriba de los tramos',
-        fd.plegado === 0 && /Propuesta para revisar/.test(fd.texto) && /El resultado sigue siendo el de la estimación de la planilla/.test(fd.texto) && /El documento con la fecha más antigua/.test(fd.texto) && fd.avisoAntes, `${fd.plegado} plegados`);
+      // De dónde sale el resultado de ese expediente: la estimación o, si el disco leyó su resolución, la del disco (17/12/2026).
+      const fuenteDocs = await pg.evaluate(e => window.PIERRI_WEB.api('/api/datos').then(d => { const r = d.registros.find(x => x.derivado && x.derivado.expediente === e && !x.derivado.sigue_estimada); return r ? r.fuente : null; }), conDocs.expediente);
+      const manda = { planilla: 'la estimación de la planilla', disco: 'la resolución leída en el disco de SIPO' }[fuenteDocs] || 'la resolución';
+      control('en el índice, a la vista y sin nada plegado: la aclaración (el resultado sigue siendo el de la estimación o el de la resolución del disco) y los indicios propuestos, arriba de los tramos',
+        fd.plegado === 0 && /Propuesta para revisar/.test(fd.texto) && fd.texto.includes(`El resultado sigue siendo el de ${manda}.`) && /El documento con la fecha más antigua/.test(fd.texto) && fd.avisoAntes, `${fd.plegado} plegados`);
       // El orden: los tramos cubren todas las páginas, en orden y sin huecos ni encimarse; en blanco, juntos en una línea gris.
       const blancasX = X.partes.reduce((a, p) => a + [...(p.pags || '')].filter(c => c === 'b').length, 0);
       // Las páginas en blanco sueltas (un dorso entre dos páginas con algo) no llevan renglón: se cuentan en una línea al pie.
