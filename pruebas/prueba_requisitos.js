@@ -39,8 +39,8 @@
  *     al recargar y desde un enlace («calculando…» la primera vez), lo inválido ignorado; cambiar un filtro reemplaza la
  *     entrada del historial; el foco sigue en el botón; Tab, Enter y Espacio; el chip «Con algo para revisar»
  *     sincronizado con el desplegable y con req=; el interruptor apagado esconde botones y cuadraditos y los filtros
- *     siguen; el Excel, el KML y la hoja impresa bajan lo filtrado; la leyenda al pie; en el teléfono, los botones en una
- *     fila a todo el ancho, de 44 px de alto;
+ *     siguen; el Excel, el KML y la hoja impresa bajan lo filtrado; la leyenda al pie y la del «?» de la ficha; en el
+ *     teléfono, los botones en una fila a todo el ancho, de 44 px de alto; a 1024, 800 y 680, encima de sus columnas;
  *   - el dominio de la resolución leída en el disco (disco-8), en lo estimado: en «Datos», la cuenta (la planilla no la
  *     trae), la matrícula con el titular registral y la afectación, con «disco de SIPO, resolución, pág. N»; en
  *     Requisitos, la afectación como dato neutro en «Características del inmueble» y arriba «Titular registral: …
@@ -815,6 +815,16 @@ async function main() {
       await pg.setViewportSize({ width: 1360, height: 900 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(200);
       await abrirFicha(pg, F6);
       await pg.click('#filas tr.det [data-pest="requisitos"]'); await pg.waitForTimeout(200);
+      // La leyenda del «?» de la ficha: los mismos cinco cuadraditos que la del pie de la lista.
+      await pg.click('#filas tr.det .fi-ley-b'); await pg.waitForTimeout(250);
+      const leyF = await pg.$eval('#filas tr.det .fi-ley', e => { const g = [...e.children].find(d => (d.querySelector('h4') || {}).textContent === 'Requisitos'); if (!g) return null;
+        const c = e.getBoundingClientRect();
+        return { txt: [...g.querySelectorAll(':scope > span')].map(x => [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()), muestras: g.querySelectorAll('.rq-pt').length, pl: g.querySelectorAll('.rq-pt.rq-pl').length,
+          tam: [...g.querySelectorAll('.rq-pt')].map(x => Math.round(x.getBoundingClientRect().width)).join(), adentro: c.height > 0 && [...g.querySelectorAll('.rq-pt, .rq-mk')].every(x => { const b = x.getBoundingClientRect(); return b.left >= c.left && b.right <= c.right; }) }; });
+      control('la leyenda del «?» de la ficha muestra los mismos cinco cuadraditos que la del pie de la lista (a favor leído, a favor de la planilla punteado, a revisar, con datos y sin dato), chicos y adentro de su caja',
+        leyF && leyF.txt.join('|') === 'A favor, leído del expediente|A favor, de la planilla (estimado)|A revisar|Con datos, sin juzgar|Sin dato' && leyF.muestras === 5 && leyF.pl === 1 && leyF.tam === Array(5).fill(24).join() && leyF.adentro, JSON.stringify(leyF));
+      await captura(pg, 'ficha_leyenda_1360x900_claro');
+      await pg.click('#filas tr.det .fi-ley-b'); await pg.waitForTimeout(250);
       const chipsPl = [];
       for (const [ancho, alto, oscuro] of MODOS) {
         await pg.setViewportSize({ width: ancho, height: alto }); await pg.emulateMedia({ colorScheme: oscuro ? 'dark' : 'light' }); await pg.waitForTimeout(300);
@@ -873,6 +883,15 @@ async function main() {
           JSON.stringify({ filas: d2.l.filas, b: d2.q.b.map(b => [b.f, b.fondo]), e2, n: d3.q.b[5] }));
         await pg.click('#fLimpiar'); await pg.waitForTimeout(350);
       }
+      // En el medio (una tableta, o la ventana angosta): los botones siguen encima de su columna y la página no se corre de costado.
+      const medio = [];
+      for (const ancho of [1024, 800, 680]) {
+        await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(300); await sinPend(pg, 6);
+        const q = await rapidos(pg);
+        medio.push({ ancho, desvio: q.desvio, tam: q.tam, ve: q.ve, b: q.b.map(b => b.w + 'x' + b.h).join(), fila: q.b.every(b => b.y === q.b[0].y), corrido: await corrido(pg) });
+      }
+      control('a 1024, 800 y 680 px: los siete botones siguen en una fila, cada uno encima de su columna (1 px o menos), con los cuadraditos de 30 px, y la página no se corre de costado',
+        medio.every(m => m.ve && m.desvio != null && m.desvio <= 1 && m.tam === Array(7).fill('30x30').join() && m.b === Array(7).fill('34x40').join() && m.fila && m.corrido <= 0), JSON.stringify(medio));
       await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(200);
 
       // 8c. F con su resolución cargada en PDF: el resultado deja de ser estimado (la certeza pasa a «leído») y el cuadradito y
