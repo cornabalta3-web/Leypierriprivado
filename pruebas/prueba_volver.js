@@ -210,7 +210,7 @@ async function recorridos(pg, et, o, { rol, web, conDep = true, conPantallaCompl
         await adelante(pg); await quieto(pg, 900); v = await ver(pg);
         control(`${et}: adelante vuelve a abrir Capital`, v.dep === 'CAPITAL' && v.nav.prof === 1, `dep ${v.dep}`);
         // «‹ Toda la provincia» hace lo mismo que atrás: no deja un «atrás» que no hace nada.
-        await pg.click('#rsDondeCab [data-accion="provincia"]'); await quieto(pg, 700); v = await ver(pg);
+        await pg.click('#rsMapaL .mn-miga button[data-sube="0"]'); await quieto(pg, 700); v = await ver(pg);
         control(`${et}: «‹ Toda la provincia» vuelve y saca su entrada (no queda un «atrás» muerto)`, !v.dep && v.nav.prof === 0 && sinMuertos(v) && !v.volver, JSON.stringify(v.nav));
       }
     }

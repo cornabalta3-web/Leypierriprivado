@@ -6,26 +6,26 @@
  */
 /**
  * pruebas/prueba_mapa_grande.js — prueba en Chromium el mapa grande del Tablero (la vista #mapa, «Mapa» en el menú),
- * que se porta como el mapa del Resumen. El Tablero se sirve como el kit, con /api falso y datos inventados (como
+ * el mapa en tres niveles (provincia, localidades, expedientes), la misma pieza que el mapa del Resumen. El Tablero se sirve como el kit, con /api falso y datos inventados (como
  * pruebas/prueba_resumen.js): ningún expediente, nombre ni número es de nadie, y nada sale de la computadora.
  *
  * Qué controla, con Administración y Consulta, en claro y oscuro, a 1360 y 390 px:
- *   - al entrar, la provincia con los 26 departamentos pintados según un recuento hecho acá (con «Todos», los evaluables;
- *     con «Elegibles», los elegibles; con «No elegibles», esos), con la misma escala del Resumen (quintiles redondeados),
- *     la leyenda que lo dice, y ningún punto; el fondo que viene puesto es el gris;
- *   - tocar un departamento vuela hasta él y pone sus expedientes con los filtros puestos: un punto por cada uno con la
- *     parcela, y una burbuja por localidad para los que no la tienen, con «exp.» adentro y la composición en el cartel;
- *     «‹ Toda la provincia» y el «atrás» vuelven a la provincia (sin dejar un «atrás» muerto); acercarse lo suficiente
- *     también lo abre;
- *   - se conserva lo de antes: la línea de arriba con las cifras, «Por lugar» (tocar un departamento lo abre), el .kml con
- *     cuántos baja, la pantalla completa, el globo de un punto y su ficha, y «Ver en el mapa» desde la lista;
- *   - «Bajar en Excel lo que se ve (N)», en el pie del mapa: N coincide con un recuento hecho acá de los que caen en el
- *     recuadro (en la provincia, por la parcela o el punto de la localidad; con un departamento abierto, sus puntos y las
- *     burbujas en pantalla o con su localidad adentro), cambia al acercar y al correr el mapa, con 0 se apaga; el .csv trae
- *     exactamente esos expedientes, en el orden de la lista (el de «Bajar en Excel»), con el nombre que dice el
- *     departamento abierto, y nunca los que no tienen coordenadas (el cartel del botón dice cuántos quedan afuera);
- *   - con 50.000 expedientes inventados (30.000 con parcela, 15.000 en Capital): entrar al mapa no traba la página y
- *     Capital se abre en menos de 1 s;
+ *   - al entrar, la provincia (nivel 1): los 26 departamentos pintados según sus ELEGIBLES (contados acá), con la escala del
+ *     Resumen, el número de cada uno escrito encima, la cifra grande («N elegibles en la provincia · M estimados»), la leyenda
+ *     del nivel y el fondo gris; sin círculos ni puntos y sin miga;
+ *   - elegir un departamento en el panel lleva el mapa a él (nivel 2) sin poner ningún filtro: un círculo por localidad con SUS
+ *     elegibles (con o sin parcela) y el nombre al lado, que no se pisan más de 16 px; «N sin ubicar» (los sin localidad) y su
+ *     lista en el panel, con «‹ Volver»;
+ *   - tocar un círculo acerca hasta los expedientes (nivel 3): un punto lleno celeste por cada elegible con parcela, los demás chicos y
+ *     apagados (iguales con «Todos»), el punto de referencia con su nombre y la etiqueta fija «+N sin ubicación exacta» justo
+ *     arriba, que abre su lista en el panel; Esc cierra la lista y después sube de nivel;
+ *   - el buscador sugiere con los elegibles de cada lugar (sin importar tildes) y solo mueve el mapa; «atrás» y la miga
+ *     vuelven sin dejar un paso muerto; acercar a mano sobre varios departamentos sigue diciendo «en la provincia»;
+ *   - se conserva: el globo de un punto y su ficha, la pantalla completa, «Ver en el mapa» desde la lista, el interruptor
+ *     Lista | Mapa y, en el pie del panel, «Bajar en Excel lo que se ve (N)» (los elegibles con «Solo elegibles», todos con
+ *     «Todos», lo que cae en el recuadro, en el orden de la lista y sin los sin coordenadas) y el .kml;
+ *   - con 50.000 expedientes inventados (30.000 con parcela, 15.000 en Capital): entrar al mapa, los círculos de toda la zona y
+ *     Córdoba de cerca (7.500 puntos) en menos de 1 s, y correr el mapa con todos esos puntos, sin trabar;
  *   - sin errores de JavaScript y sin correrse de costado.
  *
  * Uso (en la carpeta del sistema):
@@ -194,109 +194,155 @@ function malClases(E, deps) {
   return { mal, cortes, ok: JSON.stringify(cortes) === JSON.stringify(E.cortes) };
 }
 
+/** Clic en un lugar de la caja del mapa (x, y de la caja), con el mapa a la vista. */
+async function tocarXY(pg, x, y) {
+  const p = await pg.evaluate(([x, y]) => { let c = document.getElementById('mapa').getBoundingClientRect(); window.scrollBy(0, c.top + y - innerHeight / 2); c = document.getElementById('mapa').getBoundingClientRect(); return [c.left + x, c.top + y]; }, [x, y]);
+  await pg.mouse.click(p[0], p[1]);
+}
+const sinT = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Los elegibles por departamento y por localidad, contados acá con clasificar (los círculos tienen que dar lo mismo). */
+function porLugar(pg, D) {
+  return pg.evaluate(D => {
+    const P = window.PierriCore, deps = {}, locs = {};
+    const clave = n => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\./g, '').replace(/\s+/g, ' ').trim().replace(/^GRAL /, 'GENERAL ').replace(/^PTE /, 'PRESIDENTE ');
+    for (const r of D.registros) {
+      const d = r.derivado, c = P.clasificar(d), geo = d.geo || {}; if (!/^ELEGIBLE/.test(c) || !geo.dep_nombre) continue;
+      const k = clave(geo.dep_nombre); deps[k] = (deps[k] || 0) + 1;
+      if (geo.localidad) { const kl = k + '|' + geo.localidad; const x = locs[kl] || (locs[kl] = { m: 0, par: [], apr: 0 }); x.m++; if (geo.lat != null && geo.lon != null) { if (geo.ubicacion_aproximada) x.apr++; else x.par.push([r.hash, Number(geo.lat), Number(geo.lon), c]); } }
+    }
+    return { deps, locs };
+  }, D);
+}
+
 // ───────────────────────────── Los recorridos ─────────────────────────────
 async function recorrido(nav, o, { rol, ancho, oscuro }) {
   const et = `${ROL[rol]} ${ancho}${oscuro ? ' oscuro' : ' claro'}`;
-  const D = datos(registrosInventados(900));
+  const regs = registrosInventados(900);
+  // Unos pocos sin localidad (y sin coordenadas): son los «sin ubicar».
+  for (let i = 0; i < 12; i++) regs.push(registro(900 + i, 'ELEGIBLE', { dep_nombre: 'PUNILLA' }, { planilla: true }));
+  const D = datos(regs);
   const pg = await abrir(nav, { rol, D, ancho, oscuro });
-  // 1. Al entrar: la provincia, sin puntos, con el fondo gris y los departamentos según los evaluables.
+  const XL = await porLugar(pg, D), totE = Object.values(XL.deps).reduce((a, b) => a + b, 0);
+  // 1. Al entrar: la provincia, con los elegibles de cada departamento escritos encima y el tono de su cantidad.
   await alMapa(pg);
-  let E = await estado(pg), dep = await recuento(pg, D, null);
-  let c = malClases(E, dep);
-  control(`${et}: al entrar, la provincia sin puntos (ningún departamento abierto)`, !E.dep && E.puntos.length === 0 && E.burbujas.length === 0 && E.leyendaProv, `dep ${E.dep} · ${E.puntos.length} puntos`);
-  control(`${et}: los 26 departamentos pintados según los evaluables de cada uno, con la escala del Resumen`, E.deps.length === 26 && !c.mal.length && c.ok && E.deps.every(d => d.cls.startsWith(`rs-pd rs-d${d.tono}`)),
-    c.mal.length ? JSON.stringify(c.mal[0]) : `cortes ${E.cortes.join(', ')}`);
-  control(`${et}: la leyenda dice qué se cuenta y tiene una muestra por clase`, /^Expedientes evaluables por dpto\.:/.test(E.leyenda) && (await pg.$$eval('#leyendaDep [data-clase]', x => x.filter(e => e.dataset.clase !== '0').length)) === E.cortes.length + 1, E.leyenda);
+  let E = await estado(pg);
+  control(`${et}: al entrar, la provincia (nivel 1): ningún círculo ni punto, sin miga`, E.nivel === 1 && !E.lugar.dep && !E.circ.length && E.nPts === 0 && !E.migaVisible, `nivel ${E.nivel}`);
+  const vals = E.deps.map(d => XL.deps[d.clave] || 0), cortes = cortesEsperados(vals);
+  control(`${et}: los 26 departamentos pintados según sus ELEGIBLES (no los evaluables), con la escala del Resumen`, E.deps.length === 26 && E.deps.every((d, i) => d.m === vals[i] && d.clase === (vals[i] ? claseEsperada(vals[i], cortes) : 0) && d.cls.startsWith(`rs-pd rs-d${d.tono}`)) && JSON.stringify(cortes) === JSON.stringify(E.cortes), JSON.stringify(E.cortes));
+  const nums = E.nums.map(n => n.texto).sort().join(','), esp = vals.map(v => v.toLocaleString('es-AR')).sort().join(',');
+  control(`${et}: cada departamento lleva escrito encima su número de elegibles`, E.nums.length === 26 && nums === esp && E.nums.every(n => n.visible), nums.slice(0, 80));
+  control(`${et}: la cifra grande dice los elegibles de la provincia y cuántos son estimados`, new RegExp(`^${totE.toLocaleString('es-AR')}elegiblesen la provincia · [\\d.]+ estimados$`).test(E.cifra), E.cifra);
+  control(`${et}: la leyenda del nivel 1 es la escala de tonos y termina con «Solo la antigüedad de la posesión.»`, /^Elegibles por departamento:/.test(E.ley) && /Solo la antigüedad de la posesión\.$/.test(E.ley), E.ley.slice(0, 60));
   control(`${et}: el fondo que viene puesto es el gris (no el de colores)`, E.base.find(b => b.si).nombre === 'Gris' && pg.teselas.has('gris') && !pg.teselas.has('colores'), [...pg.teselas].join(', '));
-  const sub = await pg.textContent('#subMapa'), kml = (await pg.textContent('#expKml')).trim();
-  const nMapa = Object.values(dep).reduce((a, x) => a + x.parcela.length, 0) + D.registros.filter(r => r.derivado.geo && r.derivado.geo.lat != null && !r.derivado.geo.ubicacion_aproximada && !r.derivado.geo.dep_nombre).length;
-  // Hay anulados (el 4 %): el estado en la UEST es contexto y no saca a nadie, así que la línea no dice «no se cuentan».
-  control(`${et}: la línea de arriba con las cifras (los anulados adentro, sin «no se cuentan») y el .kml con cuántos baja`, /^[\d.]+ expedientes \([\d.]+ estimados con la planilla\) · [\d.]+ en el mapa · [\d.]+ sin parcela, cuentan en «Por lugar»$/.test(sub) && D.registros.some(r => r.derivado.tramite_cerrado) && kml === `Bajar para Google Maps (${nMapa.toLocaleString('es-AR')})` && sub.includes(`${nMapa.toLocaleString('es-AR')} en el mapa`), `${sub} · ${kml}`);
+  control(`${et}: arriba del mapa, el buscador, «Solo elegibles | Todos» y la cifra; en el panel, los departamentos con elegibles`, E.barra.busca && E.barra.modoVisible && E.barra.modo === 'e' && E.panel.titulo === 'Dónde hay más elegibles' && E.panel.sub === 'Departamentos' && E.panel.nFilas === E.deps.filter(d => d.t).length, JSON.stringify(E.panel).slice(0, 120));
   await foto(pg, o, `${et}_provincia`);
-  // 1b. El interruptor Lista | Mapa: dos pestañas grandes (alto ≥ 44 px, íconos de 20 px y la palabra), la elegida llena
-  // del azul de la marca con letra blanca; con las flechas se pasa a la otra; en el teléfono, a todo el ancho.
+  // 1b. El interruptor Lista | Mapa.
   const inter = () => pg.evaluate(() => { const g = document.querySelector('#v-expedientes .interruptor');
     return { rol: g.getAttribute('role'), ancho: g.getBoundingClientRect().width, cab: document.querySelector('#v-expedientes .cab').getBoundingClientRect().width, foco: document.activeElement && document.activeElement.id,
       hash: location.hash.split('?')[0], lista: !document.getElementById('v-lista').classList.contains('oculto'), mapa: !document.getElementById('v-mapa').classList.contains('oculto'),
       tabs: [...g.querySelectorAll('a')].map(a => { const r = a.getBoundingClientRect(), cs = getComputedStyle(a), i = a.querySelector('svg').getBoundingClientRect();
         return { t: a.textContent.trim(), rol: a.getAttribute('role'), sel: a.getAttribute('aria-selected'), tab: a.tabIndex, h: r.height, w: r.width, top: r.top, ico: Math.round(i.width), fondo: cs.backgroundColor, letra: cs.color, borde: cs.borderTopWidth }; }) }; });
-  let I = await inter();
-  const [tL, tM] = I.tabs;
+  let I = await inter(); const [tL, tM] = I.tabs;
   control(`${et}: el interruptor son dos pestañas (tablist), Lista y Mapa, de 44 px o más de alto, con íconos de 20 px`, I.rol === 'tablist' && I.tabs.length === 2 && tL.t === 'Lista' && tM.t === 'Mapa' && I.tabs.every(t => t.rol === 'tab' && t.h >= 44 && t.ico === 20), JSON.stringify(I.tabs.map(t => [t.t, t.h, t.ico])));
-  control(`${et}: en el mapa, «Mapa» elegida (llena, letra blanca, en el orden del Tab) y «Lista» clara con borde`, tM.sel === 'true' && tM.tab === 0 && tL.sel === 'false' && tL.tab === -1 && tM.letra === 'rgb(255, 255, 255)' && contrasteRGB(tM.fondo, tM.letra) >= 4.5 && tL.fondo !== tM.fondo && parseFloat(tL.borde) >= 1, JSON.stringify([tL, tM]));
-  if (ancho < 700) control(`${et}: en el teléfono, el interruptor va a todo el ancho`, I.ancho >= I.cab - 2 && Math.abs(tL.top - tM.top) < 1, `${I.ancho} de ${I.cab}`);
-  await pg.focus('#tabMapa'); await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(350);
-  I = await inter();
-  control(`${et}: con la flecha a la izquierda se pasa a la Lista y el foco queda en «Lista»`, I.hash === '#expedientes' && I.lista && !I.mapa && I.foco === 'tabLista' && I.tabs[0].sel === 'true' && I.tabs[1].sel === 'false', JSON.stringify(I).slice(0, 200));
-  await pg.keyboard.press('ArrowRight'); await listo(pg);
-  I = await inter();
-  control(`${et}: con la flecha a la derecha se vuelve al Mapa y el foco queda en «Mapa»`, I.hash === '#mapa' && I.mapa && !I.lista && I.foco === 'tabMapa' && I.tabs[1].sel === 'true', JSON.stringify(I).slice(0, 200));
-  // 2. Con «Elegibles», los departamentos cuentan los elegibles; sigue sin puntos.
-  await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await listo(pg);
-  E = await estado(pg); const depE = await recuento(pg, D, 'ELEGIBLE'); c = malClases(E, depE);
-  control(`${et}: con «Elegibles», los departamentos se pintan por sus elegibles y la leyenda lo dice`, !c.mal.length && c.ok && /^Elegibles por dpto\.:/.test(E.leyenda) && !E.dep && !E.puntos.length, c.mal.length ? JSON.stringify(c.mal[0]) : E.leyenda);
-  // (Resultado se marca de a varios: para pasar de uno al otro se apaga uno y se prende el otro.)
-  await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await pg.click('#filtros .chip[data-f="NO_ELEGIBLE"]'); await listo(pg);
-  E = await estado(pg); c = malClases(E, await recuento(pg, D, 'NO_ELEGIBLE'));
-  control(`${et}: con «No elegibles», por sus no elegibles (y el cartel de la leyenda lo dice)`, !c.mal.length && /^No elegibles por dpto\.:/.test(E.leyenda) && /no elegibles/.test(await pg.getAttribute('#leyendaDep', 'title')), E.leyenda);
-  await pg.click('#filtros .chip[data-f="NO_ELEGIBLE"]'); await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await listo(pg);
-  // 3. Tocar Capital: vuela, pone sus elegibles con parcela y una burbuja por localidad para los que no la tienen.
-  await tocarLugar(pg, -31.42, -64.19); await listo(pg, 6000);
-  E = await estado(pg); const cap = depE.CAPITAL, capP = await adentro(pg, cap.parcela, 'CAPITAL');
-  control(`${et}: tocar Capital lo abre con sus elegibles: un punto por cada uno con parcela, ninguno de otro`, E.dep === 'CAPITAL' && E.puntos.length === capP.length && E.puntos.every(p => capP.includes(p.hash) && p.res === 'ELEGIBLE'), `${E.puntos.length} / ${capP.length}`);
-  const B = E.burbujas;
-  control(`${et}: los que solo tienen la localidad van en burbujas, con «exp.» adentro y la composición en el cartel`, B.length > 0 && B.reduce((a, b) => a + b.n, 0) === cap.aprox && B.every(b => b.adentro === b.n.toLocaleString('es-AR') && b.unidad === 'exp.'
-    && b.lineas[1] === `${b.n.toLocaleString('es-AR')} ${b.n === 1 ? 'expediente ubicado' : 'expedientes ubicados'} solo por la localidad: ${b.n.toLocaleString('es-AR')} ${b.n === 1 ? 'elegible' : 'elegibles'}` && b.aria.startsWith(b.lineas[0] + '. ' + b.lineas[1])),
-    B.map(b => `${b.adentro} ${b.unidad} · ${b.lineas[1]}`).join(' | '));
-  control(`${et}: arriba del mapa, «‹ Toda la provincia» y el departamento con su cantidad`, E.ctl && /‹ Toda la provincia/.test(E.ctlTexto) && /Capital · [\d.]+ expedientes?/.test(E.ctlTexto) && !E.leyendaProv && await pg.isVisible('#leyBurbMG'), E.ctlTexto);
-  control(`${et}: el botón «‹ Volver» dice «Volver a toda la provincia»`, await pg.getAttribute('#btnVolver', 'title') === 'Volver a toda la provincia' && await pg.isVisible('#btnVolver'));
-  await foto(pg, o, `${et}_capital`);
-  // 4. El globo de un punto y su ficha.
-  const p0 = (await estado(pg)).puntos[0] || {};
-  const xy = await pg.evaluate(h => { const c = window.PierriMapaGrande.punto(h); if (!c) return null; let m = document.getElementById('mapa').getBoundingClientRect(); window.scrollBy(0, m.top + c[1] - innerHeight / 2); m = document.getElementById('mapa').getBoundingClientRect(); return [m.left + c[0], m.top + c[1]]; }, p0.hash);
-  if (xy) { await pg.mouse.click(xy[0], xy[1]); await pg.waitForTimeout(400); }
+  control(`${et}: en el mapa, «Mapa» elegida (llena, letra blanca) y «Lista» clara con borde`, tM.sel === 'true' && tM.tab === 0 && tL.sel === 'false' && tL.tab === -1 && tM.letra === 'rgb(255, 255, 255)' && contrasteRGB(tM.fondo, tM.letra) >= 4.5 && tL.fondo !== tM.fondo && parseFloat(tL.borde) >= 1, JSON.stringify([tL, tM]));
+  await pg.focus('#tabMapa'); await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(350); I = await inter();
+  control(`${et}: con la flecha a la izquierda se pasa a la Lista y con la derecha se vuelve al Mapa`, I.hash === '#expedientes' && I.lista && !I.mapa && I.foco === 'tabLista', JSON.stringify(I).slice(0, 120));
+  await pg.keyboard.press('ArrowRight'); await listo(pg); I = await inter();
+  control(`${et}: … y el foco queda en «Mapa»`, I.hash === '#mapa' && I.mapa && I.foco === 'tabMapa', JSON.stringify(I).slice(0, 120));
+  // 2. Elegir un departamento en el panel: el mapa vuela a él (nivel 2), sin filtrar nada.
+  await pg.click('#ranking2 [data-dep="PUNILLA"]'); await listo(pg, 8000);
+  E = await estado(pg);
+  control(`${et}: elegir Punilla en el panel lleva el mapa a ese departamento (nivel 2) y NO pone ningún filtro`, E.nivel === 2 && E.lugar.dep === 'PUNILLA' && !E.lugar.loc && await pg.inputValue('#fDep') === '' && E.migaVisible && /^Provincia›Punilla$/.test(E.miga), `${E.nivel} ${E.lugar.dep} ${E.miga}`);
+  const esperadas = Object.entries(XL.locs).filter(([k]) => k.startsWith('PUNILLA|')).map(([k, v]) => [k.split('|')[1], v.m]);
+  const vistos = E.circ.filter(c => c.dep === 'PUNILLA');
+  control(`${et}: un círculo por localidad de Punilla con SUS elegibles adentro (con o sin parcela) y su nombre al lado`, esperadas.length > 0 && esperadas.every(([n, m]) => { const c = vistos.find(c => sinT(c.nombre) === sinT(n)); return c && c.m === m && c.numero === m.toLocaleString('es-AR') && c.d >= 18; }) && vistos.some(c => c.etiqueta && c.nl), esperadas.map(x => x.join(':')).join(' ') + ' / ' + vistos.map(c => c.nombre + ':' + c.m).join(' '));
+  control(`${et}: los círculos no se pisan más de lo que dice el diseño (separación de hasta 16 px, sin líneas)`, E.circ.every(c => c.sep <= 16.5) && E.circ.every(a => E.circ.every(b => a === b || Math.hypot(a.cx - b.cx, a.cy - b.cy) >= (a.d + b.d) / 2 - 3)), E.circ.length + ' círculos');
+  control(`${et}: la cifra y el panel son los de Punilla; la leyenda es la del círculo`, new RegExp(`^${(XL.deps.PUNILLA || 0).toLocaleString('es-AR')}elegiblesen Punilla`).test(E.cifra) && E.panel.sub === 'Punilla · localidades' && /de la localidad/.test(E.ley), E.cifra + ' | ' + E.panel.sub);
+  control(`${et}: los sin localidad se cuentan en el departamento y salen como «N sin ubicar» debajo del mapa, sin círculo`, E.suVisible && /^12 sin ubicar$/.test(E.su), E.su);
+  await foto(pg, o, `${et}_departamento`);
+  // 2b. «N sin ubicar» abre su lista en el panel, y «‹ Volver» vuelve.
+  await pg.click('#mgSu'); await pg.waitForTimeout(250); E = await estado(pg);
+  control(`${et}: «12 sin ubicar» abre su lista en el panel, sin salir del mapa`, E.pm === 'sin' && E.panel.titulo === 'Sin ubicar' && E.panel.nFilas === 12 && E.panel.volver && E.nivel === 2, E.panel.titulo + ' ' + E.panel.nFilas);
+  await pg.click('#mgVolver [data-vol]'); await pg.waitForTimeout(200); E = await estado(pg);
+  control(`${et}: «‹ Volver» deja el panel de las localidades`, E.pm === '' && E.panel.sub === 'Punilla · localidades', E.panel.sub);
+  // 3. Tocar un círculo: de cerca (nivel 3): los puntos de sus parcelas, el punto de referencia y «+N sin ubicación exacta».
+  const cp = vistos.find(c => /carlos paz/i.test(c.nombre)); await tocarXY(pg, cp.x, cp.y); await listo(pg, 8000);
+  E = await estado(pg);
+  const loc = XL.locs['PUNILLA|VILLA CARLOS PAZ'], adent = await adentro(pg, loc.par, 'PUNILLA'), fuera = loc.par.length - adent.length;
+  const eleg = E.pts.filter(p => !p.ap && p.res === 'ELEGIBLE');
+  control(`${et}: tocar el círculo de Villa Carlos Paz acerca el mapa hasta los expedientes (nivel 3) y la miga dice dónde está`, E.nivel === 3 && E.lugar.loc === 'Villa Carlos Paz' && /^Provincia›Punilla›Villa Carlos Paz$/.test(E.miga) && E.mpp < 31, `${E.nivel} ${E.miga} ${Math.round(E.mpp)} m/px`);
+  control(`${et}: de cerca, cada elegible con parcela es un punto LLENO celeste: ni uno de más ni de menos, y arriba de los demás`, eleg.length >= adent.length && eleg.length <= loc.par.length && adent.every(h => eleg.some(p => p.hash === h)), `${eleg.length} / ${adent.length}`);
+  const lleno = await pg.evaluate(() => { const c = document.querySelector('#mapa canvas.mn-lienzo'); if (!c) return null; const E = window.PierriMapaGrande.estado(); const p = E.pts.find(p => !p.ap && p.res === 'ELEGIBLE'); if (!p) return null; const r = c.getBoundingClientRect(), m = document.getElementById('mapa').getBoundingClientRect(), k = c.width / r.width;
+    const px = (x, y) => Array.from(c.getContext('2d').getImageData(Math.round((m.left + x - r.left) * k), Math.round((m.top + y - r.top) * k), 1, 1).data); return px(p.x, p.y); });
+  control(`${et}: el relleno de un elegible es celeste (el del tema), y no transparente`, !!lleno && lleno[3] === 255 && lleno[2] > lleno[0] + 40, JSON.stringify(lleno));
+  const ref = E.refs.find(r => r.nombre === 'Villa Carlos Paz');
+  const n = loc.m - eleg.length;   // los que no tienen parcela adentro del departamento: aproximados, sin coordenadas o con la parcela afuera
+  control(`${et}: el punto de referencia de la localidad lleva su nombre y, justo arriba, la etiqueta fija «+${n} sin ubicación exacta»`, !!ref && ref.chip === (ancho < 560 ? `+${n}` : `+${n} sin ubicación exacta`) && ref.chipY < ref.y && Math.abs(ref.chipX - ref.x) < 6, JSON.stringify(ref));
+  control(`${et}: con «Solo elegibles», los demás se dibujan chicos y apagados`, E.pts.filter(p => p.res !== 'ELEGIBLE').length > 0 && E.pts.filter(p => p.res !== 'ELEGIBLE').every(p => p.ap && p.r < 3.5) && E.pts.filter(p => p.res === 'ELEGIBLE').every(p => !p.ap && p.r >= 4.5), 'r ' + E.pts.slice(0, 3).map(p => p.r.toFixed(1)));
+  control(`${et}: la leyenda de cerca muestra solo lo que se ve (elegible, estimado, no elegible, sin fecha, «+N»)`, /elegible/.test(E.ley) && /estimado con la planilla/.test(E.ley) && /sin ubicación exacta/.test(E.ley), E.ley.slice(0, 120));
+  control(`${et}: el panel de la localidad dice «+N sin ubicación exacta» y «N en su parcela»`, E.panel.titulo === 'Villa Carlos Paz' && E.panel.filas[0].includes('sin ubicación exacta') && new RegExp(`^${n}`).test(E.panel.filas[0].replace('+', '')), E.panel.filas.slice(0, 2).join(' | '));
+  await foto(pg, o, `${et}_localidad`);
+  // 3b. «Todos»: los demás pasan a tamaño normal; el círculo sigue midiendo elegibles.
+  await pg.click('#mgModo [data-modo="t"]'); await listo(pg); E = await estado(pg);
+  control(`${et}: con «Todos», los no elegibles y sin fecha van al mismo tamaño y sin apagar`, E.pts.every(p => !p.ap) && E.modo === 't', E.pts.filter(p => p.ap).length + ' apagados');
+  await pg.click('#mgModo [data-modo="e"]'); await listo(pg);
+  // 3c. El chip abre su lista en el panel (y Esc la cierra, y otro Esc sube de nivel).
+  await pg.click('#mapa .mn-chipm button'); await pg.waitForTimeout(250); E = await estado(pg);
+  control(`${et}: tocar «+${n} sin ubicación exacta» abre su lista en el panel, con tantos renglones como elegibles y sin mover el mapa`, E.pm === 'sx' && E.panel.titulo === 'Sin ubicación exacta' && E.panel.nFilas === n && E.nivel === 3, `${E.pm} ${E.panel.nFilas}/${n}`);
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); E = await estado(pg);
+  control(`${et}: Esc cierra la lista; otro Esc sube de la localidad al departamento; otro, a la provincia`, E.pm === '' && E.nivel === 3, `pm ${E.pm}`);
+  await pg.keyboard.press('Escape'); await listo(pg, 8000); E = await estado(pg); const e1 = E.lugar.dep === 'PUNILLA' && !E.lugar.loc;
+  await pg.keyboard.press('Escape'); await listo(pg, 8000); E = await estado(pg);
+  control(`${et}: … y los dos Esc siguientes suben a Punilla y a la provincia`, e1 && !E.lugar.dep && E.nivel === 1, `${E.lugar.dep} ${E.nivel}`);
+  // 4. El buscador: sugiere con los elegibles, no filtra; solo mueve el mapa.
+  await pg.fill('#mgQ', 'cruz del'); await pg.waitForTimeout(150);
+  const sug = await pg.$$eval('#mgSug li', l => l.map(x => x.textContent));
+  control(`${et}: el buscador sugiere mientras se escribe (sin importar tildes), con los elegibles de cada lugar`, sug.length >= 1 && sug.every(t => /cruz del/i.test(sinT(t))) && /\d/.test(sug[0]), sug.join(' | '));
+  await pg.keyboard.press('Enter'); await listo(pg, 8000); E = await estado(pg);
+  control(`${et}: Enter lleva el mapa a Cruz del Eje y no toca los filtros`, E.lugar.dep === 'CRUZ DEL EJE' && await pg.inputValue('#fDep') === '' && await pg.inputValue('#buscar') === '', `${E.lugar.dep} ${E.lugar.loc}`);
+  await pg.fill('#mgQ', 'zzzz'); await pg.waitForTimeout(120);
+  control(`${et}: sin coincidencias, el buscador lo dice`, /Ningún lugar con ese nombre/.test(await pg.textContent('#mgSug')), '');
+  await pg.fill('#mgQ', ''); await pg.keyboard.press('Escape');
+  // 5. «atrás» vuelve a lo que se veía, y la miga sube.
+  let nav1 = await pg.evaluate(() => window.PierriNav.estado());
+  control(`${et}: elegir un lugar deja un paso en el historial (y elegir otro seguido no suma otro)`, nav1.pasos.filter(p => p.tipo === 'mgLugar').length <= 1 && nav1.pasos.every(p => p.vivo), JSON.stringify(nav1.pasos.map(p => p.tipo)));
+  await pg.goBack({ waitUntil: 'commit' }).catch(() => {}); await pg.waitForTimeout(900); await listo(pg, 8000);
+  E = await estado(pg);
+  control(`${et}: «atrás» vuelve a toda la provincia, sin dejar un «atrás» muerto`, !E.lugar.dep && E.nivel === 1 && (await pg.evaluate(() => window.PierriNav.estado())).pasos.every(p => p.vivo), `${E.lugar.dep} ${E.nivel} antes: ${JSON.stringify(nav1.pasos.map(p => p.tipo + (p.vivo ? '+' : '-')))} después: ${JSON.stringify((await pg.evaluate(() => window.PierriNav.estado())).pasos.map(p => p.tipo))}`);
+  await pg.click('#ranking2 [data-dep="PUNILLA"]'); await listo(pg, 8000);
+  await pg.click('#mgSu').catch(() => {}); 
+  await pg.click('#mapa .mn-miga button[data-sube="0"]'); await listo(pg, 8000); E = await estado(pg);
+  control(`${et}: la miga («Provincia») vuelve a la provincia`, !E.lugar.dep && E.nivel === 1, `${E.lugar.dep} ${E.nivel}`);
+  // 6. Acercar a mano sobre media provincia: sigue diciendo «en la provincia»; cerca de Río Cuarto, pasa a sus círculos y puntos.
+  await pg.evaluate(z => window.PierriMapaGrande.acercar(-32.2, -63.8, z), ancho < 700 ? 7.4 : 8.6); await listo(pg, 8000); await pg.waitForTimeout(300); E = await estado(pg);
+  control(`${et}: acercar a mano sobre varios departamentos (nivel 2) sigue diciendo «en la provincia»`, E.nivel === 2 && !E.lugar.dep && /en la provincia/.test(E.cifra) && E.circ.length > 3, `${E.nivel} ${E.lugar.dep} ${E.circ.length} círculos`);
+  await pg.evaluate(() => window.PierriMapaGrande.acercar(-33.13, -64.35, 14)); await listo(pg, 8000); await pg.waitForTimeout(300); E = await estado(pg);
+  control(`${et}: acercar a mano a Río Cuarto (nivel 3) pasa a sus expedientes y a su lugar`, E.nivel === 3 && E.lugar.dep === 'RIO CUARTO' && E.lugar.loc === 'Rio Cuarto' && E.nPts > 0, `${E.nivel} ${E.lugar.dep} ${E.lugar.loc} ${E.nPts}`);
+  // 7. El globo de un punto y su ficha.
+  const caja = await pg.evaluate(() => { const r = document.getElementById('mapa').getBoundingClientRect(); return [r.width, r.height]; });
+  const p0 = E.pts.find(p => !p.ap && p.res === 'ELEGIBLE' && p.x > 90 && p.x < caja[0] - 40 && p.y > 150 && p.y < caja[1] - 150) || E.pts.find(p => p.x > 90 && p.x < caja[0] - 40 && p.y > 150 && p.y < caja[1] - 100) || E.pts[0];
+  await tocarXY(pg, p0.x, p0.y); await pg.waitForTimeout(500);
   const globo = await pg.isVisible('.leaflet-popup') && await pg.$('.leaflet-popup [data-abrir]');
-  control(`${et}: tocar un punto abre su globo con el expediente`, !!globo, String(!!xy));
-  if (globo) { await pg.click('.leaflet-popup [data-abrir]'); await pg.waitForTimeout(600);
-    control(`${et}: desde el globo se abre la ficha (y «atrás» vuelve al mapa con Capital)`, await pg.evaluate(() => location.hash.split('?')[0] === '#expedientes' && !!document.querySelector('#filas tr.det')), '');
-    await pg.goBack({ waitUntil: 'commit' }).catch(() => {}); await pg.waitForTimeout(500); await listo(pg);
-    E = await estado(pg);
-    control(`${et}: … y al volver, el mapa con Capital y sus puntos`, await pg.evaluate(() => location.hash.split('?')[0]) === '#mapa' && E.dep === 'CAPITAL' && E.puntos.length === capP.length, `${E.dep} · ${E.puntos.length}`); }
-  // 5. Atrás vuelve a la provincia; «‹ Toda la provincia» también, y saca su entrada.
-  await pg.goBack({ waitUntil: 'commit' }).catch(() => {}); await pg.waitForTimeout(700); await listo(pg);
-  E = await estado(pg); let nav1 = await pg.evaluate(() => window.PierriNav.estado());
-  control(`${et}: «atrás» vuelve a toda la provincia, sin puntos`, !E.dep && !E.puntos.length && !E.ctl, `${E.dep} · ${JSON.stringify(nav1.pasos.map(p => p.tipo))}`);
-  await tocarLugar(pg, -31.42, -64.19); await listo(pg, 6000);
-  await pg.click('#mgProv'); await pg.waitForTimeout(800); await listo(pg);
-  E = await estado(pg); nav1 = await pg.evaluate(() => window.PierriNav.estado());
-  control(`${et}: «‹ Toda la provincia» vuelve y no deja un «atrás» muerto`, !E.dep && !E.puntos.length && nav1.pasos.every(p => p.vivo) && nav1.pasos.every(p => p.tipo !== 'depMG'), JSON.stringify(nav1.pasos));
-  // 6. Acercarse lo suficiente abre el departamento del centro.
-  await pg.evaluate(() => { const M = window.PierriMapaGrande; M.acercar(-33.13, -64.35, 11); }); await pg.waitForTimeout(900); await listo(pg, 6000);
-  E = await estado(pg);
-  const rcP = await adentro(pg, depE['RIO CUARTO'].parcela, 'RIO CUARTO');
-  control(`${et}: acercarse lo suficiente a Río Cuarto lo abre`, E.dep === 'RIO CUARTO' && E.puntos.length === rcP.length, `${E.dep} · ${E.puntos.length} / ${rcP.length}`);
-  await pg.click('#mgProv'); await pg.waitForTimeout(800); await listo(pg);
-  // 7. Por lugar: tocar un departamento lo pone en el filtro y lo abre.
-  await pg.click('#agrupar2 .chip[data-g="departamento"]'); await pg.waitForTimeout(300);
-  await pg.click('#ranking2 .item[data-lugar="SAN JUSTO"]'); await pg.waitForTimeout(400); await listo(pg, 6000);
-  E = await estado(pg);
-  const eleg = await pg.getAttribute('#filtros .chip[data-f="ELEGIBLE"]', 'aria-pressed') === 'true', esp = (await adentro(pg, (eleg ? depE : dep)['SAN JUSTO'].parcela, 'SAN JUSTO')).length;
-  control(`${et}: en «Por lugar», tocar un departamento lo abre en el mapa`, E.dep === 'SAN JUSTO' && E.puntos.length === esp && await pg.inputValue('#fDep') === 'SAN JUSTO', `${E.dep} · ${E.puntos.length} / ${esp} (${eleg ? 'elegibles' : 'todos'})`);
-  await pg.click('#fLimpiar'); await pg.waitForTimeout(400); await listo(pg);
-  // 8. Pantalla completa, con el departamento abierto.
-  await tocarLugar(pg, -31.42, -64.19); await listo(pg, 6000);
+  control(`${et}: tocar un punto abre su globo con «Abrir la ficha»`, !!globo, '');
+  if (globo) {
+    await pg.click('.leaflet-popup [data-abrir]'); await pg.waitForTimeout(600);
+    control(`${et}: desde el globo se abre la ficha (y «atrás» vuelve al mapa donde estaba)`, await pg.evaluate(() => location.hash.split('?')[0] === '#expedientes' && !!document.querySelector('#filas tr.det')), '');
+    await pg.goBack({ waitUntil: 'commit' }).catch(() => {}); await pg.waitForTimeout(600); await listo(pg, 8000); E = await estado(pg);
+    control(`${et}: … y al volver, el mapa sigue de cerca en Río Cuarto`, await pg.evaluate(() => location.hash.split('?')[0]) === '#mapa' && E.nivel === 3 && E.lugar.dep === 'RIO CUARTO', `${E.nivel} ${E.lugar.dep}`);
+  }
+  // 8. Pantalla completa, con la miga a la vista.
   await pg.click('#btnMapaCompleto'); await pg.waitForTimeout(600);
-  const comp = await pg.evaluate(() => ({ si: document.fullscreenElement === document.getElementById('panelMapa') || document.getElementById('panelMapa').classList.contains('completo'), ctl: !document.getElementById('mgCtl').classList.contains('oculto') }));
-  control(`${et}: la pantalla completa sigue andando, con «‹ Toda la provincia» a la vista`, comp.si && comp.ctl, JSON.stringify(comp));
+  const comp = await pg.evaluate(() => ({ si: document.fullscreenElement === document.getElementById('panelMapa') || document.getElementById('panelMapa').classList.contains('completo'), miga: !document.querySelector('#mapa .mn-miga').classList.contains('oculto') }));
+  control(`${et}: la pantalla completa sigue andando, con la miga a la vista`, comp.si && comp.miga, JSON.stringify(comp));
   await foto(pg, o, `${et}_completa`);
   await pg.goBack({ waitUntil: 'commit' }).catch(() => {}); await pg.waitForTimeout(600);
-  // 9. «Ver en el mapa» desde la lista: abre su departamento y su globo.
+  // 9. «Ver en el mapa» desde la lista: de cerca, con su globo.
   await pg.click('nav a.item[data-vista="expedientes"]'); await pg.waitForTimeout(400);
   await pg.click('#filtros .chip[data-f="TODOS"]'); await pg.waitForTimeout(300);
   const conMapa = await pg.$eval('#filas .ver-mapa:not(.sin-ubicar)', a => a.dataset.verMapa);
-  await pg.evaluate(h => document.querySelector(`#filas .ver-mapa[data-ver-mapa="${h}"]`).click(), conMapa); await pg.waitForTimeout(900); await listo(pg);
+  await pg.evaluate(h => document.querySelector(`#filas .ver-mapa[data-ver-mapa="${h}"]`).click(), conMapa); await pg.waitForTimeout(900); await listo(pg, 8000);
   E = await estado(pg);
-  control(`${et}: «Ver en el mapa» desde la lista abre su departamento y su globo`, await pg.evaluate(() => location.hash.split('?')[0]) === '#mapa' && !!E.dep && await pg.isVisible('.leaflet-popup'), String(E.dep));
+  control(`${et}: «Ver en el mapa» desde la lista lleva a su lugar, de cerca, y abre su globo`, await pg.evaluate(() => location.hash.split('?')[0]) === '#mapa' && E.nivel === 3 && await pg.isVisible('.leaflet-popup'), `${E.nivel} ${E.lugar.dep}`);
   control(`${et}: no se corre de costado`, await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 0);
   control(`${et}: sin errores de JavaScript`, !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
   await pg.context().close();
@@ -317,28 +363,16 @@ async function bajar(pg, sel) {
   return { nombre: dl.suggestedFilename(), cab: F[0], exps: F.slice(1).map(f => f[i]) };
 }
 /**
- * Lo que se ve, contado acá con los datos inventados y el recuadro del mapa: en la provincia, cada uno con coordenadas por
- * su parcela o por el punto de su localidad; con un departamento abierto, los de ese departamento con la parcela adentro de
- * su contorno y del recuadro, y los de una burbuja si la burbuja está en la caja del mapa o el punto de su localidad en el
- * recuadro. filtro: el Resultado puesto (o nada).
+ * Lo que se ve, contado acá con los datos inventados y el recuadro del mapa: cada uno con coordenadas y departamento, por su
+ * parcela o por el punto de su localidad, que cae en el recuadro; con «Solo elegibles» solo los elegibles. filtro: el Resultado puesto.
  */
-async function esperadoVisible(pg, D, filtro) {
+async function esperadoVisible(pg, D, filtro, todos) {
   const E = await estado(pg), [S, W, N, Es] = E.vista, dentro = (la, lo) => la >= S && la <= N && lo >= W && lo <= Es;
   const res = await pg.evaluate(([D]) => D.registros.map(r => { const c = window.PierriCore.clasificar(r.derivado); return [r.hash, c === 'NO_APLICA' ? 'NO_APLICA' : /^ELEGIBLE/.test(c) ? 'ELEGIBLE' : /^NO_ELEGIBLE/.test(c) ? 'NO_ELEGIBLE' : 'SIN_DATO']; }), [D]);
   const grupo = new Map(res), pasa = r => !filtro || grupo.get(r.hash) === filtro;
   const regs = D.registros.filter(pasa), conCoord = regs.filter(r => r.derivado.geo.lat != null), sin = regs.length - conCoord.length, sel = new Set();
-  if (!E.dep) { for (const r of conCoord) if (dentro(r.derivado.geo.lat, r.derivado.geo.lon)) sel.add(r.hash); return { sel, sin, E }; }
-  const delDep = conCoord.filter(r => claveNom(r.derivado.geo.dep_nombre) === E.dep);
-  const parcela = delDep.filter(r => !r.derivado.geo.ubicacion_aproximada && dentro(r.derivado.geo.lat, r.derivado.geo.lon)).map(r => [r.hash, r.derivado.geo.lat, r.derivado.geo.lon]);
-  for (const h of await adentro(pg, parcela, E.dep)) sel.add(h);
-  const caja = await pg.evaluate(() => { const r = document.getElementById('mapa').getBoundingClientRect(); return [r.width, r.height]; });
-  const aprox = new Set(delDep.filter(r => r.derivado.geo.ubicacion_aproximada).map(r => r.hash));
-  for (const B of await pg.evaluate(() => window.PierriMapaGrande.burbujasPos())) {
-    if (B.x >= 0 && B.y >= 0 && B.x <= caja[0] && B.y <= caja[1]) B.hashes.forEach(h => sel.add(h));
-    else for (const p of B.partes) if (dentro(p.la, p.lo)) p.hashes.forEach(h => sel.add(h)); }
-  // Las burbujas tienen que ser justo los de la localidad del departamento (si no, el recuento de arriba no prueba nada).
-  const enBurb = new Set((await pg.evaluate(() => window.PierriMapaGrande.burbujasPos())).flatMap(B => B.hashes));
-  return { sel, sin, E, burbOk: enBurb.size === aprox.size && [...aprox].every(h => enBurb.has(h)) };
+  for (const r of conCoord) if (r.derivado.geo.dep_nombre && (todos || filtro || grupo.get(r.hash) === 'ELEGIBLE') && dentro(r.derivado.geo.lat, r.derivado.geo.lon)) sel.add(r.hash);
+  return { sel, sin, E };
 }
 const numBoton = t => { const m = /\(([\d.]+)\)\s*$/.exec(t.trim()); return m ? Number(m[1].replace(/\./g, '')) : NaN; };
 async function contarBoton(pg) { await listo(pg); await pg.evaluate(() => window.PierriMapaGrande.contarVisible()); return { n: numBoton(await pg.textContent('#expCsvMapa')), apagado: await pg.isDisabled('#expCsvMapa'), title: await pg.getAttribute('#expCsvMapa', 'title') }; }
@@ -350,39 +384,40 @@ async function excelVisible(nav, o, { rol, ancho, oscuro }) {
   const pg = await abrir(nav, { rol, D, ancho, oscuro });
   await alMapa(pg);
   const hoy = (() => { const h = new Date(), dd = n => String(n).padStart(2, '0'); return `${dd(h.getDate())}-${dd(h.getMonth() + 1)}-${h.getFullYear()}`; })();
-  // 1. El botón, en el pie del mapa, junto a «Bajar para Google Maps», a la vista y sin salirse de la pantalla.
   const lugar = await pg.evaluate(() => { const b = document.getElementById('expCsvMapa'), k = document.getElementById('expKml'), r = b.getBoundingClientRect();
     return { pie: !!b.closest('#v-mapa .panel-lugar .pie-panel'), junto: b.previousElementSibling === k, clases: b.className === k.className, icono: b.querySelector('svg').outerHTML === k.querySelector('svg').outerHTML, der: r.right, ancho: innerWidth, alto: r.height }; });
-  control(`${et}: el botón está en el pie, debajo de «Por lugar», al lado de «Bajar para Google Maps», con su estilo y su ícono`, lugar.pie && lugar.junto && lugar.clases && lugar.icono && lugar.alto > 0 && lugar.der <= lugar.ancho, JSON.stringify(lugar));
-  // 2. Toda la provincia: lo que cae en el recuadro (con «Todos»).
-  let B = await contarBoton(pg), X = await esperadoVisible(pg, D, null);
-  control(`${et}: en la provincia, N es lo que cae en el recuadro (contado aparte)`, !X.E.dep && B.n === X.sel.size && B.n > 0 && !B.apagado, `${B.n} / ${X.sel.size}`);
+  control(`${et}: el botón está en el pie, debajo del panel, al lado de «Bajar para Google Maps», con su estilo y su ícono`, lugar.pie && lugar.junto && lugar.clases && lugar.icono && lugar.alto > 0 && lugar.der <= lugar.ancho, JSON.stringify(lugar));
+  // 1. Toda la provincia, con «Solo elegibles»: los elegibles que caen en el recuadro.
+  let B = await contarBoton(pg), X = await esperadoVisible(pg, D, null, false);
+  control(`${et}: en la provincia, con «Solo elegibles», N es lo que cae en el recuadro (contado aparte)`, B.n === X.sel.size && B.n > 0 && !B.apagado, `${B.n} / ${X.sel.size}`);
   control(`${et}: el cartel dice cuántos sin ubicar no entran`, X.sin > 0 && B.title.includes(`No entran los ${X.sin.toLocaleString('es-AR')} sin ubicar`), B.title);
   let C = await bajar(pg, '#expCsvMapa');
   const lista = await bajar(pg, '#expCsv');
   const esperados = new Set([...X.sel].map(h => porHash.get(h))), sinCoord = new Set(D.registros.filter(r => r.derivado.geo.lat == null).map(r => r.derivado.expediente));
   control(`${et}: el .csv trae exactamente esos expedientes, ninguno sin ubicar`, C.exps.length === esperados.size && C.exps.every(e => esperados.has(e)) && !C.exps.some(e => sinCoord.has(e)), `${C.exps.length} / ${esperados.size}`);
   control(`${et}: … en el orden de la lista y con las columnas de «Bajar en Excel»`, JSON.stringify(C.exps) === JSON.stringify(lista.exps.filter(e => esperados.has(e))) && JSON.stringify(C.cab) === JSON.stringify(lista.cab), C.cab.slice(0, 3).join(';'));
-  control(`${et}: el nombre del archivo, sin departamento abierto`, C.nombre === `expedientes_mapa_${hoy}.csv`, C.nombre);
+  control(`${et}: el nombre del archivo, sin departamento a la vista`, C.nombre === `expedientes_mapa_${hoy}.csv`, C.nombre);
   const nProv = B.n;
-  // 3. Acercarse a Capital (se abre): N cambia, y es lo que el mapa dibuja de Capital en pantalla.
-  await pg.evaluate(() => window.PierriMapaGrande.acercar(-31.40, -64.20, 12)); await pg.waitForTimeout(900); await listo(pg, 6000);
-  B = await contarBoton(pg); X = await esperadoVisible(pg, D, null);
-  control(`${et}: al acercarse a Capital, N cambia y es lo de Capital en pantalla (puntos y burbujas)`, X.E.dep === 'CAPITAL' && X.burbOk && B.n === X.sel.size && B.n !== nProv && B.n > 0, `${X.E.dep} · ${B.n} / ${X.sel.size} (provincia ${nProv})`);
-  // 4. Con «Elegibles», y corriendo el mapa: cuenta de nuevo, sin llamar a nada (el retardo al terminar de mover).
-  await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await pg.waitForTimeout(400); await listo(pg, 6000);
-  if ((await estado(pg)).dep !== 'CAPITAL') { await pg.evaluate(() => window.PierriMapaGrande.acercar(-31.40, -64.20, 12)); await pg.waitForTimeout(900); await listo(pg, 6000); }
-  B = await contarBoton(pg); X = await esperadoVisible(pg, D, 'ELEGIBLE');
-  control(`${et}: con «Elegibles», N es lo de Capital elegible en pantalla`, X.E.dep === 'CAPITAL' && B.n === X.sel.size && B.n > 0, `${B.n} / ${X.sel.size}`);
+  // 2. «Todos»: suma los demás.
+  await pg.click('#mgModo [data-modo="t"]'); await listo(pg); B = await contarBoton(pg); X = await esperadoVisible(pg, D, null, true);
+  control(`${et}: con «Todos», N suma también los no elegibles y sin fecha`, B.n === X.sel.size && B.n > nProv, `${B.n} / ${X.sel.size} (elegibles ${nProv})`);
+  await pg.click('#mgModo [data-modo="e"]');
+  // 3. Acercarse a Capital: N cambia y es lo de la parte que se ve.
+  await pg.evaluate(() => window.PierriMapaGrande.acercar(-31.40, -64.20, 12)); await pg.waitForTimeout(900); await listo(pg, 8000);
+  B = await contarBoton(pg); X = await esperadoVisible(pg, D, null, false);
+  control(`${et}: al acercarse a Capital, N cambia y es lo de la parte que se ve`, B.n === X.sel.size && B.n !== nProv && B.n > 0, `${B.n} / ${X.sel.size} (provincia ${nProv})`);
+  // 4. Con «Elegibles» (filtro), y corriendo el mapa: cuenta de nuevo, sin llamar a nada.
+  await pg.click('#filtros .chip[data-f="ELEGIBLE"]'); await pg.waitForTimeout(400); await listo(pg, 8000);
+  B = await contarBoton(pg); X = await esperadoVisible(pg, D, 'ELEGIBLE', false);
+  control(`${et}: con el filtro «Elegibles», N es lo elegible que se ve`, B.n === X.sel.size && B.n > 0, `${B.n} / ${X.sel.size}`);
+  const est = await estado(pg), pnom = est.lugar.dep && est.nivel > 1 ? est.lugar.dep.toLowerCase() : '';
   C = await bajar(pg, '#expCsvMapa');
-  control(`${et}: el .csv con «Elegibles» trae esos, y el nombre dice el resultado y el departamento abierto`, C.exps.length === X.sel.size && C.exps.every(e => [...X.sel].some(h => porHash.get(h) === e)) && C.nombre === `expedientes_mapa_elegibles_capital_${hoy}.csv`, C.nombre);
+  control(`${et}: el .csv con «Elegibles» trae esos, y el nombre dice el resultado${pnom ? ' y el departamento' : ''}`, C.exps.length === X.sel.size && C.exps.every(e => [...X.sel].some(h => porHash.get(h) === e)) && C.nombre === `expedientes_mapa_elegibles${pnom ? '_' + pnom : ''}_${hoy}.csv`, C.nombre);
   const antes = B.n;
   await pg.evaluate(() => window.PierriMapaGrande.correr(Math.round(document.getElementById('mapa').clientWidth * 0.45), 0)); await pg.waitForTimeout(500); await listo(pg);
-  const sinLlamar = numBoton(await pg.textContent('#expCsvMapa'));
-  X = await esperadoVisible(pg, D, 'ELEGIBLE');
+  const sinLlamar = numBoton(await pg.textContent('#expCsvMapa')); X = await esperadoVisible(pg, D, 'ELEGIBLE', false);
   control(`${et}: al correr el mapa, N se actualiza solo y coincide con el recuento`, sinLlamar === X.sel.size && sinLlamar !== antes, `${antes} → ${sinLlamar} / ${X.sel.size}`);
   await foto(pg, o, `${et.replace(/ · .*/, '')}_excel_visible`);
-  // 5. Fuera de la provincia, nada: 0 y apagado.
   await pg.evaluate(() => window.PierriMapaGrande.correr(6000, 0)); await pg.waitForTimeout(500);
   B = await contarBoton(pg);
   control(`${et}: con nada en pantalla, «(0)» y apagado`, B.n === 0 && B.apagado, `${B.n} · ${B.apagado}`);
@@ -397,16 +432,24 @@ async function rendimiento(nav, o) {
   const pg = await abrir(nav, { rol: 'admin', D, ancho: 1360, quieto: true });
   await pg.evaluate(() => { window.__largas = []; new PerformanceObserver(l => l.getEntries().forEach(e => window.__largas.push(Math.round(e.duration)))).observe({ entryTypes: ['longtask'] }); });
   const t0 = Date.now(); await pg.click('nav a.item[data-vista="mapa"]');
-  await pg.waitForFunction(() => window.PierriMapaGrande && window.PierriMapaGrande.listo() && document.getElementById('mapa').querySelector('.rs-pd'), null, { timeout: 15000, polling: 'raf' });
+  await pg.waitForFunction(() => window.PierriMapaGrande && window.PierriMapaGrande.listo() && document.getElementById('mapa').querySelector('.rs-pd') && window.PierriMapaGrande.estado().nums.length === 26, null, { timeout: 15000, polling: 'raf' });
   const tEntrar = Date.now() - t0; await pg.waitForTimeout(300);
   let E = await estado(pg), largas = await pg.evaluate(() => window.__largas.splice(0));
-  control('50.000: entrar al mapa no traba (sin puntos en la provincia, sin tareas largas de más de 600 ms)', !E.puntos.length && largas.every(x => x < 600) && tEntrar < 2500, `${tEntrar} ms · tareas largas: ${largas.join(', ') || 'ninguna'}`);
-  const tc = Date.now(); await tocarLugar(pg, -31.42, -64.19);
-  await pg.waitForFunction(() => { const M = window.PierriMapaGrande; return M.estado().dep === 'CAPITAL' && M.listo(); }, null, { timeout: 10000, polling: 'raf' });
+  control('50.000: entrar al mapa no traba (la provincia con los números, sin tareas largas de más de 600 ms)', E.nPts === 0 && E.nivel === 1 && largas.every(x => x < 600) && tEntrar < 2500, `${tEntrar} ms · tareas largas: ${largas.join(', ') || 'ninguna'}`);
+  // Los círculos de toda la provincia (nivel 2) y después Córdoba de cerca (7.500 puntos).
+  const t1 = Date.now(); await pg.evaluate(() => window.PierriMapaGrande.acercar(-32.2, -64.2, 8.6));
+  await pg.waitForFunction(() => window.PierriMapaGrande.listo(), null, { timeout: 10000, polling: 'raf' }); const tCirc = Date.now() - t1; E = await estado(pg);
+  control('50.000: los círculos de las localidades de toda la zona aparecen en menos de 1 s', E.nivel === 2 && E.circ.length >= 5 && tCirc < 1000, `${tCirc} ms · ${E.circ.length} círculos`);
+  const cc = E.circ.find(c => /cordoba/i.test(c.nombre));
+  const tc = Date.now(); await tocarXY(pg, cc.x, cc.y);
+  await pg.waitForFunction(() => { const M = window.PierriMapaGrande, e = M.estado(); return e.nivel === 3 && M.listo() && e.nPts > 0; }, null, { timeout: 10000, polling: 'raf' });
   const tAbrir = Date.now() - tc; await pg.waitForTimeout(300);
   E = await estado(pg); largas = await pg.evaluate(() => window.__largas.splice(0));
-  control('50.000: Capital se abre en menos de 1 s (7.500 puntos y una burbuja de 7.500), sin trabar', tAbrir < 1000 && E.puntos.length === 7500 && E.burbujas.length === 1 && E.burbujas[0].n === 7500 && largas.every(x => x < 300),
-    `${tAbrir} ms del clic a los puntos · ponerlos ${Math.round(E.ms)} ms · ${E.puntos.length} puntos · tareas largas: ${largas.join(', ') || 'ninguna'}`);
+  control('50.000: Córdoba se abre de cerca en menos de 1 s (7.500 puntos dibujados), sin trabar', tAbrir < 1000 && E.nPts === 7500 && E.refs.some(r => r.chip && /^\+3\.750 sin ubicación exacta$/.test(r.chip)) && largas.every(x => x < 400),
+    `${tAbrir} ms del clic a los puntos · ${E.nPts} puntos · tareas largas: ${largas.join(', ') || 'ninguna'} · chip ${(E.refs.find(r => r.chip) || {}).chip}`);
+  // Mover el mapa con 7.500 puntos: cada movimiento rehace el dibujo sin trabar.
+  const tm = await pg.evaluate(() => { const t = performance.now(); for (let i = 0; i < 5; i++) { window.PierriMapaGrande.correr(120, 40); } return performance.now() - t; });
+  control('50.000: correr el mapa con 7.500 puntos a la vista cuesta poco (5 corrimientos en menos de 400 ms)', tm < 400, `${Math.round(tm)} ms`);
   await foto(pg, o, '50mil_capital');
   control('50.000: sin errores de JavaScript', !pg.errores.length, pg.errores.slice(0, 3).join(' | '));
   await pg.context().close();

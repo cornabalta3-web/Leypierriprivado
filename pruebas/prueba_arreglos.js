@@ -337,29 +337,26 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
   await foto(pg, o, `lista_${sufijo}`);
   await limpiar(pg);
 
-  // ── 7. Por lugar · secciones ──
+  // ── 7. El filtro «Sección catastral» (se dice con palabras) ──
   await pg.evaluate(() => { location.hash = '#mapa'; }); await pg.waitForTimeout(900);
-  await pg.click('#agrupar2 .chip[data-g="seccion"]'); await pg.waitForTimeout(400);
-  const S = await pg.evaluate(() => ({ items: [...document.querySelectorAll('#ranking2 .item[data-lugar]')].map(e => ({ lugar: e.dataset.lugar, chico: (e.querySelector('small') || {}).textContent || '' })),
-    rotulo: document.querySelector('label[for="fSec"]').textContent }));
-  const sinSec = S.items.find(x => x.lugar === 'Sin sección en Catastro');
-  control(`${et}: «Sin sección en Catastro», con lugares de varios departamentos, dice «varios departamentos» (no el nombre de uno)`, sinSec && /^varios departamentos/.test(sinSec.chico), JSON.stringify(sinSec));
-  control(`${et}: la sección se dice con palabras («COSQUIN · circ. 02 · secc. 29»), sin el código pegado`, S.items.some(x => /^COSQUIN · circ\.\s02 · secc\.\s(29|30|31)$/.test(x.lugar)) && !S.items.some(x => /\d{2}-\d{2}/.test(x.lugar)), S.items.slice(0, 3).map(x => x.lugar).join(' | '));
-  control(`${et}: el filtro se llama «Sección catastral»`, S.rotulo === 'Sección catastral', S.rotulo);
-  await pg.click('#agrupar2 .chip[data-g="localidad"]');
+  const rotuloSec = await pg.evaluate(() => document.querySelector('label[for="fSec"]').textContent);
+  control(`${et}: el filtro se llama «Sección catastral»`, rotuloSec === 'Sección catastral', rotuloSec);
 
-  // ── 5 y 6. El mapa grande: las burbujas no tapan puntos; el fondo en oscuro ──
+  // ── 5 y 6. El mapa grande: el círculo de la localidad cuenta a todos los del lugar y de cerca está «+N sin ubicación exacta»; el fondo en oscuro ──
+  const cosq = await pg.evaluate(D => { const el = r => /^ELEGIBLE/.test(r.derivado.elegibilidad.estado), g = r => r.derivado.geo, ex = r => g(r).lat != null && !g(r).ubicacion_aproximada;
+    const c = D.registros.filter(r => g(r).localidad === 'COSQUIN'); return { todos: c.length, elegibles: c.filter(el).length, inex: c.filter(r => el(r) && !ex(r)).length, parcela: c.filter(ex).length }; }, D);
   await pg.evaluate(() => { location.hash = '#mapa?dep=PUNILLA'; }); await pg.waitForTimeout(1500);
-  await pg.waitForFunction(() => window.PierriMapaGrande && window.PierriMapaGrande.listo() && window.PierriMapaGrande.estado().dep === 'PUNILLA', null, { timeout: 15000 }).catch(() => {});
-  let M = await pg.evaluate(() => { const s = window.PierriMapaGrande.estado(); return { dep: s.dep, pts: s.puntos.map(p => window.PierriMapaGrande.punto(p.hash)).filter(Boolean), burb: s.burbujas.map(b => b.lineas) }; });
-  let T = await tapados(pg, '#mapa', M.pts);
-  control(`${et}: mapa grande, Punilla: la burbuja de Cosquín no tapa ningún punto con parcela (va corrida al costado, con su línea)`, M.dep === 'PUNILLA' && T.burbujas >= 1 && T.puntos > 50 && T.tapados === 0 && T.guias >= 1, JSON.stringify(T));
-  const nCosqTodos = D.registros.filter(r => r.derivado.geo.localidad === 'COSQUIN').length;
-  control(`${et}: el cartel de la burbuja del mapa grande dice además el total del lugar`, M.burb.some(l => l.includes(`En el lugar: ${nCosqTodos} expedientes en total (${nCosqTodos - 25} con la parcela, cada uno en su punto)`)), JSON.stringify(M.burb));
+  await pg.waitForFunction(() => window.PierriMapaGrande && window.PierriMapaGrande.listo() && window.PierriMapaGrande.estado().lugar.dep === 'PUNILLA', null, { timeout: 15000 }).catch(() => {});
+  let M = await pg.evaluate(() => { const s = window.PierriMapaGrande.estado(); return { dep: s.lugar.dep, nivel: s.nivel, c: s.circ.find(c => /cosquin/i.test(c.nombre)) }; });
+  control(`${et}: mapa grande, Punilla: el círculo de Cosquín cuenta sus elegibles, con y sin parcela (${cosq.elegibles} de ${cosq.todos})`, M.dep === 'PUNILLA' && !!M.c && M.c.m === cosq.elegibles && M.c.t === cosq.todos, JSON.stringify(M.c));
+  await pg.evaluate(() => { const E = window.PierriMapaGrande.estado(), L = E.locs.find(l => /cosquin/i.test(l.nombre)); window.PierriMapaGrande.acercar(L.la, L.lo, 15.5); }); await pg.waitForTimeout(800);
+  await pg.waitForFunction(() => window.PierriMapaGrande.listo(), null, { timeout: 8000 }).catch(() => {});
+  M = await pg.evaluate(() => { const s = window.PierriMapaGrande.estado(); return { nivel: s.nivel, ref: s.refs.find(r => /cosquin/i.test(r.nombre)), n: s.nPts }; });
+  control(`${et}: mapa grande, de cerca en Cosquín: «+${cosq.inex} sin ubicación exacta» sobre su punto de referencia y los puntos de sus parcelas`, M.nivel === 3 && !!M.ref && M.ref.mInex === cosq.inex && M.n > 0, JSON.stringify(M.ref));
   const fondo = await pg.evaluate(() => { const t = document.querySelector('#mapa .mg-fondo'); return t ? getComputedStyle(t).filter : 'sin capa'; });
   control(`${et}: el fondo del mapa grande ${oscuro ? 'se invierte en oscuro, como el del Resumen' : 'queda tal cual en claro'}`, oscuro ? /invert/.test(fondo) : fondo === 'none', fondo);
   await pg.evaluate(() => document.getElementById('panelMapa').scrollIntoView({ block: 'start' }));
-  await foto(pg, o, `mapa_grande_punilla_${sufijo}`);
+  await foto(pg, o, `mapa_grande_cosquin_${sufijo}`);
 
   // ── 4, 8 y 5. El Resumen ──
   await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(800);
@@ -376,13 +373,11 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
     Dp.map(x => `${x.dep} ${x.e} (${x.p}) de ${x.t}`).join(' · '));
   control(`${et}: la cifra de elegibles de Punilla es la que se cuenta acá`, num((Dp.find(x => x.dep === 'PUNILLA') || {}).e) === D.registros.filter(r => r.derivado.geo.dep_nombre === 'PUNILLA' && /^ELEGIBLE/.test(window_clasificar(r.derivado))).length, JSON.stringify(Dp.find(x => x.dep === 'PUNILLA')));
   await foto(pg, o, `resumen_${sufijo}`);
-  // El mapa del Resumen, con Punilla abierto: la burbuja tampoco tapa puntos y no queda la nota de «debajo de una burbuja».
+  // El mapa del Resumen, con Punilla abierto: el círculo de Cosquín cuenta lo mismo.
   await pg.evaluate(() => { const a = document.querySelector('#rsDeps a.rs-dep[data-dep="PUNILLA"]'); a.click(); }); await pg.waitForTimeout(1200);
   await pg.waitForFunction(() => window.PierriMapaResumen.listo() && window.PierriMapaResumen.dep() === 'PUNILLA', null, { timeout: 15000 }).catch(() => {});
-  M = await pg.evaluate(() => { const s = window.PierriMapaResumen.estado(); return { dep: s.dep, pts: s.puntos.map(p => [p.x, p.y, p.r]), burb: s.burbujas.map(b => b.lineas), nota: document.getElementById('rsMapaNota').textContent }; });
-  T = await tapados(pg, '#rsMapaL', M.pts);
-  control(`${et}: Resumen, Punilla: la burbuja no tapa ningún punto con parcela, y su cartel dice el total del lugar`, M.dep === 'PUNILLA' && T.tapados === 0 && T.puntos > 50 && M.burb.some(l => l.some(x => /en total/.test(x))), JSON.stringify(T) + ' ' + JSON.stringify(M.burb));
-  control(`${et}: Resumen: sin la nota «Hay N puntos debajo de una burbuja»`, !/debajo de una burbuja/.test(M.nota), M.nota);
+  M = await pg.evaluate(() => { const s = window.PierriMapaResumen.estado(); return { dep: s.dep, c: s.circ.find(c => /cosquin/i.test(c.nombre)), nota: document.getElementById('rsMapaNota').textContent }; });
+  control(`${et}: Resumen, Punilla: el círculo de Cosquín cuenta lo mismo que el del mapa grande, y no hay burbujas`, M.dep === 'PUNILLA' && !!M.c && M.c.m === cosq.elegibles && !(await pg.$('#rsMapaL .rs-burb')), JSON.stringify(M.c));
   await pg.evaluate(() => document.getElementById('rsDonde').scrollIntoView({ block: 'start' }));
   await foto(pg, o, `resumen_punilla_${sufijo}`);
 
