@@ -910,6 +910,21 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
   #filas>tr:is(.det,.det-cerrando){display:block} #filas>tr:is(.det,.det-cerrando)>td{display:block}
   #v-lista>.bajada .ordenar{width:100%} #v-lista>.bajada .ordenar select{flex:1}
 }
+/* En ventanas medianas (con el menú lateral a la vista no entran tres columnas más la de los requisitos, de 290 px fijos:
+   «Expediente» quedaba en 50 px y su nombre se partía en letras): cada fila en dos renglones —quién y dónde, al lado del
+   resultado— y abajo, a la derecha, los siete cuadraditos; arriba, solo los siete botones, contra el mismo borde derecho
+   (el relleno de la celda y el del encabezado son iguales a cada ancho). El orden se elige en «Ordenar por». */
+@media (min-width:601px) and (max-width:1000px){
+  #v-lista table.con-req,#v-lista table.con-req #filas{display:block}
+  #v-lista table.con-req thead,#v-lista table.con-req thead tr{display:block}
+  #v-lista table.con-req thead th.c-exp,#v-lista table.con-req thead th.c-res{display:none}
+  #v-lista table.con-req thead th.c-req{display:block;width:auto}
+  #v-lista table.con-req #filas>tr.fila{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);border-top:1px solid var(--linea)}
+  #v-lista table.con-req #filas>tr.fila>td{display:block;border:0}
+  #v-lista table.con-req #filas>tr.fila>td.req{grid-column:1/-1;padding-top:0}
+  #v-lista table.con-req #filas>tr:is(.det,.det-cerrando){display:block}
+  #v-lista table.con-req #filas>tr:is(.det,.det-cerrando)>td{display:block}
+}
 #v-lista .pag{flex-wrap:wrap;gap:10px 16px;padding:12px 18px}
 #v-lista .pag .leyenda-cert{margin:0;flex:1 1 320px;gap:6px 16px;font-size:12px}
 #pagInfo{white-space:nowrap}
@@ -3347,6 +3362,9 @@ function ir(v){
   // #padron o #inventario (direcciones viejas, o "Ir a cargar el Padrón"): se abre "Cargar y cruzar" en esa caja.
   if(vieja && v === 'cargar' && vieja[2] && !(vieja[2] === 'detInv' && !(resumenSrv.inventario || {}).cargado)) verDetalle(vieja[2], true);
   if(vieja && v === 'cargar'){ const c = $(vieja[1]); if(c) setTimeout(() => { try{ c.scrollIntoView({ block: 'start' }); }catch(e){} }, 30); }
+  // Con un filtro de requisitos puesto, lo del disco pudo cambiar mientras no se miraba la lista (se leyeron los documentos,
+  // corrió el piloto con IA): volver por el menú no dibuja de nuevo, y la lista seguía con los estados de antes (reqViejo).
+  if((v === 'expedientes' || v === 'mapa') && reqViejo()) pintarFiltrado();
   pintarVolver();
   DIR.lista = true;
 }
@@ -3546,7 +3564,9 @@ function alNavegar(){
   if(!navActivo()) return;
   const s = history.state, h = location.hash.slice(1);
   if(s && s.pierri === NAV.ses){
-    if(NAV.ignorar != null && s.i === NAV.ignorar){ NAV.ignorar = null; pintarVolver(); return; }
+    // Se sacó en silencio la entrada de algo que ya no se ve (la ficha que cerró un filtro): la entrada a la que se llegó trae
+    // la dirección de antes de tocar el filtro, y el filtro nuevo no quedaba en ella (al recargar o pasar el enlace, se perdía).
+    if(NAV.ignorar != null && s.i === NAV.ignorar){ NAV.ignorar = null; if(vistaActual() && location.hash !== hashDe(vistaActual())) navReemplazar(vistaActual()); pintarVolver(); return; }
     NAV.ignorar = null;
     if(s.i === NAV.prof) return;   // ya está (el hashchange que sigue al popstate)
     const atras = s.i < NAV.prof, hizo = moverA(s.i);
@@ -5246,7 +5266,7 @@ function pintarEtiquetas(){
   // «Mirando:» aparece con cualquier filtro puesto, también con solo la búsqueda; dice cuántos pasan.
   const algo = et.length || $('buscar').value.trim();
   $('gfOtros').classList.toggle('oculto', !algo);
-  $('mirTotal').textContent = plural(vista.length, 'expediente', 'expedientes');
+  $('mirTotal').textContent = calculandoReq ? 'calculando…' : plural(vista.length, 'expediente', 'expedientes');
   // «Filtros» dice cuántos hay puestos adentro (lo que se elige en el recuadro plegado).
   const n = et.filter(([g]) => !['elig', 'origen', 'lect', 'ctrl', 'loc', 'grupo', 'rq'].includes(g)).length;
   $('nFiltros').textContent = n ? String(n) : ''; $('nFiltros').classList.toggle('oculto', !n);
@@ -5422,6 +5442,8 @@ const CHIP_PASO = { PDF: ['Conseguir el PDF', 'Falta el PDF'], LEER: ['Leer', 'F
   PADRON: ['Confirmar en el Padrón', 'Falta confirmar en el Padrón'], SIN_RES: ['Sin resolución', 'Sin resolución'], NADA: ['Sin pendientes', 'Sin pendientes'] };
 const pasoCorto = p => p ? CHIP_PASO[p][puedeCargar() ? 0 : 1] : 'Va con la estimación';
 let cuentaPasos = {};
+/** Con un filtro de requisitos puesto, mientras se cuentan los estados de todos: la lista no se arma (pintarFiltrado). */
+var calculandoReq = false;
 /**
  * Lo que depende de los filtros: la barra, la lista y el mapa (si se ve). Es lo único que se vuelve a dibujar al tocar un
  * filtro o escribir en el buscador; el Resumen, la Planilla y el Padrón no dependen de los filtros (pintarTodo).
@@ -5432,12 +5454,19 @@ function pintarFiltrado(){
   // Y cuántos hay en cada botón de Resultado, con los demás filtros puestos (también el paso).
   const fv = leerFiltros(); cuentaPasos = {}; PASOS.forEach(x => cuentaPasos[x] = 0); vista = [];
   const RES = ['ELEGIBLE', 'BORDE', 'NO_ELEGIBLE', 'SIN_DATO'], cuentaRes = { ELEGIBLE: 0, BORDE: 0, NO_ELEGIBLE: 0, SIN_DATO: 0 };
-  for(const r of registros){ if(!pasa(r, false, true, fv, true)) continue;
-    const d = r.derivado, c = cl(d), okRes = pasaResultado(F.elig, c, d), p = proximoPaso(r), okPaso = !F.paso || F.paso === 'PASO_' + p;
-    if(okRes && p) cuentaPasos[p]++;
-    if(okPaso) for(const k of RES) if(pasaResultado(k, c, d)) cuentaRes[k]++;
-    if(okRes && okPaso) vista.push(r); }
-  document.querySelectorAll('#filtros .chips-res .chip .n').forEach(n => { n.textContent = miles(cuentaRes[n.parentElement.dataset.f] || 0); });
+  // «Requisitos» (el filtro general o uno rápido): hacen falta los estados de todos, que se calculan de a partes, sin trabar
+  // la página. Mientras tanto la lista dice «calculando…» y NO se arma con los que ya están: las cifras, la paginación, el
+  // Excel y la hoja saldrían incompletos (se tocan dos botones seguidos y el segundo cae en el medio de la cuenta).
+  if(fv.req || fv.rq.length) prepararReq();
+  calculandoReq = !!(fv.req || fv.rq.length) && REQ_T.listo !== registros;
+  if(!calculandoReq){
+    for(const r of registros){ if(!pasa(r, false, true, fv, true)) continue;
+      const d = r.derivado, c = cl(d), okRes = pasaResultado(F.elig, c, d), p = proximoPaso(r), okPaso = !F.paso || F.paso === 'PASO_' + p;
+      if(okRes && p) cuentaPasos[p]++;
+      if(okPaso) for(const k of RES) if(pasaResultado(k, c, d)) cuentaRes[k]++;
+      if(okRes && okPaso) vista.push(r); }
+    document.querySelectorAll('#filtros .chips-res .chip .n').forEach(n => { n.textContent = miles(cuentaRes[n.parentElement.dataset.f] || 0); });
+  }
   const hayPlan = registros.some(deLaPlanilla);
   // El filtro «Trámite en la UEST» ofrece los estados que hay (y el que está puesto); sin ninguno, no aparece.
   HAY_UEST = {}; for(const r of registros){ const e = !r.derivado.sigue_estimada && estadoUEST(r.derivado); if(e) HAY_UEST[e] = true; }
@@ -5452,9 +5481,8 @@ function pintarFiltrado(){
   // «Planilla contra el disco»: solo el administrador en la web, con algo que cambia (o puesto).
   $('grupoPvd').classList.toggle('oculto', !puedeDocsFicha() || !((PVD_T.datos && PVD_T.datos.cambian.length) || $('fPvd').value));
   if(fv.pvd && !PVD_T.cargado) pedirPvd();
-  // «Requisitos»: solo el administrador en la web. Los estados de todos se calculan de a partes, sin trabar la página.
+  // «Requisitos»: solo el administrador en la web (los estados de todos, arriba: prepararReq).
   $('grupoReq').classList.toggle('oculto', !puedeDocsFicha());
-  if(fv.req || fv.rq.length) prepararReq();   // el filtro general o uno rápido: hacen falta los estados de todos
   pintarEtiquetas(); pintarAclaraExp();
   pintarTabla(); if(mapaVisible()) pintarMapa();
   dirActualizar();
@@ -6947,8 +6975,12 @@ function pintarTabla(){
     const b = th.querySelector('.th-orden'); if(b) b.title = `Ordenar por ${b.textContent.toLowerCase()}${si ? (orden.asc ? ' (está de menor a mayor: tocá para darlo vuelta)' : ' (está de mayor a menor: tocá para darlo vuelta)') : ''}`; });
   $('ordenPor').value = orden.k + ':' + (orden.asc ? 1 : 0);
   const lista = ordenar(vista), total = lista.length;
-  // Si la lista se achicó (otro corte, una revisión, el Padrón), la página tiene que seguir existiendo.
-  pagina = Math.max(0, Math.min(pagina, Math.ceil(total / POR_PAG) - 1));
+  // Con el filtro «Requisitos» o un filtro rápido puesto, mientras se calculan los estados de todos: «calculando…», sin trabar
+  // la página, y sin ninguna cifra ni nada para bajar (pintarFiltrado deja la lista vacía hasta que termine la cuenta).
+  const calcReq = !!REQ_T && hayFiltroReq() && REQ_T.listo !== registros;
+  // Si la lista se achicó (otro corte, una revisión, el Padrón), la página tiene que seguir existiendo (mientras se cuenta,
+  // la lista está vacía a propósito: la página queda donde estaba).
+  if(!calcReq) pagina = Math.max(0, Math.min(pagina, Math.ceil(total / POR_PAG) - 1));
   const desde = pagina * POR_PAG, pag = lista.slice(desde, desde + POR_PAG);
   const hayPlan = registros.some(deLaPlanilla), filtrada = total !== registros.length;
   // La bajada dice siempre de qué está hecho lo que se ve: cuánto es estimado con la planilla y cuánto está leído. Los
@@ -6967,18 +6999,16 @@ function pintarTabla(){
     : [nEst && `${plural(nEst, 'estimado', 'estimados')} con la planilla`, nSl && `${miles(nSl)} con el PDF sin leer`, total - nEst - nSl && `${miles(total - nEst - nSl)} con la resolución leída`].filter(Boolean)));
   if(nIA) partes.push(`primero ${nIA === 1 ? 'la que la IA leyó distinto' : `las ${miles(nIA)} que la IA leyó distinto`} (falta elegir cuál vale)`);
   if(nChoca) partes.push(`${nIA ? 'después' : 'primero'} ${nChoca === 1 ? 'la que no coincide' : `las ${miles(nChoca)} que no coinciden`} con la planilla`);
-  // Con el filtro «Requisitos» o un filtro rápido puesto, mientras se calculan los estados de todos: «calculando…», sin trabar la página.
-  const calcReq = !!REQ_T && hayFiltroReq() && REQ_T.listo !== registros;
   $('subTabla').innerHTML = (calcReq ? '<span class="lt-n">calculando…</span> <span class="lt-de">' : `<span class="lt-n">${miles(total)} ${total === 1 ? nom1 : nomN}</span> <span class="lt-de">${partes.join(' · ')}`)
     + (g ? `${partes.length ? ' · ' : ''}<a href="#" id="volverAntes">${g.desde === 'mapa' ? 'volver al mapa' : 'volver a lo que estaba viendo'}</a>` : '') + '</span>';
   const va = $('volverAntes'); if(va) va.addEventListener('click', e => { e.preventDefault(); if(g.desde && g.desde !== 'expedientes') ir(g.desde); else restaurarFiltros(); });
   // Lo que se baja es lo que se ve, y el botón lo dice.
-  $('expCsv').lastElementChild.textContent = `Bajar en Excel (${miles(total)})`; $('expCsv').disabled = !total; $('expImprimir').disabled = !total;
+  $('expCsv').lastElementChild.textContent = calcReq ? 'Bajar en Excel' : `Bajar en Excel (${miles(total)})`; $('expCsv').disabled = !total || calcReq; $('expImprimir').disabled = !total || calcReq;
   $('btnEmpezar').classList.toggle('oculto', !(enModoControl() && total && puedeRevisar()));
   pintarBotonesIA();
   $('vacio').classList.toggle('oculto', total > 0 || !registros.length || calcReq);
-  $('pagInfo').textContent = total ? `${miles(desde + 1)}–${miles(Math.min(desde + POR_PAG, total))} de ${miles(total)}` : '';
-  pintarPaginacion(total);
+  $('pagInfo').textContent = total && !calcReq ? `${miles(desde + 1)}–${miles(Math.min(desde + POR_PAG, total))} de ${miles(total)}` : '';
+  if(calcReq) $('pagNums').innerHTML = ''; else pintarPaginacion(total);
   // Tres columnas: quién y dónde (el expediente en negrita, el nombre, y en una línea chica el lugar y «Ver en el mapa»); el
   // resultado con su marca y desde cuándo posee (y, para el administrador en la web, los siete requisitos); el próximo paso.
   // La columna «Requisitos», con sus siete botones arriba: el administrador en la web, con el interruptor prendido.
@@ -7038,16 +7068,18 @@ async function pintarTiene(){
 }
 // Lo del disco cambia cuando termina de abrir lo guardado (35.007 registros: segundos) y mientras se mira o se leen los
 // documentos: la lista vuelve a pedir lo que tiene cada expediente sola, enseguida al abrir y después cada 3 segundos como
-// mucho (con 35.007 expedientes, cada pedido recorre todo lo mirado).
+// mucho (con 35.007 expedientes, cada pedido recorre todo lo mirado). La firma dice si lo del disco cambió: lo mirado, lo
+// guardado (los documentos) y lo leído con IA en el piloto (cuántos pedidos y cuánto se pagó: no cuenta como guardado). Se
+// anota siempre, también desde otra pantalla: con ella los requisitos saben si lo recordado sigue al día (prepararReq).
 const TIENE_T = { firma: '', espera: null };
 window.addEventListener('pierri-disco', e => {
   const f = e.detail;
   if(!f || !puedeDocsFicha() || !['listo', 'trabajando', 'pausando'].includes(f.estado) || !f.mirados) return;
-  const firma = f.mirados + ':' + f.cambios, primera = !TIENE_T.firma;
+  const pil = f.piloto || {}, firma = f.mirados + ':' + f.cambios + ':' + ((pil.pedidos && pil.pedidos.hechos) || 0) + ':' + (pil.gastado || 0), primera = !TIENE_T.firma;
   if(firma === TIENE_T.firma) return;
   TIENE_T.firma = firma;
   if(TIENE_T.espera) return;
-  TIENE_T.espera = setTimeout(() => { TIENE_T.espera = null; if(vistaActual() === 'expedientes'){ pintarTiene(); pintarReqFilas(); refrescarReq(); } }, primera ? 0 : 3000);
+  TIENE_T.espera = setTimeout(() => { TIENE_T.espera = null; const v = vistaActual(); if(v === 'expedientes' || v === 'mapa'){ pintarTiene(); pintarReqFilas(); refrescarReq(); } }, primera ? 0 : 3000);
 });
 // ───────────── Los requisitos en la lista (solo el administrador, en la web) ─────────────
 // En cada fila, siete cuadraditos: el estado de cada requisito de la pestaña Requisitos, con la MISMA cuenta
@@ -7065,8 +7097,13 @@ $('btnReqCol').addEventListener('click', () => {
   try{ localStorage.setItem('pierri_col_requisitos', REQ_COL.si ? '1' : '0'); }catch(e){}
   pintarTabla();
 });
-var REQ_T = { e: new WeakMap(), tarea: 0, filas: 0, listo: null, calculando: null, otra: false, cambio: false };
+var REQ_T = { e: new WeakMap(), tarea: 0, filas: 0, listo: null, disco: '', calculando: null, otra: false, cambio: false };
 function filtroReq(){ return puedeDocsFicha() ? $('fReq').value : ''; }
+/**
+ * ¿Lo que se ve con un filtro de requisitos puesto quedó viejo? Sí si lo del disco cambió desde la última cuenta y nadie la
+ * está rehaciendo (ni hay un aviso por llegar): al volver a la pantalla se arma de nuevo (ir).
+ */
+function reqViejo(){ return !!REQ_T && !REQ_T.calculando && hayFiltroReq() && (REQ_T.listo !== registros || (REQ_T.disco !== TIENE_T.firma && !TIENE_T.espera)); }
 /** ¿Hay puesto algo que necesita los estados de todos? El filtro «Requisitos» de «Filtros» o un filtro rápido. */
 function hayFiltroReq(){ return !!filtroReq() || rapidosReq().length > 0; }
 const clavesReq = (r, x) => { const d = r.derivado; return [x, d, (d.geo || {}).catastro, d.inscripcion, d.dominio_disco, d.emplazado, d.revision, d.elegibilidad, CRITERIO, certeza(r)]; };
@@ -7134,6 +7171,8 @@ const pausaReq = () => new Promise(ok => setTimeout(ok, 0));
 /** Los estados de todos, de a partes y con pausas: true si terminó (si cambiaron los registros o empezó otra, false). */
 async function calcularReq(){
   const yo = ++REQ_T.tarea, regs = registros, LOTE = 250;   // de a 250: lo del disco de cada parte, en menos de 50 ms
+  // Con qué estado del disco se empieza a contar: si cambia mientras tanto, la próxima vez se vuelve a contar (prepararReq).
+  const disco = TIENE_T.firma;
   for(let i = 0; i < regs.length; i += LOTE){
     const lote = regs.slice(i, i + LOTE);
     let xs = {};
@@ -7147,7 +7186,7 @@ async function calcularReq(){
     await pausaReq();
     if(yo !== REQ_T.tarea || regs !== registros) return false;
   }
-  REQ_T.listo = regs;
+  REQ_T.listo = regs; REQ_T.disco = disco;
   return true;
 }
 /** Una cuenta por vez; si piden otra mientras tanto, se hace una más al terminar. Al terminar, si algo cambió, se dibuja. */
@@ -7163,9 +7202,18 @@ function correrReq(){
     if(otra || (!ok && hayFiltroReq() && REQ_T.listo !== registros)) correrReq();
   }, () => { REQ_T.calculando = null; });
 }
-/** Con un filtro puesto: la primera vez, la cuenta entera (la lista dice «calculando…»); después, solo si algo cambió. */
-function prepararReq(){ if(REQ_T.listo !== registros || !reqAlDia()) correrReq(); }
-/** Lo del disco cambió (lo mirado, los documentos): con un filtro puesto, se vuelve a contar (solo lo que cambió) sin «calculando…». */
+/**
+ * Con un filtro puesto: la primera vez, la cuenta entera (la lista dice «calculando…»); después, solo si algo cambió.
+ * También lo del disco: si cambió desde la última cuenta mientras no se miraba la lista con un filtro puesto (se leyeron
+ * los documentos, corrió el piloto con IA), lo recordado ya no sirve para filtrar: se cuenta de nuevo, con «calculando…»
+ * (lo que no cambió solo se compara). Con una pasada en marcha, no: el aviso del disco la pone al día cada 3 segundos
+ * (refrescarReq); y si ya hay una cuenta andando, se hace una más al terminar.
+ */
+function prepararReq(){
+  if(REQ_T.listo === registros && REQ_T.disco !== TIENE_T.firma && !TIENE_T.espera){ if(REQ_T.calculando) REQ_T.otra = true; else REQ_T.listo = null; }
+  if(REQ_T.listo !== registros || !reqAlDia()) correrReq();
+}
+/** Lo del disco cambió (lo mirado, los documentos, el piloto): con un filtro puesto, se vuelve a contar (solo lo que cambió) sin «calculando…». */
 function refrescarReq(){ if(hayFiltroReq() && REQ_T.listo === registros) correrReq(); }
 function pasaReq(r, v){ const est = reqDe(r); return !!est && (v === 'REVISAR' ? est.includes('a_revisar') : est.every((e, i) => !i || e === 'sin_dato')); }
 // ───────────── Los filtros rápidos por requisito (arriba de su columna; solo el administrador, en la web) ─────────────
@@ -7201,7 +7249,7 @@ function pasaRapidos(r, l){
 }
 /** La leyenda de los cuadraditos (al pie de la lista y en el «?» de la ficha): una muestra de cada estado. */
 const LEY_REQ = [['casa', 'a_favor', false, 'a favor, leído del expediente'], ['reloj', 'a_favor', true, 'a favor' + DE_PLANILLA], ['casa', 'a_revisar', false, 'a revisar'],
-  ['casa', 'con_datos', false, 'con datos, sin juzgar'], ['casa', 'sin_dato', false, 'sin dato']];
+  ['reloj', 'a_revisar', true, 'a revisar' + DE_PLANILLA], ['casa', 'con_datos', false, 'con datos, sin juzgar'], ['casa', 'sin_dato', false, 'sin dato']];
 const leyendaReq = mayus => LEY_REQ.map(([ic, e, pl, t]) => `<span><i class="rq-pt rq-${e}${pl ? ' rq-pl' : ''}" aria-hidden="true">${ico(ic)}${marcaReq(e)}</i>${mayus ? mayus1(t) : t}</span>`).join('');
 /**
  * Lo de arriba a la derecha de la lista: el chip «Con algo para revisar» (el mismo filtro que el desplegable de «Filtros»),
@@ -9207,7 +9255,9 @@ function pintarMapa(){
     + (registros.some(deLaPlanilla) ? ` (${plural(nEst, 'estimado', 'estimados')} con la planilla)` : '')
     + (nFuera ? ` · <span title="documentos que van con la estimación de su expediente: su expediente ya está en las cifras del Resumen">${plural(nFuera, 'no se cuenta', 'no se cuentan')}</span>` : '')
     + ` · <b>${miles(nMapa)} en el mapa</b>` + (nSin ? ` · <span title="sin parcela de Catastro: no se ${nSin === 1 ? 'dibuja' : 'dibujan'}">${miles(nSin)} sin parcela</span>, ${nSin === 1 ? 'cuenta' : 'cuentan'} en «Por lugar»` : '');
-  $('expKml').lastElementChild.textContent = `Bajar para Google Maps (${miles(nMapa)})`; $('expKml').disabled = !nMapa;
+  // Mientras se cuentan los requisitos de todos (un filtro de requisitos recién puesto), el mapa tampoco da cifras.
+  if(calculandoReq) $('subMapa').innerHTML = '<b>calculando…</b>';
+  $('expKml').lastElementChild.textContent = calculandoReq ? 'Bajar para Google Maps' : `Bajar para Google Maps (${miles(nMapa)})`; $('expKml').disabled = !nMapa || calculandoReq;
   programarVisibleMG();
   // Qué se ve: el expediente de «Ver en el mapa»; lo que se estaba viendo (al volver de una ficha); el lugar elegido; si
   // solo cambió un botón de Resultado o de Próximo paso, lo mismo con esos filtros; si no, la provincia.

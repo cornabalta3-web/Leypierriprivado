@@ -39,8 +39,12 @@
  *     al recargar y desde un enlace («calculando…» la primera vez), lo inválido ignorado; cambiar un filtro reemplaza la
  *     entrada del historial; el foco sigue en el botón; Tab, Enter y Espacio; el chip «Con algo para revisar»
  *     sincronizado con el desplegable y con req=; el interruptor apagado esconde botones y cuadraditos y los filtros
- *     siguen; el Excel, el KML y la hoja impresa bajan lo filtrado; la leyenda al pie y la del «?» de la ficha; en el
- *     teléfono, los botones en una fila a todo el ancho, de 44 px de alto; a 1024, 800 y 680, encima de sus columnas;
+ *     siguen; el Excel, el KML y la hoja impresa bajan lo filtrado; la leyenda al pie y la del «?» de la ficha (seis muestras); en el
+ *     teléfono, los botones en una fila a todo el ancho, de 44 px de alto; en diez anchos del medio (de 1100 a 601),
+ *     encima de sus columnas y con lugar para «Expediente» (hasta 1000 px, cada fila en dos renglones);
+ *     mientras cuenta los estados de todos, «calculando…» y ninguna cifra ni nada para bajar, tampoco con un segundo toque
+ *     en el medio; con una ficha abierta, el filtro queda en la dirección; y lo del disco que cambia con la lista afuera
+ *     (se leyeron los documentos, corrió el piloto): al volver con el filtro puesto, la lista se cuenta de nuevo;
  *   - el dominio de la resolución leída en el disco (disco-8), en lo estimado: en «Datos», la cuenta (la planilla no la
  *     trae), la matrícula con el titular registral y la afectación, con «disco de SIPO, resolución, pág. N»; en
  *     Requisitos, la afectación como dato neutro en «Características del inmueble» y arriba «Titular registral: …
@@ -374,19 +378,43 @@ async function main() {
       await pg.click('[data-disco-modo="todo"]'); await pg.click('[data-disco-vel="despacio"]');
       await pg.click('#btnDiscoCorrer');
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.total > 0 && f.hechos === f.total; }, null, 300000);
+      // 2a. Lo del disco cambia mientras la lista no se mira (se leen los documentos; corre el piloto): un filtro de requisitos
+      // que quedó puesto no se queda con los estados de antes. Sin los documentos, nadie tiene la causa lícita a favor; leídos,
+      // A (su boleto). Se vuelve por el menú, sin recargar (recargando siempre anduvo), pasado el aviso del disco (3 s).
+      const aLaLista = async () => { await pg.click('nav a.item[data-vista="expedientes"]'); await pg.waitForTimeout(500); await sinCalcular(pg); await pg.waitForTimeout(300); };
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=CAUSA_LICITA:F'; }); await pg.waitForTimeout(500); await sinCalcular(pg);
+      const d0 = await listaReq(pg);
+      await pg.click('nav a.item[data-vista="cargar"]'); await pg.waitForTimeout(500);
       await pg.click('[data-docs-modo="todo"]');
       await pg.click('#btnDocsCorrer');
-      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !f.que && f.documentos.hechos === f.documentos.total; }, null, 300000);
+      await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && !f.que && f.documentos.total > 0 && f.documentos.hechos === f.documentos.total; }, null, 300000);
+      await pg.waitForTimeout(4500);
+      await aLaLista();
+      const d1 = await listaReq(pg); await pg.waitForTimeout(3500); const d1b = await listaReq(pg);
+      control('lo del disco cambió con la lista afuera (se leyeron los documentos) y el filtro rápido «Causa lícita: a favor» seguía puesto: al volver trae A (su boleto) y no se queda con los estados de antes (ninguno); sigue igual unos segundos después',
+        d0.filas.length === 0 && d0.n === '0 expedientes' && d1.filas.join() === A && d1.n === '1 expediente' && d1b.filas.join() === A && !d1.calc && /rq=CAUSA_LICITA:F/.test(d1.hash), JSON.stringify([d0.filas, d1.filas, d1.n, d1b.filas, d1.hash]));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(300);
+      await pg.evaluate(() => { location.hash = '#cargar'; }); await pg.waitForTimeout(300);
       await pg.evaluate(m => window.PIERRI_WEB.api('/api/web/instrucciones', { method: 'POST', body: JSON.stringify({ prompt_sistema: m + ' Leés una resolución y devolvés JSON. ' + 'Instrucción de relleno. '.repeat(30), prompt_usuario: 'Leé la resolución y contestá con el JSON.' }) }), MARCA);
       await pg.evaluate(() => window.PIERRI_WEB.api('/api/config', { method: 'POST', body: JSON.stringify({ key: 'sk-ant-clave-de-prueba' }) }));
       await esperar(pg, () => { const p = window.PIERRI_WEB.disco.foto().piloto; return p && p.listo && p.conClave; }, null, 60000);
       const muestra = await pg.evaluate(() => window.PIERRI_WEB.disco.pilotoMuestra());
       control('el piloto toma la resolución de A como «de control» (la única de la muestra)', muestra.length === 1 && muestra[0].clase === 'control' && muestra[0].expediente === A, JSON.stringify(muestra.map(x => [x.clase, x.expediente, x.enviar])));
+      // 2b. Lo mismo con lo leído con IA: «Otros inmuebles: a revisar» antes del piloto (solo C) y después (A y C).
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=OTROS_INMUEBLES:R'; }); await pg.waitForTimeout(500); await sinCalcular(pg);
+      const i0 = await listaReq(pg);
+      await pg.click('nav a.item[data-vista="cargar"]'); await pg.waitForTimeout(500);
       await pg.click('#btnIACorrer');
       await pg.waitForSelector('#iaDialogo:not(.oculto)', { timeout: 30000 });
       await pg.click('#btnIALeer');
       await esperar(pg, () => { const p = window.PIERRI_WEB.disco.foto().piloto; return p && !p.corriendo && p.hechos >= 1; }, null, 120000);
       control('el piloto leyó A con Haiku y con Sonnet (para comparar), con la API falsa', API.pedidos === 2, `${API.pedidos} pedidos`);
+      await pg.waitForTimeout(4500);
+      await aLaLista();
+      const i1 = await listaReq(pg); await pg.waitForTimeout(3500); const i1b = await listaReq(pg);
+      control('lo mismo con lo leído con IA (corrió el piloto con la lista afuera): «Otros inmuebles: a revisar» pasa de C a A y C al volver, sin recargar',
+        i0.filas.join() === C && i1.filas.slice().sort().join() === [A, C].join() && i1.n === '2 expedientes' && i1b.filas.slice().sort().join() === [A, C].join() && !i1.calc, JSON.stringify([i0.filas, i1.filas, i1b.filas]));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(300);
 
       // 3. A: las tres pestañas, los tres estados y cada fuente con su rótulo y su página.
       await abrirFicha(pg, A);
@@ -575,6 +603,8 @@ async function main() {
       for (let k = 0; k < 3 && await pg.$('#filas tr.det') && await pg.$('#btnVolver:not(.oculto)'); k++) { await pg.click('#btnVolver'); await pg.waitForTimeout(300); }
       await pg.fill('#buscar', ''); await pg.waitForTimeout(400);
       await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(400);
+      // (Recargando: la primera vez que se pone un filtro de requisitos es cuando cuenta los de todos, con «calculando…».)
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#resumen'); await pg.waitForTimeout(600);
       await pg.evaluate(() => { window.__subT = []; new MutationObserver(() => window.__subT.push(document.getElementById('subTabla').textContent)).observe(document.getElementById('subTabla'), { childList: true, subtree: true, characterData: true }); });
       await pg.evaluate(() => { location.hash = '#expedientes?req=REVISAR'; });
       await pg.waitForTimeout(200); await sinCalcular(pg);
@@ -586,7 +616,7 @@ async function main() {
       await pg.waitForTimeout(300); await sinCalcular(pg);
       const fS2 = await listaReq(pg);
       control('«Sin datos de requisitos»: los que no tienen nada más que la antigüedad (D, E y F), y la dirección lo dice', fS2.filas.slice().sort().join() === [Dx, E5, F6].join() && fS2.n === '3 expedientes' && /req=SIN_DATOS/.test(fS2.hash) && fS2.et.includes('Requisitos: sin datos de requisitos'), JSON.stringify(fS2));
-      await ingresar(pg, USUARIO, CLAVE, '#expedientes?req=SIN_DATOS');
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#expedientes?req=SIN_DATOS');
       await esperar(pg, () => document.querySelectorAll('#filas tr.fila, #filas tr.fila-calc').length > 0, null, 60000); await sinCalcular(pg);
       await esperar(pg, () => document.querySelectorAll('#filas tr.fila').length === 3, null, 30000).catch(() => {});
       const fRec = await listaReq(pg);
@@ -645,8 +675,8 @@ async function main() {
           && b.title === `${NOMBRES[i]}. Tocar: solo los que lo tienen a favor` && b.aria === b.title), JSON.stringify(Q.b.map(b => [b.k, b.ico, b.title])));
       control('a 1360 px: cada botón queda encima de su columna (del centro del botón al de su cuadradito, 1 px o menos, en todas las filas); los cuadraditos, de 30 px en columnas de 34 con 4 de separación; los botones, de 34 por 40, en una fila',
         Q.desvio != null && Q.desvio <= 1 && Q.tam === Array(7).fill('30x30').join() && Q.paso === 38 && Q.b.every(b => b.w === 34 && b.h === 40 && b.y === Q.b[0].y), JSON.stringify({ desvio: Q.desvio, tam: Q.tam, paso: Q.paso, b: Q.b.map(b => [b.w, b.h]) }));
-      control('al pie de la lista, la leyenda de los cuadraditos, con una muestra de cada uno: a favor leído, a favor de la planilla (punteado), a revisar, con datos y sin dato',
-        Q.ley.ve && Q.ley.txt.join('|') === 'a favor, leído del expediente|a favor, de la planilla (estimado)|a revisar|con datos, sin juzgar|sin dato' && Q.ley.muestras === 5 && Q.ley.pl === 1, JSON.stringify(Q.ley));
+      control('al pie de la lista, la leyenda de los cuadraditos, con una muestra de cada uno de los que se dibujan: a favor leído, a favor de la planilla (punteado), a revisar, a revisar de la planilla (punteado, dorado), con datos y sin dato',
+        Q.ley.ve && Q.ley.txt.join('|') === 'a favor, leído del expediente|a favor, de la planilla (estimado)|a revisar|a revisar, de la planilla (estimado)|con datos, sin juzgar|sin dato' && Q.ley.muestras === 6 && Q.ley.pl === 2, JSON.stringify(Q.ley));
       // El ciclo de cuatro toques, en la Antigüedad.
       const tocar = async k => { await pg.click(`#rqRapidos button[data-rq="${k}"]`); await pg.waitForTimeout(250); await sinCalcular(pg); await pg.waitForTimeout(150); return { q: await rapidos(pg), l: await listaReq(pg) }; };
       const ciclo = [];
@@ -740,6 +770,26 @@ async function main() {
         rec.l.filas.join() === B && rec.q.b.map(b => b.f).join('|') === 'R||R||||' && rec.q.b[0].marca === '!' && rec.l.rq.map(x => x.t).join('|') === 'Antigüedad: a revisar|Pública y pacífica: a revisar' && /[?&]rq=ANTIGUEDAD:R,PUBLICA_PACIFICA_CONTINUA:R($|&)/.test(rec.l.hash),
         JSON.stringify([rec.l.filas, rec.l.rq, rec.l.hash]));
       await pg.click('#fLimpiar'); await pg.waitForTimeout(400);
+      // Mientras cuenta (la primera vez, con los estados de todos sin calcular): «calculando…» y ninguna cifra ni nada para
+      // bajar, tampoco si en el medio se toca otro botón (se ponen dos o tres seguidos): la lista no se arma con los que ya
+      // están contados (con 35.007, el Excel salía con 2.211 filas de 11.630 y sin aviso). Se demora la cuenta a propósito.
+      await pg.evaluate(() => { location.hash = '#resumen'; }); await pg.waitForTimeout(300);
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, '#resumen'); await pg.waitForTimeout(600);
+      await pg.evaluate(() => { const d = window.PIERRI_WEB.disco, o = d.requisitos; window.__reqOrig = o; d.requisitos = async (...a) => { await new Promise(r => setTimeout(r, 1500)); return o.apply(d, a); }; });
+      const calcEstado = () => pg.evaluate(() => ({ n: document.querySelector('#subTabla .lt-n').textContent, mir: document.getElementById('mirTotal').textContent, pag: document.getElementById('pagInfo').textContent,
+        pagN: document.getElementById('pagNums').children.length, excel: document.getElementById('expCsv').textContent.trim(), excelDis: document.getElementById('expCsv').disabled, impDis: document.getElementById('expImprimir').disabled,
+        filas: document.querySelectorAll('#filas tr.fila').length, calc: !!document.querySelector('#filas tr.fila-calc'), vacio: !document.getElementById('vacio').classList.contains('oculto'), botones: document.querySelectorAll('#rqRapidos button').length }));
+      await pg.evaluate(() => { location.hash = '#expedientes?rq=ANTIGUEDAD:F'; }); await pg.waitForTimeout(350);
+      const kc1 = await calcEstado();
+      await pg.click('#rqRapidos button[data-rq="CAUSA_LICITA"]'); await pg.waitForTimeout(250);
+      const kc2 = await calcEstado();
+      await sinCalcular(pg); await pg.waitForTimeout(300);
+      const kc3 = await calcEstado(), kc3l = await listaReq(pg);
+      await pg.evaluate(() => { window.PIERRI_WEB.disco.requisitos = window.__reqOrig; });
+      const SIN_CIFRAS = k => k.n === 'calculando…' && k.mir === 'calculando…' && k.pag === '' && k.pagN === 0 && k.excel === 'Bajar en Excel' && k.excelDis && k.impDis && k.filas === 0 && k.calc && !k.vacio && k.botones === 7;
+      control('mientras cuenta los estados de todos (la primera vez): «calculando…» en la cifra grande y en «Mirando:», sin paginación, sin cifra en «Bajar en Excel» (apagado, igual que «Imprimir la lista»), sin filas ni «Nada coincide»; los botones siguen ahí; también después de un segundo toque en el medio; y al terminar, todo con la cifra de verdad (A) y el Excel prendido',
+        SIN_CIFRAS(kc1) && SIN_CIFRAS(kc2) && kc3.n === '1 expediente' && kc3.mir === '1 expediente' && kc3.excel === 'Bajar en Excel (1)' && !kc3.excelDis && !kc3.impDis && kc3l.filas.join() === A && kc3l.rq.length === 2, JSON.stringify([kc1, kc2, kc3, kc3l.filas]));
+      await pg.click('#fLimpiar'); await pg.waitForTimeout(400);
       // Cambiar un filtro rápido reemplaza la entrada del historial: el «atrás» vuelve a la pantalla anterior, no al filtro anterior.
       await pg.click('nav a.item[data-vista="resumen"]'); await pg.waitForTimeout(500);
       await pg.click('nav a.item[data-vista="expedientes"]'); await pg.waitForTimeout(500); await sinPend(pg, 6);
@@ -753,6 +803,24 @@ async function main() {
         h1 === h0 && /[?&]rq=URBANO_EDIFICADO:R,OTROS_INMUEBLES:F($|&)/.test(hx.l.hash) && atras.resumen && !atras.lista && atras.hash === '#resumen', JSON.stringify({ h0, h1, hash: hx.l.hash, atras }));
       await pg.evaluate(() => { location.hash = '#expedientes'; }); await pg.waitForTimeout(400);
       if (await pg.$('#gfOtros:not(.oculto) #fLimpiar')) { await pg.click('#fLimpiar'); await pg.waitForTimeout(300); }
+      // Con una ficha abierta, tocar un filtro la cierra: la dirección tiene que llevar el filtro igual (quedaba en «#expedientes»
+      // y al recargar o pasar el enlace se perdía). Lo mismo con el botón de Resultado, que ya pasaba.
+      await sinPend(pg, 6);
+      const conFicha = async clic => { await pg.click('#filas tr.fila .nro >> nth=1'); await pg.waitForSelector('#filas tr.det'); await pg.waitForTimeout(400);
+        const antes = await pg.evaluate(() => ({ hash: location.hash, ficha: !!document.querySelector('#filas tr.det') }));
+        await clic(); await pg.waitForTimeout(1200); await sinCalcular(pg);
+        return { antes, despues: await pg.evaluate(() => ({ hash: location.hash, ficha: !!document.querySelector('#filas tr.det'), n: document.querySelector('#subTabla .lt-n').textContent })) }; };
+      const cf1 = await conFicha(() => pg.click('#rqRapidos button[data-rq="ANTIGUEDAD"]'));
+      await pg.reload(); await ingresar(pg, USUARIO, CLAVE, cf1.despues.hash);
+      await esperar(pg, () => document.querySelectorAll('#filas tr.fila, #filas tr.fila-calc').length > 0, null, 60000); await sinCalcular(pg);
+      await esperar(pg, () => document.querySelectorAll('#filas tr.fila').length === 2, null, 30000).catch(() => {});
+      const cf1r = { l: await listaReq(pg), q: await rapidos(pg) };
+      if (await pg.$('#gfOtros:not(.oculto) #fLimpiar')) { await pg.click('#fLimpiar'); await pg.waitForTimeout(300); }
+      const cf2 = await conFicha(() => pg.click('#filtros .chips-res .chip[data-f="ELEGIBLE"]'));
+      if (await pg.$('#gfOtros:not(.oculto) #fLimpiar')) { await pg.click('#fLimpiar'); await pg.waitForTimeout(300); }
+      control('con una ficha abierta, tocar un filtro rápido (o el botón de Resultado) cierra la ficha y la dirección lleva el filtro (rq= o res=): al recargar con ese enlace vuelve (Antigüedad a favor: A y F)',
+        cf1.antes.ficha && !cf1.despues.ficha && /[?&]rq=ANTIGUEDAD:F($|&)/.test(cf1.despues.hash) && cf1.despues.n === '2 expedientes' && cf1r.l.filas.slice().sort().join() === [A, F6].join() && cf1r.q.b[0].f === 'F'
+        && cf2.antes.ficha && !cf2.despues.ficha && /[?&]res=ELEGIBLE($|&)/.test(cf2.despues.hash), JSON.stringify({ cf1, cf1r: cf1r.l.filas, cf2 }));
       // El interruptor apagado: ni botones ni cuadraditos (ni la leyenda); los filtros puestos siguen filtrando y sus etiquetas siguen a la vista.
       await sinPend(pg, 6);
       await tocar('ANTIGUEDAD');
@@ -821,8 +889,8 @@ async function main() {
         const c = e.getBoundingClientRect();
         return { txt: [...g.querySelectorAll(':scope > span')].map(x => [...x.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()), muestras: g.querySelectorAll('.rq-pt').length, pl: g.querySelectorAll('.rq-pt.rq-pl').length,
           tam: [...g.querySelectorAll('.rq-pt')].map(x => Math.round(x.getBoundingClientRect().width)).join(), adentro: c.height > 0 && [...g.querySelectorAll('.rq-pt, .rq-mk')].every(x => { const b = x.getBoundingClientRect(); return b.left >= c.left && b.right <= c.right; }) }; });
-      control('la leyenda del «?» de la ficha muestra los mismos cinco cuadraditos que la del pie de la lista (a favor leído, a favor de la planilla punteado, a revisar, con datos y sin dato), chicos y adentro de su caja',
-        leyF && leyF.txt.join('|') === 'A favor, leído del expediente|A favor, de la planilla (estimado)|A revisar|Con datos, sin juzgar|Sin dato' && leyF.muestras === 5 && leyF.pl === 1 && leyF.tam === Array(5).fill(24).join() && leyF.adentro, JSON.stringify(leyF));
+      control('la leyenda del «?» de la ficha muestra los mismos seis cuadraditos que la del pie de la lista (a favor leído, a favor de la planilla punteado, a revisar, a revisar de la planilla punteado, con datos y sin dato), chicos y adentro de su caja',
+        leyF && leyF.txt.join('|') === 'A favor, leído del expediente|A favor, de la planilla (estimado)|A revisar|A revisar, de la planilla (estimado)|Con datos, sin juzgar|Sin dato' && leyF.muestras === 6 && leyF.pl === 2 && leyF.tam === Array(6).fill(24).join() && leyF.adentro, JSON.stringify(leyF));
       await captura(pg, 'ficha_leyenda_1360x900_claro');
       await pg.click('#filas tr.det .fi-ley-b'); await pg.waitForTimeout(250);
       const chipsPl = [];
@@ -883,15 +951,24 @@ async function main() {
           JSON.stringify({ filas: d2.l.filas, b: d2.q.b.map(b => [b.f, b.fondo]), e2, n: d3.q.b[5] }));
         await pg.click('#fLimpiar'); await pg.waitForTimeout(350);
       }
-      // En el medio (una tableta, o la ventana angosta): los botones siguen encima de su columna y la página no se corre de costado.
+      // En el medio (una tableta, o la ventana angosta): los botones siguen encima de su columna, la página no se corre de
+      // costado y «Expediente» tiene lugar: hasta 1000 px (con el menú lateral a la vista no entran tres columnas más la de
+      // los requisitos) cada fila va en dos renglones —quién y dónde junto al resultado, y abajo los siete cuadraditos— y arriba
+      // quedan solo los botones; desde 1001, las tres columnas.
       const medio = [];
-      for (const ancho of [1024, 800, 680]) {
+      for (const ancho of [1100, 1024, 1001, 1000, 900, 800, 768, 721, 680, 601]) {
         await pg.setViewportSize({ width: ancho, height: 900 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(300); await sinPend(pg, 6);
         const q = await rapidos(pg);
-        medio.push({ ancho, desvio: q.desvio, tam: q.tam, ve: q.ve, b: q.b.map(b => b.w + 'x' + b.h).join(), fila: q.b.every(b => b.y === q.b[0].y), corrido: await corrido(pg) });
+        const g = await pg.evaluate(() => { const tr = document.querySelector('#filas tr.fila'), e = tr.querySelector('td.exp').getBoundingClientRect();
+          return { exp: Math.round(e.width), alto: Math.round(tr.getBoundingClientRect().height), disp: getComputedStyle(tr).display,
+            cortadas: [...document.querySelectorAll('#filas td.exp, #filas td.res, #filas td.req')].filter(td => td.scrollWidth > td.clientWidth + 1).length,
+            nombres: [...document.querySelectorAll('#filas .fila-nombre')].every(n => n.getBoundingClientRect().height < 80) }; });
+        medio.push({ ancho, desvio: q.desvio, tam: q.tam, ve: q.ve, b: q.b.map(b => b.w + 'x' + b.h).join(), fila: q.b.every(b => b.y === q.b[0].y), corrido: await corrido(pg), g });
       }
-      control('a 1024, 800 y 680 px: los siete botones siguen en una fila, cada uno encima de su columna (1 px o menos), con los cuadraditos de 30 px, y la página no se corre de costado',
+      control('a 1100, 1024, 1001, 1000, 900, 800, 768, 721, 680 y 601 px: los siete botones siguen en una fila, cada uno encima de su columna (1 px o menos), con los cuadraditos de 30 px, y la página no se corre de costado',
         medio.every(m => m.ve && m.desvio != null && m.desvio <= 1 && m.tam === Array(7).fill('30x30').join() && m.b === Array(7).fill('34x40').join() && m.fila && m.corrido <= 0), JSON.stringify(medio));
+      control('en el medio «Expediente» tiene lugar (190 px o más a cualquier ancho; antes quedaba en 50 a 800 px y en 28 a 768, con el nombre partido en letras), ninguna celda queda cortada, los nombres no pasan de dos o tres renglones y cada fila mide menos de 200 px; hasta 1000 px, en dos renglones; desde 1001, en tres columnas',
+        medio.every(m => m.g.exp >= 190 && m.g.cortadas === 0 && m.g.nombres && m.g.alto < 200 && m.g.disp === (m.ancho <= 1000 ? 'grid' : 'table-row')), JSON.stringify(medio.map(m => [m.ancho, m.g])));
       await pg.setViewportSize({ width: 1360, height: 950 }); await pg.emulateMedia({ colorScheme: 'light' }); await pg.waitForTimeout(200);
 
       // 8c. F con su resolución cargada en PDF: el resultado deja de ser estimado (la certeza pasa a «leído») y el cuadradito y
