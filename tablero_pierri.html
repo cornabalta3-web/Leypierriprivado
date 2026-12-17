@@ -789,6 +789,11 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #mirTotal{font-size:14px;font-weight:800;color:var(--texto)}
 #v-expedientes button.chip.etiqueta-f,#v-expedientes button.chip.etiqueta-f.on{border-style:solid;border-color:var(--linea2);background:var(--blanco);color:var(--texto);font-weight:600}
 #v-expedientes button.chip.etiqueta-f:hover{border-color:var(--texto3)}
+/* Las de los filtros rápidos por requisito, del color de su estado: a favor, a revisar, falta. */
+#v-expedientes button.chip.etiqueta-f.on.et-rq-F{background:var(--eleg-tinte);color:var(--eleg-texto);border-color:var(--eleg-texto)}
+#v-expedientes button.chip.etiqueta-f.on.et-rq-R{background:var(--borde-tinte);color:var(--borde-texto);border-color:var(--borde-texto)}
+#v-expedientes button.chip.etiqueta-f.on.et-rq-N{border-style:dashed;border-color:var(--texto2)}
+#v-expedientes button.chip.etiqueta-f.on:is(.et-rq-F,.et-rq-R) .x{color:inherit}
 #v-expedientes button.chip.etiqueta-f .x{margin-left:2px;color:var(--texto2);font-size:15px;line-height:1}
 #fLimpiar{padding:6px 4px}
 /* Lo plegado: tres recuadros separados, uno al lado del otro (Lugar · Próximo paso · Resolución y Registro); en lo
@@ -822,8 +827,28 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
 #v-lista>.bajada .ordenar select{font-size:13px;padding:6px 8px;max-width:min(300px,100%)}
 #v-lista table{table-layout:fixed}
 #v-lista th.c-exp{width:60%} #v-lista th.c-res{width:40%}
-#v-lista table.con-req th.c-exp{width:46%} #v-lista table.con-req th.c-res{width:32%} #v-lista th.c-req{width:22%;text-align:right}
+/* Con los requisitos: su columna es fija (siete de 34 px con 4 px de separación, y el relleno de la celda), para que los
+   siete botones del encabezado queden justo encima de los siete cuadraditos de cada fila. */
+#v-lista table.con-req th.c-exp{width:auto} #v-lista table.con-req th.c-res{width:30%} #v-lista th.c-req{width:290px;text-align:right;cursor:default}
+#v-lista table.con-req thead th{vertical-align:middle}
 #v-lista table:not(.con-req) th.c-req{display:none}
+/* «Con algo para revisar», al lado del interruptor: prende y apaga el filtro «Requisitos» de «Filtros». */
+#btnReqRev{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:999px;border:1px solid var(--linea2);background:var(--blanco);color:var(--texto);font:600 12.5px/1 var(--letra);cursor:pointer;box-shadow:none}
+#btnReqRev:hover{background:var(--suave);border-color:var(--texto3)}
+#btnReqRev:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+#btnReqRev[aria-pressed="true"]{background:var(--borde-tinte);color:var(--borde-texto);border-color:var(--borde-texto)}
+/* Los filtros rápidos: siete botones en el encabezado, con la misma grilla que los cuadraditos. Cada toque avanza: a favor
+   (celeste, tilde), a revisar (dorado, «!»), falta (gris punteado, marca hueca) y sin filtro. */
+#rqRapidos,#v-lista .rq-pts{display:grid;grid-template-columns:repeat(7,34px);gap:4px;justify-content:end}
+#rqRapidos .rq-fb{position:relative;display:grid;place-items:center;width:34px;height:40px;min-height:0;padding:0;border:1px solid var(--linea2);border-radius:9px;background:var(--blanco);color:var(--texto2);cursor:pointer;box-shadow:none}
+#rqRapidos .rq-fb:hover{background:var(--suave);color:var(--texto);border-color:var(--texto3)}
+#rqRapidos .rq-fb:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+#rqRapidos .rq-fb>svg.ico{vertical-align:0}
+#rqRapidos .rq-fb[data-f="F"]{background:var(--eleg-tinte);color:var(--eleg-texto);border-color:var(--eleg-texto)}
+#rqRapidos .rq-fb[data-f="R"]{background:var(--borde-tinte);color:var(--borde-texto);border-color:var(--borde-texto)}
+#rqRapidos .rq-fb[data-f="N"]{background:color-mix(in srgb,var(--texto2) 14%,transparent);color:var(--texto);border-color:var(--texto2);border-style:dashed}
+#rqRapidos .rq-fb[data-f="F"]>.rq-mk{background:var(--eleg-texto)} #rqRapidos .rq-fb[data-f="R"]>.rq-mk{background:var(--borde-texto)}
+#rqRapidos .rq-fb[data-f="N"]>.rq-mk{background:var(--blanco);border-color:var(--texto2)}
 /* El interruptor «Requisitos», chico, arriba a la derecha de la lista: muestra u oculta la columna en todas las filas. */
 #btnReqCol{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 11px 4px 7px;border-radius:999px;border:1px solid var(--linea2);background:var(--blanco);color:var(--texto2);font:600 12.5px/1 var(--letra);cursor:pointer;box-shadow:none}
 #btnReqCol:hover{background:var(--suave);color:var(--texto)}
@@ -869,8 +894,19 @@ a.rs-dep:focus-visible{outline:2px solid var(--foco);outline-offset:-2px}
   #filas>tr.fila>td.exp{grid-column:1/-1}
   #filas>tr.fila>td.res,#filas>tr.fila>td.req{padding:8px 12px 14px}
   #filas .fila-nombre{font-size:18px}
-  #filas>tr.fila>td.req{text-align:right}
   #filas>tr.fila>td.res:last-child{grid-column:1/-1}
+  /* Con los requisitos: arriba de las tarjetas, los siete botones en una fila a todo el ancho, de 44 px de alto; en cada
+     tarjeta, los siete cuadraditos en su renglón, debajo del resultado. */
+  #v-lista table.con-req thead,#v-lista table.con-req thead tr{display:block}
+  #v-lista table.con-req thead th.c-exp,#v-lista table.con-req thead th.c-res{display:none}
+  #v-lista table.con-req thead th.c-req{display:block;width:auto;padding:10px 12px}
+  #rqRapidos{grid-template-columns:repeat(7,minmax(0,1fr));justify-content:stretch}
+  #rqRapidos .rq-fb{width:auto;height:44px}
+  #filas>tr.fila>td.res,#filas>tr.fila>td.req{grid-column:1/-1}
+  #filas>tr.fila>td.res:not(:last-child){padding-bottom:0}
+  #filas>tr.fila>td.req{text-align:left;padding-top:10px}
+  #filas>tr.fila .fila-req{align-items:flex-start}
+  #v-lista .rq-pts{justify-content:start}
   #filas>tr:is(.det,.det-cerrando){display:block} #filas>tr:is(.det,.det-cerrando)>td{display:block}
   #v-lista>.bajada .ordenar{width:100%} #v-lista>.bajada .ordenar select{flex:1}
 }
@@ -1473,21 +1509,35 @@ svg.ico.s{width:14px;height:14px;vertical-align:-2px}
 #filas .fila-tiene{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:5px;font-size:12px;color:var(--texto2)}
 #filas .fila-tiene:empty{display:none}
 #filas .fila-tiene>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-/* Los siete requisitos en la fila (solo el administrador en la web), como lista de control: un cuadradito por requisito con
-   la marca y el color de su estado (tilde celeste, «!» dorado, borde punteado con datos, gris sin dato; nunca rojo). */
+/* Los siete requisitos en la fila (solo el administrador en la web): un cuadradito por requisito con SU ícono, de 30 px en
+   columnas de 34 px. A favor, celeste con una marca chica con tilde; a revisar, dorado con la marca «!»; con datos, borde
+   punteado gris, sin marca; sin dato, gris con el ícono apagado. Nunca rojo. El estado nunca depende solo del color: está
+   la marca y está el cartel. */
 #filas .fila-req{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
-#filas .fila-req .rq-pts{display:inline-flex;gap:4px;flex:none}
-#filas .rq-pt{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font-style:normal;font-size:14px;line-height:1;flex:none}
-#filas .rq-pt svg.ico{width:14px;height:14px;stroke-width:2.6}
-#filas .rq-pt b{font-weight:800}
-#filas .rq-pt.rq-a_favor,#filas .rq-chip.rq-a_favor{background:var(--eleg-tinte);color:var(--eleg-texto)}
-#filas .rq-pt.rq-a_revisar,#filas .rq-chip.rq-a_revisar{background:var(--borde-tinte);color:var(--borde-texto)}
+#v-lista .rq-pt{position:relative;display:grid;place-items:center;justify-self:center;width:30px;height:30px;border-radius:8px;font-style:normal;flex:none}
+#v-lista .rq-pt>svg.ico{width:17px;height:17px;vertical-align:0}
+#v-lista .rq-pt.rq-a_favor,#filas .rq-chip.rq-a_favor{background:var(--eleg-tinte);color:var(--eleg-texto)}
+#v-lista .rq-pt.rq-a_revisar,#filas .rq-chip.rq-a_revisar{background:var(--borde-tinte);color:var(--borde-texto)}
 #filas .rq-chip.rq-con_datos{background:transparent;color:var(--texto2);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--texto2) 45%,transparent)}
-#filas .rq-pt.rq-con_datos{background:transparent;color:var(--texto2);border:1.5px dashed color-mix(in srgb,var(--texto2) 60%,transparent)}
-#filas .rq-pt.rq-sin_dato,#filas .rq-chip.rq-sin_dato{background:color-mix(in srgb,var(--texto2) 14%,transparent);color:var(--texto2)}
-#filas .rq-pt.rq-pend{background:color-mix(in srgb,var(--texto2) 7%,transparent);color:transparent}
+#v-lista .rq-pt.rq-con_datos{background:transparent;color:var(--texto2);border:1.5px dashed color-mix(in srgb,var(--texto2) 60%,transparent)}
+#filas .rq-chip.rq-sin_dato{background:color-mix(in srgb,var(--texto2) 14%,transparent);color:var(--texto2)}
+#v-lista .rq-pt.rq-sin_dato{background:color-mix(in srgb,var(--texto2) 14%,transparent);color:color-mix(in srgb,var(--texto2) 42%,transparent)}
+#v-lista .rq-pt.rq-pend{background:color-mix(in srgb,var(--texto2) 7%,transparent);color:transparent}
+/* Lo que sale SOLO de la estimación de la planilla: punteado, sin relleno, con el borde del color de su estado y la marca
+   hueca. Lo que sale de algo leído va lleno. */
+#v-lista .rq-pt.rq-pl{background:transparent;border:1.5px dashed currentColor}
+/* La marca, abajo a la derecha: un círculo del color del estado con el tilde o el «!» (hueco si sale de la planilla). */
+.rq-mk{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--blanco);color:var(--blanco);font:800 10px/1 var(--letra);font-style:normal;pointer-events:none}
+.rq-mk>svg.ico{width:8px;height:8px;stroke-width:3.2;vertical-align:0}
+.rq-a_favor>.rq-mk{background:var(--eleg-texto)} .rq-a_revisar>.rq-mk{background:var(--borde-texto)}
+.rq-pl>.rq-mk{background:var(--blanco);color:inherit;border-color:currentColor}
 #filas .fila-req .rq-nrev{font-size:12px;font-weight:700;color:var(--borde-texto);white-space:nowrap}
-#filas .fi-ley .rq-pt{width:18px;height:18px;font-size:12px}
+/* La leyenda de los cuadraditos, al pie de la lista y en el «?» de la ficha: una muestra chica de cada estado. */
+#v-lista .pag .ley-req{flex:1 1 100%;gap:6px 18px;font-size:12px;align-items:center;margin:0}
+#v-lista .ley-req>span{display:inline-flex;align-items:center;gap:8px}
+#v-lista .ley-req .rq-pt,#filas .fi-ley .rq-pt{width:24px;height:24px;border-radius:7px}
+#v-lista .ley-req .rq-pt>svg.ico,#filas .fi-ley .rq-pt>svg.ico{width:14px;height:14px}
+#filas .fi-ley .rq-pt{margin-right:3px}
 #filas .fila-reg{display:flex;align-items:center;gap:5px}
 #filas .tag .tilde-c svg.ico{width:13px;height:13px;stroke-width:2.4;vertical-align:-2px}
 #filas .tag .ico-tag{margin-right:4px}
@@ -1542,6 +1592,7 @@ svg.ico.s{width:14px;height:14px;vertical-align:-2px}
 #filas .ficha-req .rq-chip{font:inherit;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:0;border:0;border-radius:10px;padding:9px 4px 8px;cursor:pointer;text-align:center}
 #filas .ficha-req .rq-chip span{font-size:11.5px;font-weight:700;line-height:1.2}
 #filas .ficha-req .rq-chip:hover{filter:brightness(.97)}
+#filas .ficha-req .rq-chip.rq-pl{background:transparent;box-shadow:none;border:1.5px dashed currentColor;padding:7.5px 2.5px 6.5px}
 #filas .ficha-req li.rq{scroll-margin-top:90px;border-radius:6px}
 #filas .ficha-req li.rq:focus{outline:none}
 #filas .ficha-req .rq-chip:focus-visible,#filas .ficha-req li.rq:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
@@ -2043,7 +2094,8 @@ details.con-cuidado .acciones{margin-top:12px}
     <!-- Una sola barra de filtros para la lista y el mapa: lo que se elige vale para las dos (es el mismo estado). A la vista
          quedan el buscador, «Filtros» y Resultado (cada uno con su cantidad); debajo, «Mirando:», una línea con cada filtro
          puesto (con ×), el total y «Limpiar». Lo demás, plegado bajo «Filtros», en dos recuadros: Lugar, y Resolución,
-         Registro y Requisitos. (El próximo paso ya no está en la lista: lo reemplazan los requisitos.) -->
+         Registro y Requisitos. (El próximo paso ya no está en la lista: lo reemplazan los requisitos. Los filtros rápidos por
+         requisito no están acá: son los siete botones del encabezado de la lista, y también se ven en «Mirando:».) -->
     <div class="panel barra-f"><div class="cuerpo">
       <div class="busca-fila"><div class="busca"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="buscar" type="search" aria-label="Buscar" placeholder="Buscar por expediente, nombre, DNI, matrícula, cuenta, calle o localidad"></div><button id="btnFiltros" class="sec btn-filtros ic" aria-expanded="false" aria-controls="filtrosCuerpo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><span>Filtros</span><span class="insignia oculto" id="nFiltros"></span></button></div>
       <div class="grupos-filtro" id="filtros">
@@ -2076,7 +2128,7 @@ details.con-cuidado .acciones{margin-top:12px}
     <div id="v-lista">
       <!-- Con el PDF abierto: el visor ocupa el lugar de la lista y la ficha queda al costado (ver body.con-visor). -->
       <div id="barraControl" role="region" aria-label="Controlar contra el PDF"></div>
-      <div class="bajada"><p id="subTabla"></p><div class="acciones"><button type="button" id="btnReqCol" class="oculto" role="switch" aria-checked="true" title="Muestra u oculta los siete requisitos en cada fila"><span class="int-pista" aria-hidden="true"></span>Requisitos</button><label class="ordenar" for="ordenPor"><span>Ordenar por</span><select id="ordenPor">
+      <div class="bajada"><p id="subTabla"></p><div class="acciones"><button type="button" id="btnReqRev" class="oculto" aria-pressed="false" title="Solo los que tienen algún requisito para revisar (el filtro «Requisitos» de «Filtros»)"><svg class="ico s" aria-hidden="true" focusable="false"><use href="#ic-revisar"></use></svg>Con algo para revisar</button><button type="button" id="btnReqCol" class="oculto" role="switch" aria-checked="true" title="Muestra u oculta los siete requisitos en cada fila y los botones que filtran por cada uno"><span class="int-pista" aria-hidden="true"></span>Requisitos</button><label class="ordenar" for="ordenPor"><span>Ordenar por</span><select id="ordenPor">
         <option value="localidad:1">Lugar (A a Z)</option><option value="localidad:0">Lugar (Z a A)</option>
         <option value="expediente:1">Expediente (de menor a mayor)</option><option value="expediente:0">Expediente (de mayor a menor)</option>
         <option value="rogante:1">Nombre (A a Z)</option><option value="rogante:0">Nombre (Z a A)</option>
@@ -2087,13 +2139,13 @@ details.con-cuidado .acciones{margin-top:12px}
         <div class="tabla-scroll">
           <table>
             <thead><tr>
-              <th class="c-exp" data-k="expediente"><button type="button" class="th-orden">Expediente</button></th><th class="c-res" data-k="clasif"><button type="button" class="th-orden">Resultado</button></th><th class="c-req" id="thReq">Requisitos</th>
+              <th class="c-exp" data-k="expediente"><button type="button" class="th-orden">Expediente</button></th><th class="c-res" data-k="clasif"><button type="button" class="th-orden">Resultado</button></th><th class="c-req" id="thReq"><span class="vh">Requisitos</span><div id="rqRapidos" role="group" aria-label="Filtrar por requisito"></div></th>
             </tr></thead>
             <tbody id="filas"></tbody>
           </table>
         </div>
         <div class="vacio oculto" id="vacio">Nada coincide con ese filtro.</div>
-        <div class="pag"><span class="leyenda leyenda-cert"><span><i class="marca m-est"></i>estimado con la planilla</span><span class="ley-sinleer oculto"><i class="marca m-sinleer"></i>PDF sin leer</span><span><i class="marca m-lei"></i>leído</span><span><i class="marca m-ctrl">✓</i>controlado</span></span><span id="pagInfo"></span><span class="acciones" id="pagNums"></span></div>
+        <div class="pag"><span class="leyenda ley-req oculto" id="leyReq" role="group" aria-label="Qué quiere decir cada cuadradito de requisitos"></span><span class="leyenda leyenda-cert"><span><i class="marca m-est"></i>estimado con la planilla</span><span class="ley-sinleer oculto"><i class="marca m-sinleer"></i>PDF sin leer</span><span><i class="marca m-lei"></i>leído</span><span><i class="marca m-ctrl">✓</i>controlado</span></span><span id="pagInfo"></span><span class="acciones" id="pagNums"></span></div>
       </div>
     </div>
 
@@ -3347,7 +3399,8 @@ function navReemplazar(v){
  * Los filtros en la dirección: en Expedientes (lista o mapa), después de la pantalla van los filtros puestos, para que al
  * recargar la página (o al ingresar de nuevo, en la web) o al pasar el enlace vuelvan:
  * #expedientes?res=ELEGIBLE,BORDE&loc=COSQUIN. Solo filtros de lista: el Resultado, el lugar, el próximo paso, la
- * resolución, el Registro, los años, el orden. NUNCA lo escrito en el buscador ni un número de expediente, un nombre o un
+ * resolución, el Registro, los años, los requisitos (req= el general y rq= los rápidos, uno por requisito:
+ * rq=CAUSA_LICITA:F,OTROS_INMUEBLES:R; F a favor, R a revisar, N falta), el orden. NUNCA lo escrito en el buscador ni un número de expediente, un nombre o un
  * DNI: la dirección queda en el historial del navegador. Cada filtro que cambia reemplaza la entrada del historial (no
  * suma un «atrás»); los pasos siguen siendo los de NAV.
  */
@@ -3367,9 +3420,10 @@ function consultaFiltros(){
   for(const g of ['origen', 'lect', 'ctrl']) if(F[g]) q.set(g, F[g]);
   if(F.res) q.set('resol', F.res);
   for(const [k, id] of DIR_SEL){ const e = $(id); if(e && e.value && ((id !== 'fPvd' && id !== 'fReq') || puedeDocsFicha())) q.set(k, e.value); }
+  if(F.rq && puedeDocsFicha()) q.set('rq', F.rq);   // los filtros rápidos por requisito (solo quien los ve)
   if($('fSinUbicar').checked) q.set('sinmapa', '1');
   if(orden.k !== 'localidad' || !orden.asc) q.set('orden', orden.k + (orden.asc ? '' : ',desc'));
-  const t = q.toString().replace(/%2C/gi, ',');
+  const t = q.toString().replace(/%2C/gi, ',').replace(/%3A/gi, ':');
   return t ? '?' + t : '';
 }
 /** Pone los filtros que trae la dirección (lo que no se entiende se ignora). Lo de antes se vacía, también el buscador. */
@@ -3380,6 +3434,8 @@ function filtrosDeDireccion(t){
   for(const g of ['origen', 'lect', 'ctrl']){ const x = q.get(g); if(x && GRUPO_DE[x] === g) F[g] = x; }
   // paso= (el próximo paso, que ya no está en la lista): un enlace de antes lo trae; se ignora.
   const rs = q.get('resol'); if(rs && GRUPO_DE[rs] === 'res') F.res = rs;
+  // rq=: los filtros rápidos por requisito; lo que no es un requisito con F, R o N se ignora (y Consulta y el kit, todo).
+  F.rq = rqTexto(rqLeer(q.get('rq')));
   // Cada lugar se busca entre las opciones que dejó el anterior (departamento › localidad › sección), también sin tildes
   // ni mayúsculas («RIO CUARTO» encuentra «RÍO CUARTO»). Lo que no está se pone igual (un enlace de antes de una carga).
   for(const [k, id] of DIR_SEL){ const x = q.get(k), s = $(id); if(!x || !s) continue;
@@ -5133,8 +5189,9 @@ const GRUPO_DE = { TODOS: 'elig', ELEGIBLE: 'elig', BORDE: 'elig', NO_ELEGIBLE: 
  * no la registran ni la planilla ni el inventario (sinResolucion).
  */
 const conResolucion = r => !sinResolucion(r);
-// paso: el próximo paso (proximoPaso).
-const F = { elig: 'TODOS', origen: null, lect: null, ctrl: null, paso: null, res: null };
+// paso: el próximo paso (proximoPaso). rq: los filtros rápidos por requisito (los siete botones del encabezado de la
+// lista): null, o «CAUSA_LICITA:F,OTROS_INMUEBLES:R» en el orden de la ley (ver rqLeer).
+const F = { elig: 'TODOS', origen: null, lect: null, ctrl: null, paso: null, res: null, rq: null };
 /**
  * Resultado se puede marcar de a varios (Elegibles y En el borde, por ejemplo): F.elig es 'TODOS' o los elegidos separados
  * por coma, siempre en este orden ('ELEGIBLE,BORDE'). La lista es la unión, sin repetidos: un elegible en el borde está
@@ -5175,6 +5232,8 @@ function etiquetasPuestas(){
   if($('fAfe').value) et.push(['fAfe', 'Afectación: ' + sel('fAfe').toLowerCase()]);
   if($('fPvd').value && puedeDocsFicha()) et.push(['fPvd', 'Planilla contra el disco: ' + sel('fPvd').toLowerCase()]);
   if($('fReq').value && puedeDocsFicha()) et.push(['fReq', 'Requisitos: ' + sel('fReq').toLowerCase()]);
+  // Los filtros rápidos por requisito: una etiqueta cada uno («Causa lícita: a favor»), del color de su estado.
+  for(const [, v, k] of rapidosReq()) et.push(['rq', `${CORTO_REQ[k]}: ${RQ_NOMBRE[v]}`, k, 'et-rq-' + v]);
   if($('fAnioD').value || $('fAnioH').value) et.push(['anios', 'Resoluciones de ' + ($('fAnioD').value || '…') + ' a ' + ($('fAnioH').value || '…')]);
   if($('fSinUbicar').checked) et.push(['fSinUbicar', 'No están en el mapa']);
   if(localidadSel) et.push(['loc', localidadSel]);
@@ -5183,13 +5242,13 @@ function etiquetasPuestas(){
 }
 function pintarEtiquetas(){
   const et = etiquetasPuestas();
-  $('etiquetasF').innerHTML = et.map(([g, t, v]) => `<button class="chip etiqueta-f on" data-quitar="${g}"${v ? ` data-v="${esc(v)}"` : ''} title="Sacar este filtro" aria-label="Sacar el filtro ${esc(t)}">${esc(t)}<span class="x" aria-hidden="true">×</span></button>`).join('');
+  $('etiquetasF').innerHTML = et.map(([g, t, v, c]) => `<button class="chip etiqueta-f on${c ? ' ' + c : ''}" data-quitar="${g}"${v ? ` data-v="${esc(v)}"` : ''} title="Sacar este filtro" aria-label="Sacar el filtro ${esc(t)}">${esc(t)}<span class="x" aria-hidden="true">×</span></button>`).join('');
   // «Mirando:» aparece con cualquier filtro puesto, también con solo la búsqueda; dice cuántos pasan.
   const algo = et.length || $('buscar').value.trim();
   $('gfOtros').classList.toggle('oculto', !algo);
   $('mirTotal').textContent = plural(vista.length, 'expediente', 'expedientes');
   // «Filtros» dice cuántos hay puestos adentro (lo que se elige en el recuadro plegado).
-  const n = et.filter(([g]) => !['elig', 'origen', 'lect', 'ctrl', 'loc', 'grupo'].includes(g)).length;
+  const n = et.filter(([g]) => !['elig', 'origen', 'lect', 'ctrl', 'loc', 'grupo', 'rq'].includes(g)).length;
   $('nFiltros').textContent = n ? String(n) : ''; $('nFiltros').classList.toggle('oculto', !n);
   $('btnFiltros').title = n ? `${n === 1 ? 'Hay 1 filtro puesto' : `Hay ${n} filtros puestos`} acá adentro` : 'Lugar, próximo paso, resolución, trámite, Registro y año';
 }
@@ -5203,6 +5262,7 @@ $('etiquetasF').addEventListener('click', e => { const b = e.target.closest('[da
   else if(q === 'anios'){ $('fAnioD').value = ''; $('fAnioH').value = ''; }
   else if(q === 'fSinUbicar') $('fSinUbicar').checked = false;
   else if(q === 'fSec' || q === 'fInsc' || q === 'fTram' || q === 'fAfe' || q === 'fPvd' || q === 'fReq') $(q).value = '';
+  else if(q === 'rq'){ const o = rqLeer(F.rq); delete o[b.dataset.v]; F.rq = rqTexto(o); }   // un filtro rápido: solo ese requisito
   else F[q] = null;
   marcarChips(); filtrar(); });
 function ponerFiltro(f){
@@ -5282,7 +5342,7 @@ let esperaBusqueda = null;
 $('buscar').addEventListener('input', () => { guardados = null; clearTimeout(esperaBusqueda); esperaBusqueda = setTimeout(() => { pagina = 0; pintarFiltrado(); }, 200); });
 /** Lo que hay elegido en los desplegables y el buscador, leído una sola vez por dibujo (no en cada una de las filas). */
 function leerFiltros(){ return { dep: $('fDep').value, loc: $('fLoc').value, sec: $('fSec').value, insc: $('fInsc').value, tram: $('fTram').value, afe: $('fAfe').value, sinUbic: $('fSinUbicar').checked,
-  pvd: puedeDocsFicha() ? $('fPvd').value : '', req: filtroReq(),
+  pvd: puedeDocsFicha() ? $('fPvd').value : '', req: filtroReq(), rq: rapidosReq(),
   aD: Number($('fAnioD').value), aH: Number($('fAnioH').value), q: palabrasBusca($('buscar').value) }; }
 /**
  * Lo escrito en el buscador, en palabras: cada una tiene que estar, en cualquier orden y sin importar mayúsculas ni tildes
@@ -5342,6 +5402,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
   if(fv.afe){ const a = afectacionDe(r); if(fv.afe === 'SIN_DATO' ? !!a : !a || a.valor !== fv.afe.toLowerCase()) return false; }
   if(fv.pvd && !pasaPvd(d, fv.pvd)) return false;   // la planilla contra el disco: los que cambian de lado del corte
   if(fv.req && !pasaReq(r, fv.req)) return false;   // los requisitos: con algo para revisar, o sin datos más que la antigüedad
+  if(fv.rq.length && !pasaRapidos(r, fv.rq)) return false;   // los filtros rápidos: cada requisito puesto tiene que cumplirse
   const ar = Number(d.resolucion_anio);
   if(fv.aD && !(ar >= fv.aD)) return false;
   if(fv.aH && !(ar <= fv.aH)) return false;
@@ -5353,7 +5414,7 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
 /** Vuelve todos los filtros a "todas", sin dibujar. */
 function vaciarFiltros(){
   IDS_FILTRO.forEach(id => $(id).value = ''); $('fSinUbicar').checked = false;
-  $('buscar').value = ''; localidadSel = null; grupoSel = null; F.elig = 'TODOS'; F.origen = null; F.lect = null; F.ctrl = null; F.paso = null; F.res = null; marcarChips();   // marcarChips también vacía "Resolución"
+  $('buscar').value = ''; localidadSel = null; grupoSel = null; F.elig = 'TODOS'; F.origen = null; F.lect = null; F.ctrl = null; F.paso = null; F.res = null; F.rq = null; marcarChips();   // marcarChips también vacía "Resolución"
 }
 function limpiarFiltros(){ guardados = null; vaciarFiltros(); pagina = 0; pintarFiltrado(); }
 /** Lo que dice cada botón de Próximo paso: corto, y sin tono de orden para quien solo consulta. */
@@ -5393,7 +5454,7 @@ function pintarFiltrado(){
   if(fv.pvd && !PVD_T.cargado) pedirPvd();
   // «Requisitos»: solo el administrador en la web. Los estados de todos se calculan de a partes, sin trabar la página.
   $('grupoReq').classList.toggle('oculto', !puedeDocsFicha());
-  if(fv.req) prepararReq();
+  if(fv.req || fv.rq.length) prepararReq();   // el filtro general o uno rápido: hacen falta los estados de todos
   pintarEtiquetas(); pintarAclaraExp();
   pintarTabla(); if(mapaVisible()) pintarMapa();
   dirActualizar();
@@ -6906,8 +6967,8 @@ function pintarTabla(){
     : [nEst && `${plural(nEst, 'estimado', 'estimados')} con la planilla`, nSl && `${miles(nSl)} con el PDF sin leer`, total - nEst - nSl && `${miles(total - nEst - nSl)} con la resolución leída`].filter(Boolean)));
   if(nIA) partes.push(`primero ${nIA === 1 ? 'la que la IA leyó distinto' : `las ${miles(nIA)} que la IA leyó distinto`} (falta elegir cuál vale)`);
   if(nChoca) partes.push(`${nIA ? 'después' : 'primero'} ${nChoca === 1 ? 'la que no coincide' : `las ${miles(nChoca)} que no coinciden`} con la planilla`);
-  // Con el filtro «Requisitos» puesto, mientras se calculan los estados de todos: «calculando…», sin trabar la página.
-  const calcReq = !!filtroReq() && !!REQ_T && REQ_T.listo !== registros;
+  // Con el filtro «Requisitos» o un filtro rápido puesto, mientras se calculan los estados de todos: «calculando…», sin trabar la página.
+  const calcReq = !!REQ_T && hayFiltroReq() && REQ_T.listo !== registros;
   $('subTabla').innerHTML = (calcReq ? '<span class="lt-n">calculando…</span> <span class="lt-de">' : `<span class="lt-n">${miles(total)} ${total === 1 ? nom1 : nomN}</span> <span class="lt-de">${partes.join(' · ')}`)
     + (g ? `${partes.length ? ' · ' : ''}<a href="#" id="volverAntes">${g.desde === 'mapa' ? 'volver al mapa' : 'volver a lo que estaba viendo'}</a>` : '') + '</span>';
   const va = $('volverAntes'); if(va) va.addEventListener('click', e => { e.preventDefault(); if(g.desde && g.desde !== 'expedientes') ir(g.desde); else restaurarFiltros(); });
@@ -6920,11 +6981,13 @@ function pintarTabla(){
   pintarPaginacion(total);
   // Tres columnas: quién y dónde (el expediente en negrita, el nombre, y en una línea chica el lugar y «Ver en el mapa»); el
   // resultado con su marca y desde cuándo posee (y, para el administrador en la web, los siete requisitos); el próximo paso.
-  if(calcReq){ $('filas').innerHTML = '<tr class="fila-calc"><td colspan="3"><p class="mini" role="status">Calculando los requisitos de cada expediente…</p></td></tr>'; navRevisar(); return; }
-  // La columna «Requisitos»: el administrador en la web, con el interruptor prendido. Apagado, no se calcula nada.
+  // La columna «Requisitos», con sus siete botones arriba: el administrador en la web, con el interruptor prendido.
+  // Apagado, no se calcula nada para la lista (los filtros puestos siguen filtrando, y se ven en «Mirando:»).
   const conReq = colReq();
   document.querySelector('#v-lista table').classList.toggle('con-req', conReq);
   $('btnReqCol').classList.toggle('oculto', !puedeDocsFicha()); $('btnReqCol').setAttribute('aria-checked', String(REQ_COL.si));
+  pintarRapidos(conReq);
+  if(calcReq){ $('filas').innerHTML = '<tr class="fila-calc"><td colspan="3"><p class="mini" role="status">Calculando los requisitos de cada expediente…</p></td></tr>'; navRevisar(); return; }
   $('filas').innerHTML = pag.map(r => {
     const d = r.derivado, c = cl(d), est = deLaPlanilla(r), pe = r.planilla_estimaba;
     const marcas = (d.senales || []).filter(s => !/COMPARTID|NOMBRE_SEGUN_OCR/.test(s)).map(senal).concat(r.inventario && (r.inventario.cuenta_coincide === false || r.inventario.resolucion_coincide === false) ? ['difiere del inventario'] : []).join(' · ');
@@ -6940,7 +7003,7 @@ function pintarTabla(){
     return `<tr class="fila ${d.revision && d.revision.revisado ? 'rev' : ''}" data-i="${registros.indexOf(r)}">
       <td class="exp"><div class="fila-nombre${d.rogante_principal ? '' : ' sin-nom'}">${d.rogante_principal ? nombreHTML(d.rogante_principal) : 'Sin nombre'}${d.cantidad_rogantes > 1 ? ` <span class="mini">+${d.cantidad_rogantes - 1}</span>` : ''}</div><button type="button" class="nro" aria-label="Abrir la ficha del expediente ${esc(d.expediente || 'sin número')}">${esc(d.expediente || '—')}</button><div class="fila-tiene" data-tiene="${esc(d.expediente || '')}">${tieneHTML(r, null)}</div>${marcas ? `<div class="mini">${esc(marcas)}</div>` : ''}<div class="mini fila-lugar">${lugar ? `<span>${lugar}</span>` : ''}${donde ? `<span class="donde">${esc(donde)}</span>` : ''}<span>${verMapa}</span></div></td>
       <td class="res">${tagDe(c, est, certeza(r) === 'controlado', d, marcaDe(r) === 'sinLeer')}${conDudas(r) ? ' <span class="tag p-r">Con dudas</span>' : ''}${desde ? `<div class="mini fila-desde">${aprox ? `${esc(desde.replace(/, año aprox\.$/, ''))}, <span class="anio-aprox" title="${esc(AÑO_APROX[est ? 'est' : 'lei'])}">año aprox.</span>` : esc(desde)}</div>` : ''}${tagInsc(d)}${tagUEST(r)}${!est && chocaConPlanilla(r) ? `<span class="nota-roja">la planilla estimaba ${esc(nombreClase(pe.clasificacion))}${pe.posee_desde ? ' (' + esc(pe.posee_desde.slice(0, 4)) + ')' : ''}</span>` : ''}</td>${conReq ? `
-      <td class="req"><div class="fila-req" data-req-exp="${esc(d.expediente || '')}">${reqHTML(reqDe(r))}</div></td>` : ''}
+      <td class="req">${celdaReq(r)}</td>` : ''}
     </tr>`;
   }).join('');
   navRevisar();   // la ficha que estaba abierta ya no está: su «atrás» se saca
@@ -6988,11 +7051,12 @@ window.addEventListener('pierri-disco', e => {
 });
 // ───────────── Los requisitos en la lista (solo el administrador, en la web) ─────────────
 // En cada fila, siete cuadraditos: el estado de cada requisito de la pestaña Requisitos, con la MISMA cuenta
-// (estadosRequisitos: indiciosRequisitos y requisitosDe), pero con lo del disco liviano (requisitos de pierri_web.js: los
+// (cuentaRequisitos: indiciosRequisitos y requisitosDe), pero con lo del disco liviano (requisitos de pierri_web.js: los
 // documentos, lo leído con IA; nada del índice). Se recuerdan por expediente mientras no cambie nada de lo que miran: lo
-// del disco (el mismo objeto si no cambió), el registro, Catastro, el Padrón, el dominio, el emplazamiento, la revisión y el
-// criterio. Para la página visible, como los íconos de lo que tiene; para el filtro «Requisitos», todos de a partes con
-// pausas (35.007 sin trabar la página), con «calculando…» la primera vez. No cambian ninguna cifra del Resumen.
+// del disco (el mismo objeto si no cambió), el registro, Catastro, el Padrón, el dominio, el emplazamiento, la revisión, el
+// criterio y la certeza del resultado. Para la página visible, como los íconos de lo que tiene; para el filtro
+// «Requisitos» y los filtros rápidos, todos de a partes con pausas (35.007 sin trabar la página), con «calculando…» la
+// primera vez. No cambian ninguna cifra del Resumen.
 // El interruptor «Requisitos» de la lista: prendido de entrada; en esta computadora se recuerda solo el sí o el no.
 var REQ_COL = { si: (() => { try{ return localStorage.getItem('pierri_col_requisitos') !== '0'; }catch(e){ return true; } })() };
 function colReq(){ return REQ_COL.si && puedeDocsFicha() && !!window.PierriPiloto; }
@@ -7003,36 +7067,53 @@ $('btnReqCol').addEventListener('click', () => {
 });
 var REQ_T = { e: new WeakMap(), tarea: 0, filas: 0, listo: null, calculando: null, otra: false, cambio: false };
 function filtroReq(){ return puedeDocsFicha() ? $('fReq').value : ''; }
-const clavesReq = (r, x) => { const d = r.derivado; return [x, d, (d.geo || {}).catastro, d.inscripcion, d.dominio_disco, d.emplazado, d.revision, d.elegibilidad, CRITERIO]; };
-/** Los siete estados de r con lo del disco x: los recordados si no cambió nada, si no, la cuenta de la pestaña. */
-function estadosReq(r, x){
+/** ¿Hay puesto algo que necesita los estados de todos? El filtro «Requisitos» de «Filtros» o un filtro rápido. */
+function hayFiltroReq(){ return !!filtroReq() || rapidosReq().length > 0; }
+const clavesReq = (r, x) => { const d = r.derivado; return [x, d, (d.geo || {}).catastro, d.inscripcion, d.dominio_disco, d.emplazado, d.revision, d.elegibilidad, CRITERIO, certeza(r)]; };
+/**
+ * La cuenta de r con lo del disco x, { est: los siete estados, pl: cuáles salen solo de la planilla }: la recordada si no
+ * cambió nada, si no, la de la pestaña.
+ */
+function cuentaReq(r, x){
   const k = clavesReq(r, x), m = REQ_T.e.get(r);
-  if(m && m.k.every((v, i) => v === k[i])) return m.est;
-  const est = estadosRequisitos(r, x);
-  if(m && m.est.join() !== est.join()) REQ_T.cambio = true;
-  REQ_T.e.set(r, { k, est });
-  return est;
+  if(m && m.k.every((v, i) => v === k[i])) return m;
+  const c = cuentaRequisitos(r, x);
+  if(m && m.est.join() !== c.est.join()) REQ_T.cambio = true;
+  const n = { k, est: c.est, pl: c.pl };
+  REQ_T.e.set(r, n);
+  return n;
 }
-function reqDe(r){ const m = REQ_T && REQ_T.e.get(r); return m ? m.est : null; }
+function reqMemo(r){ return (REQ_T && REQ_T.e.get(r)) || null; }
+function reqDe(r){ const m = reqMemo(r); return m ? m.est : null; }
 /** ¿Lo recordado de cada uno sigue al día con lo del Tablero (lo del disco lo avisa el disco)? Solo compara: es rápido. */
 function reqAlDia(){
   for(const r of registros){ const m = REQ_T.e.get(r); if(!m) return false; const k = clavesReq(r, m.k[0]); for(let i = 1; i < k.length; i++) if(k[i] !== m.k[i]) return false; }
   return true;
 }
-/** La marca de cada estado, como en una lista de control: tilde a favor, «!» a revisar, vacío lo demás. */
-function marcaReq(k){ return k === 'a_favor' ? ico('listo') : k === 'a_revisar' ? '<b>!</b>' : ''; }
+/** La marca de cada estado, abajo a la derecha del cuadradito: tilde a favor, «!» a revisar; lo demás, sin marca. */
+function marcaReq(k){ return k === 'a_favor' ? `<i class="rq-mk" aria-hidden="true">${ico('listo')}</i>` : k === 'a_revisar' ? '<i class="rq-mk" aria-hidden="true">!</i>' : ''; }
+const DE_PLANILLA = ', de la planilla (estimado)';
 /**
- * La columna: un cuadradito por requisito, como una lista de control (tilde celeste a favor, «!» dorado a revisar, vacío
- * con borde punteado con datos, gris sin dato; nunca rojo); el nombre y el estado de cada uno en su cartel, y todos en
- * palabras para el lector. Debajo, «N a revisar».
+ * La columna: un cuadradito por requisito con SU ícono (a favor, celeste con la marca del tilde; a revisar, dorado con la
+ * marca «!»; con datos, borde punteado gris; sin dato, gris y apagado; nunca rojo) y punteado, con la marca hueca, el que
+ * sale solo de la estimación de la planilla. El nombre y el estado de cada uno en su cartel, y todos en palabras para el
+ * lector. Debajo, «N a revisar».
  */
-function reqHTML(est){
+function reqHTML(m){
   const PP = window.PierriPiloto;
-  if(!est) return `<span class="rq-pts" role="img" aria-label="Requisitos: calculando" title="Requisitos: calculando">${PP.REQUISITOS.map(() => '<span class="rq-pt rq-pend"></span>').join('')}</span>`;
-  const uno = (q, i) => `${CORTO_REQ[q.k]}: ${PP.ESTADOS_REQUISITO[est[i]].toLowerCase()}`;
+  if(!m) return `<span class="rq-pts" role="img" aria-label="Requisitos: calculando" title="Requisitos: calculando">${PP.REQUISITOS.map(() => '<span class="rq-pt rq-pend"></span>').join('')}</span>`;
+  const { est, pl } = m;
+  const uno = (q, i) => `${CORTO_REQ[q.k]}: ${PP.ESTADOS_REQUISITO[est[i]].toLowerCase()}${pl[i] ? DE_PLANILLA : ''}`;
   const t = 'Requisitos: ' + PP.REQUISITOS.map(uno).join(' · '), nr = est.filter(e => e === 'a_revisar').length;
-  return `<span class="rq-pts" role="img" aria-label="${esc(t)}">${PP.REQUISITOS.map((q, i) => `<span class="rq-pt rq-${est[i]}" data-req="${q.k}" data-estado="${est[i]}" title="${esc(uno(q, i))}">${marcaReq(est[i])}</span>`).join('')}</span>`
+  return `<span class="rq-pts" role="img" aria-label="${esc(t)}">${PP.REQUISITOS.map((q, i) => `<span class="rq-pt rq-${est[i]}${pl[i] ? ' rq-pl' : ''}" data-req="${q.k}" data-estado="${est[i]}"${pl[i] ? ' data-pl="1"' : ''} title="${esc(uno(q, i))}">${ico(ICO_REQ[q.k])}${marcaReq(est[i])}</span>`).join('')}</span>`
     + (nr ? `<span class="rq-nrev">${plural(nr, 'a revisar', 'a revisar')}</span>` : '');
+}
+/** Lo dibujado en una celda, para no volver a dibujarla si no cambió: los estados y cuáles van punteados. */
+const firmaReq = m => [m.est.join(), m.pl.includes(true) ? m.pl.map(Number).join('') : ''];
+/** La celda de una fila, con lo recordado (o «calculando», hasta que pintarReqFilas traiga lo del disco de la página). */
+function celdaReq(r){
+  const m = reqMemo(r), [f, p] = m ? firmaReq(m) : ['', ''];
+  return `<div class="fila-req" data-req-exp="${esc(r.derivado.expediente || '')}"${m ? ` data-f="${f}" data-pl="${p}"` : ''}>${reqHTML(m)}</div>`;
 }
 /** Los de la página que se ve: pide lo del disco de esos expedientes y pinta los que cambiaron. */
 async function pintarReqFilas(){
@@ -7045,8 +7126,8 @@ async function pintarReqFilas(){
   if(yo !== REQ_T.filas) return;
   for(const e of celdas){
     const tr = e.closest('tr.fila'), r = tr && registros[Number(tr.dataset.i)]; if(!r || !e.isConnected) continue;
-    const est = estadosReq(r, xs[e.dataset.reqExp] || null), f = est.join();
-    if(e.dataset.f !== f){ e.innerHTML = reqHTML(est); e.dataset.f = f; }
+    const m = cuentaReq(r, xs[e.dataset.reqExp] || null), [f, p] = firmaReq(m);
+    if(e.dataset.f !== f || e.dataset.pl !== p){ e.innerHTML = reqHTML(m); e.dataset.f = f; e.dataset.pl = p; }
   }
 }
 const pausaReq = () => new Promise(ok => setTimeout(ok, 0));
@@ -7060,7 +7141,7 @@ async function calcularReq(){
     if(yo !== REQ_T.tarea || regs !== registros) return false;
     let t = performance.now();
     for(const r of lote){
-      estadosReq(r, xs[r.derivado.expediente] || null);
+      cuentaReq(r, xs[r.derivado.expediente] || null);
       if(performance.now() - t > 20){ await pausaReq(); if(yo !== REQ_T.tarea || regs !== registros) return false; t = performance.now(); }
     }
     await pausaReq();
@@ -7078,15 +7159,77 @@ function correrReq(){
     REQ_T.calculando = null;
     const otra = REQ_T.otra; REQ_T.otra = false;
     // (Una ficha abierta queda abierta: se vuelve a poner después de dibujar.)
-    if(ok && filtroReq() && (!antes || REQ_T.cambio)){ const f = estadoFicha(); pintarFiltrado(); if(f) reponerFicha(f); }
-    if(otra || (!ok && filtroReq() && REQ_T.listo !== registros)) correrReq();
+    if(ok && hayFiltroReq() && (!antes || REQ_T.cambio)){ const f = estadoFicha(); pintarFiltrado(); if(f) reponerFicha(f); }
+    if(otra || (!ok && hayFiltroReq() && REQ_T.listo !== registros)) correrReq();
   }, () => { REQ_T.calculando = null; });
 }
-/** Con el filtro puesto: la primera vez, la cuenta entera (la lista dice «calculando…»); después, solo si algo cambió. */
+/** Con un filtro puesto: la primera vez, la cuenta entera (la lista dice «calculando…»); después, solo si algo cambió. */
 function prepararReq(){ if(REQ_T.listo !== registros || !reqAlDia()) correrReq(); }
-/** Lo del disco cambió (lo mirado, los documentos): con el filtro puesto, se vuelve a contar (solo lo que cambió) sin «calculando…». */
-function refrescarReq(){ if(filtroReq() && REQ_T.listo === registros) correrReq(); }
+/** Lo del disco cambió (lo mirado, los documentos): con un filtro puesto, se vuelve a contar (solo lo que cambió) sin «calculando…». */
+function refrescarReq(){ if(hayFiltroReq() && REQ_T.listo === registros) correrReq(); }
 function pasaReq(r, v){ const est = reqDe(r); return !!est && (v === 'REVISAR' ? est.includes('a_revisar') : est.every((e, i) => !i || e === 'sin_dato')); }
+// ───────────── Los filtros rápidos por requisito (arriba de su columna; solo el administrador, en la web) ─────────────
+// Siete botones en el encabezado de la lista, cada uno con el ícono de su requisito y justo encima de su columna de
+// cuadraditos. Cada toque avanza: sin filtro → a favor → a revisar → falta (ni a favor ni a revisar: con datos o sin
+// dato) → sin filtro. Se combinan entre sí (todos tienen que cumplirse) y con los demás filtros, también con el de
+// «Filtros». Lo puesto vive en F.rq («CAUSA_LICITA:F,OTROS_INMUEBLES:R», en el orden de la ley), va en la dirección (rq=)
+// y se ve en «Mirando:», cada uno con su ×. Los estados salen de REQ_T, como el filtro general. Con el interruptor
+// apagado no se ven los botones ni los cuadraditos, pero lo puesto sigue filtrando. Consulta y el kit no tienen nada de
+// esto: un rq= en la dirección se ignora.
+const RQ_SIGUE = { '': 'F', F: 'R', R: 'N', N: '' };
+const RQ_NOMBRE = { F: 'a favor', R: 'a revisar', N: 'falta' };
+const RQ_TOCAR = { '': 'solo los que lo tienen a favor', F: 'solo los que tienen algo para revisar', R: 'solo los que no lo tienen', N: 'sacar el filtro' };
+const RQ_MARCA = { F: `<i class="rq-mk" aria-hidden="true">${ico('listo')}</i>`, R: '<i class="rq-mk" aria-hidden="true">!</i>', N: '<i class="rq-mk" aria-hidden="true"></i>' };
+/** «CAUSA_LICITA:F,OTROS_INMUEBLES:R» → { CAUSA_LICITA: 'F', OTROS_INMUEBLES: 'R' }; lo que no se entiende, afuera. */
+function rqLeer(t){
+  const o = {};
+  for(const x of String(t || '').split(',')){ const [k, v, mas] = x.split(':'); if(mas === undefined && Object.hasOwn(ICO_REQ, k) && Object.hasOwn(RQ_NOMBRE, v)) o[k] = v; }
+  return o;
+}
+/** Al revés, en el orden de la ley; null si no hay ninguno puesto. */
+function rqTexto(o){ return Object.keys(ICO_REQ).filter(k => o[k]).map(k => k + ':' + o[k]).join(',') || null; }
+/** Los puestos, para quien los ve: [índice del requisito, 'F' | 'R' | 'N', su clave]. Consulta y el kit, ninguno. */
+function rapidosReq(){
+  if(!F.rq || !puedeDocsFicha()) return [];
+  const o = rqLeer(F.rq);
+  return Object.keys(ICO_REQ).map((k, i) => [i, o[k], k]).filter(x => x[1]);
+}
+/** ¿Pasa todos los filtros rápidos puestos? Sin los estados calculados, no (la lista dice «calculando…»). */
+function pasaRapidos(r, l){
+  const est = reqDe(r);
+  return !!est && l.every(([i, v]) => v === 'F' ? est[i] === 'a_favor' : v === 'R' ? est[i] === 'a_revisar' : est[i] !== 'a_favor' && est[i] !== 'a_revisar');
+}
+/** La leyenda de los cuadraditos (al pie de la lista y en el «?» de la ficha): una muestra de cada estado. */
+const LEY_REQ = [['casa', 'a_favor', false, 'a favor, leído del expediente'], ['reloj', 'a_favor', true, 'a favor' + DE_PLANILLA], ['casa', 'a_revisar', false, 'a revisar'],
+  ['casa', 'con_datos', false, 'con datos, sin juzgar'], ['casa', 'sin_dato', false, 'sin dato']];
+const leyendaReq = mayus => LEY_REQ.map(([ic, e, pl, t]) => `<span><i class="rq-pt rq-${e}${pl ? ' rq-pl' : ''}" aria-hidden="true">${ico(ic)}${marcaReq(e)}</i>${mayus ? mayus1(t) : t}</span>`).join('');
+/**
+ * Lo de arriba a la derecha de la lista: el chip «Con algo para revisar» (el mismo filtro que el desplegable de «Filtros»),
+ * los siete botones y la leyenda del pie. Los botones se arman una vez y después se actualizan EN EL LUGAR (el color, la
+ * marca, el cartel y el nombre para el lector): el foco sigue en el botón que se tocó.
+ */
+function pintarRapidos(conReq){
+  const ve = puedeDocsFicha(), rev = $('btnReqRev');
+  rev.classList.toggle('oculto', !ve); rev.setAttribute('aria-pressed', String(ve && $('fReq').value === 'REVISAR'));
+  $('leyReq').classList.toggle('oculto', !conReq);
+  if(!conReq) return;
+  if(!$('leyReq').childElementCount) $('leyReq').innerHTML = leyendaReq();
+  const c = $('rqRapidos'), o = rqLeer(F.rq);
+  if(!c.childElementCount) c.innerHTML = Object.keys(ICO_REQ).map(k => `<button type="button" class="rq-fb" data-rq="${k}">${ico(ICO_REQ[k])}</button>`).join('');
+  for(const b of c.children){
+    const k = b.dataset.rq, f = o[k] || '';
+    if(b.dataset.f !== f){ b.dataset.f = f; b.setAttribute('aria-pressed', String(!!f)); const m = b.querySelector('.rq-mk'); if(m) m.remove(); if(f) b.insertAdjacentHTML('beforeend', RQ_MARCA[f]); }
+    const t = `${CORTO_REQ[k]}${f ? ': ' + RQ_NOMBRE[f] : ''}. Tocar: ${RQ_TOCAR[f]}`;
+    if(b.title !== t){ b.title = t; b.setAttribute('aria-label', t); }
+  }
+}
+$('rqRapidos').addEventListener('click', e => {
+  const b = e.target.closest('button[data-rq]'); if(!b) return;
+  const o = rqLeer(F.rq), f = RQ_SIGUE[o[b.dataset.rq] || ''];
+  if(f) o[b.dataset.rq] = f; else delete o[b.dataset.rq];
+  F.rq = rqTexto(o); filtrar();
+});
+$('btnReqRev').addEventListener('click', () => { $('fReq').value = $('fReq').value === 'REVISAR' ? '' : 'REVISAR'; filtrar(); });
 /** Paginación con números: con miles de resoluciones, Anterior/Siguiente no alcanza. */
 function pintarPaginacion(total){
   const paginas = Math.ceil(total / POR_PAG) || 1;
@@ -7471,6 +7614,9 @@ function indiciosRequisitos(r, x){
     const rel = fam === 'b' ? 'cerca' : fam === 'e' ? 'antes' : 'después';
     const src = est ? 'planilla SIA (estimado)' : fuentePosesion(r).t;
     poner('ANTIGUEDAD', fam === 'e' ? 'a_favor' : 'en_contra', `${conEstimado(texto, est)}: posee desde ${desde}, ${rel} ${del}`, src, icoFuente(src));
+    // El resultado estimado con la planilla queda marcado (por la certeza, que es la que manda en toda la página): si el
+    // estado se apoya nada más que en él, el cuadradito y el chip van punteados (soloEstimado).
+    if(certeza(r) === 'estimado') out[out.length - 1].estimado = true;
   }
   // El estado en la UEST: el emplazamiento sin respuesta es un indicio para la antigüedad, a revisar (indicioUEST).
   const iu = indicioUEST(d);
@@ -7542,12 +7688,35 @@ const icoCaract = y => /^Afectación/.test(y.texto) ? 'afecta' : y.ico === 'pagi
  * requisitosDe), con x = lo del disco (de pierri_web.js: requisitos para la lista, documentos para la pestaña). Así la
  * lista y la pestaña nunca dicen cosas distintas.
  */
-const estadosRequisitos = (r, x) => window.PierriPiloto.requisitosDe(indiciosRequisitos(r, x)).map(q => q.estado);
+const estadosRequisitos = (r, x) => cuentaRequisitos(r, x).est;
+/**
+ * ¿El estado de un requisito se apoya SOLO en la estimación de la planilla? Sí cuando todos los indicios que lo deciden
+ * (los que van a favor, si está a favor; los que van en contra, si está a revisar) son el resultado estimado. Con uno del
+ * mismo sentido que sale de algo leído (la resolución, un documento, la declaración jurada, la IA, el emplazamiento), no.
+ * Hoy solo puede pasar en la Antigüedad, que es donde entra el resultado.
+ */
+function soloEstimado(q){
+  const s = q.estado === 'a_favor' ? 'a_favor' : q.estado === 'a_revisar' ? 'en_contra' : null; if(!s) return false;
+  const ys = q.indicios.filter(y => y.sentido === s);
+  return ys.length > 0 && ys.every(y => y.estimado === true);
+}
+const SIN_PL = Object.freeze([false, false, false, false, false, false, false]);
+/**
+ * La cuenta de un expediente para la lista: { est: los siete estados, pl: cuáles se apoyan solo en la planilla }. Los dos
+ * salen de la misma regla que la pestaña y sus chips (requisitosDe(indiciosRequisitos(r, x)) y soloEstimado): la lista,
+ * los chips y la pestaña nunca dicen cosas distintas.
+ */
+function cuentaRequisitos(r, x){
+  const reqs = window.PierriPiloto.requisitosDe(indiciosRequisitos(r, x)), pl = reqs.map(soloEstimado);
+  return { est: reqs.map(q => q.estado), pl: pl.includes(true) ? pl : SIN_PL };
+}
 /** La pestaña: arriba los siete chips (cada uno lleva a su requisito) y la aclaración; debajo, los siete con sus indicios. */
 function htmlRequisitos(r, x, err){
   const PP = window.PierriPiloto, d = r.derivado, est = deLaPlanilla(r), cfg = config();
   const reqs = PP.requisitosDe(indiciosRequisitos(r, x)), n = k => reqs.filter(q => q.estado === k).length;
-  const chips = `<div class="rq-chips" role="group" aria-label="Ir a un requisito">${reqs.map(q => `<button type="button" class="rq-chip rq-${q.estado}" data-ir-req="${q.k}" aria-label="${esc(q.nombre)}: ${esc(PP.ESTADOS_REQUISITO[q.estado].toLowerCase())}" title="${esc(q.nombre)}: ${esc(PP.ESTADOS_REQUISITO[q.estado].toLowerCase())}">${ico(ICO_REQ[q.k])}<span>${esc(CORTO_REQ[q.k])}</span></button>`).join('')}</div>`;
+  // Los chips: el que sale solo de la estimación de la planilla, punteado (como su cuadradito en la lista), y lo dice.
+  const chips = `<div class="rq-chips" role="group" aria-label="Ir a un requisito">${reqs.map(q => { const pl = soloEstimado(q), t = esc(`${q.nombre}: ${PP.ESTADOS_REQUISITO[q.estado].toLowerCase()}${pl ? DE_PLANILLA : ''}`);
+    return `<button type="button" class="rq-chip rq-${q.estado}${pl ? ' rq-pl' : ''}" data-ir-req="${q.k}"${pl ? ' data-pl="1"' : ''} aria-label="${t}" title="${t}">${ico(ICO_REQ[q.k])}<span>${esc(CORTO_REQ[q.k])}</span></button>`; }).join('')}</div>`;
   const aviso = `<p class="rq-aviso">Indicios para quien revisa: no deciden nada. El resultado sigue siendo el de ${est ? 'la estimación de la planilla' : 'la resolución'}; los demás requisitos se verifican en el trámite. Ley 24.374, arts. 1 y 4 (texto a cotejar con el oficial).</p>`;
   // El estado en la UEST, como contexto (el emplazado va como indicio de la antigüedad).
   const eu = estadoUEST(d), uest = eu && eu !== 'EMPLAZADO' ? `<p class="mini rq-uest">${ico(UEST_ICO[eu] || 'tramite')}En la UEST: ${esc(UEST_NOMBRE[eu])} (contexto) · ${esc(fuentesTexto(fuenteUEST(r)))}</p>` : '';
@@ -7566,7 +7735,7 @@ function htmlRequisitos(r, x, err){
     : q.indicios.length ? `<ul class="rq-evs">${q.indicios.map(ev).join('')}</ul>` : '';
   const fila = q => `<li class="rq" data-req="${q.k}" data-estado="${q.estado}" tabindex="-1"><span class="rq-ic" aria-hidden="true">${ico(ICO_REQ[q.k])}</span><div class="rq-c"><h4>${esc(q.nombre)}</h4>${sub(q.k)}`
     + cuerpo(q) + `</div><span class="rq-est rq-${q.estado}">${esc(PP.ESTADOS_REQUISITO[q.estado])}</span></li>`;
-  return { html: chips + aviso + tit + uest + nota + '<div class="fd-visor oculto"></div>' + `<ul class="rq-lista">${reqs.map(fila).join('')}</ul>`, revisar: n('a_revisar'), estados: reqs.map(q => q.estado) };
+  return { html: chips + aviso + tit + uest + nota + '<div class="fd-visor oculto"></div>' + `<ul class="rq-lista">${reqs.map(fila).join('')}</ul>`, revisar: n('a_revisar'), estados: reqs.map(q => q.estado), pl: reqs.map(soloEstimado) };
 }
 // Un chip lleva a su requisito: baja suave y lo resalta un momento (con «menos movimiento», en el acto y sin resaltado);
 // el foco queda en el requisito, para seguir con el teclado desde ahí.
@@ -7585,7 +7754,7 @@ function pintarRequisitos(det, r, x, err){
   sec.querySelector('.rq-cuerpo').innerHTML = h.html;
   const t = det.querySelector('[data-pest="requisitos"]');
   if(t){ t.innerHTML = ico('requisitos') + 'Requisitos' + (h.revisar ? `<span class="rq-n" aria-hidden="true">${miles(h.revisar)}</span><span class="vh">, ${plural(h.revisar, 'a revisar', 'a revisar')}</span>` : ''); t.dataset.n = h.revisar; }
-  sec.dataset.estados = h.estados.join();
+  sec.dataset.estados = h.estados.join(); sec.dataset.pl = h.pl.includes(true) ? h.pl.map(Number).join('') : '';
   pintarReqFilas();   // los cuadraditos de su fila, al día
 }
 /** Después de abrir la ficha: pide lo leído del disco (puede abrir la base de esta computadora) y lo dibuja, en el índice y en Requisitos. */
@@ -7654,7 +7823,7 @@ function leyendaIconos(){
     + g('Registro', [['inscripta', 'Inscripta'], ['provisoria', 'Provisoria'], ['nofigura', 'No figura'], ['ambigua', 'Ambigua u observada']])
     + g('En la UEST (contexto)', [['emplazado', 'Emplazado, sin respuesta'], ['suspendido', 'Suspendido'], ['anulado', 'Anulado'], ['archivado', 'Archivado']])
     // Los requisitos (la columna de la lista y la pestaña), solo para quien los ve: el administrador en la web.
-    + (puedeDocsFicha() ? `<div><h4>Requisitos</h4>${[['a_favor', 'A favor'], ['a_revisar', 'A revisar'], ['con_datos', 'Con datos, sin juzgar'], ['sin_dato', 'Sin dato']].map(([k, t]) => `<span><i class="rq-pt rq-${k}" aria-hidden="true">${marcaReq(k)}</i>${t}</span>`).join('')}</div>` : '') + '</div>';
+    + (puedeDocsFicha() ? `<div><h4>Requisitos</h4>${leyendaReq(true)}</div>` : '') + '</div>';
 }
 /**
  * Arriba de la ficha: el nombre es el título, grande y en su franja (todos los rogantes, si son varios), con «Cerrar» a la
