@@ -6,26 +6,26 @@
  */
 /**
  * pruebas/prueba_mapa_grande.js — prueba en Chromium el mapa grande del Tablero (la vista #mapa, «Mapa» en el menú),
- * que se porta como el mapa del Resumen. El Tablero se sirve como el kit, con /api falso y datos inventados (como
+ * el mapa en tres niveles (provincia, localidades, expedientes), la misma pieza que el mapa del Resumen. El Tablero se sirve como el kit, con /api falso y datos inventados (como
  * pruebas/prueba_resumen.js): ningún expediente, nombre ni número es de nadie, y nada sale de la computadora.
  *
  * Qué controla, con Administración y Consulta, en claro y oscuro, a 1360 y 390 px:
- *   - al entrar, la provincia con los 26 departamentos pintados según un recuento hecho acá (con «Todos», los evaluables;
- *     con «Elegibles», los elegibles; con «No elegibles», esos), con la misma escala del Resumen (quintiles redondeados),
- *     la leyenda que lo dice, y ningún punto; el fondo que viene puesto es el gris;
- *   - tocar un departamento vuela hasta él y pone sus expedientes con los filtros puestos: un punto por cada uno con la
- *     parcela, y una burbuja por localidad para los que no la tienen, con «exp.» adentro y la composición en el cartel;
- *     «‹ Toda la provincia» y el «atrás» vuelven a la provincia (sin dejar un «atrás» muerto); acercarse lo suficiente
- *     también lo abre;
- *   - se conserva lo de antes: la línea de arriba con las cifras, «Por lugar» (tocar un departamento lo abre), el .kml con
- *     cuántos baja, la pantalla completa, el globo de un punto y su ficha, y «Ver en el mapa» desde la lista;
- *   - «Bajar en Excel lo que se ve (N)», en el pie del mapa: N coincide con un recuento hecho acá de los que caen en el
- *     recuadro (en la provincia, por la parcela o el punto de la localidad; con un departamento abierto, sus puntos y las
- *     burbujas en pantalla o con su localidad adentro), cambia al acercar y al correr el mapa, con 0 se apaga; el .csv trae
- *     exactamente esos expedientes, en el orden de la lista (el de «Bajar en Excel»), con el nombre que dice el
- *     departamento abierto, y nunca los que no tienen coordenadas (el cartel del botón dice cuántos quedan afuera);
- *   - con 50.000 expedientes inventados (30.000 con parcela, 15.000 en Capital): entrar al mapa no traba la página y
- *     Capital se abre en menos de 1 s;
+ *   - al entrar, la provincia (nivel 1): los 26 departamentos pintados según sus ELEGIBLES (contados acá), con la escala del
+ *     Resumen, el número de cada uno escrito encima, la cifra grande («N elegibles en la provincia · M estimados»), la leyenda
+ *     del nivel y el fondo gris; sin círculos ni puntos y sin miga;
+ *   - elegir un departamento en el panel lleva el mapa a él (nivel 2) sin poner ningún filtro: un círculo por localidad con SUS
+ *     elegibles (con o sin parcela) y el nombre al lado, que no se pisan más de 16 px; «N sin ubicar» (los sin localidad) y su
+ *     lista en el panel, con «‹ Volver»;
+ *   - tocar un círculo acerca hasta los expedientes (nivel 3): un punto lleno celeste por cada elegible con parcela, los demás chicos y
+ *     apagados (iguales con «Todos»), el punto de referencia con su nombre y la etiqueta fija «+N sin ubicación exacta» justo
+ *     arriba, que abre su lista en el panel; Esc cierra la lista y después sube de nivel;
+ *   - el buscador sugiere con los elegibles de cada lugar (sin importar tildes) y solo mueve el mapa; «atrás» y la miga
+ *     vuelven sin dejar un paso muerto; acercar a mano sobre varios departamentos sigue diciendo «en la provincia»;
+ *   - se conserva: el globo de un punto y su ficha, la pantalla completa, «Ver en el mapa» desde la lista, el interruptor
+ *     Lista | Mapa y, en el pie del panel, «Bajar en Excel lo que se ve (N)» (los elegibles con «Solo elegibles», todos con
+ *     «Todos», lo que cae en el recuadro, en el orden de la lista y sin los sin coordenadas) y el .kml;
+ *   - con 50.000 expedientes inventados (30.000 con parcela, 15.000 en Capital): entrar al mapa, los círculos de toda la zona y
+ *     Córdoba de cerca (7.500 puntos) en menos de 1 s, y correr el mapa con todos esos puntos, sin trabar;
  *   - sin errores de JavaScript y sin correrse de costado.
  *
  * Uso (en la carpeta del sistema):

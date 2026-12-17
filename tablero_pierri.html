@@ -6222,7 +6222,7 @@ function pintarDondeSinLeaflet(){
  * Nunca hay burbujas corridas, líneas ni flores. El buscador y el panel llevan el mapa a un lugar sin tocar los filtros.
  * ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
  */
-const MN_MPP_PUNTOS = 30, MN_MPP_PUNTOS_CHICO = 55, MN_MPP_SECCIONES = 90, MN_SEPARA = 16;
+const MN_LEJOS = 30000, MN_MPP_PUNTOS = 30, MN_MPP_PUNTOS_CHICO = 55, MN_MPP_SECCIONES = 90, MN_SEPARA = 16;
 const MN_MINUS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'en']);
 /** «VILLA CARLOS PAZ» → «Villa Carlos Paz» (los nombres de los datos vienen en mayúscula y sin tildes). */
 const lindoLugar = s => String(s || '').toLowerCase().split(' ').map((w, i) => i && MN_MINUS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -6275,7 +6275,8 @@ function mnArmar(R){
     if(L.apr.length){ const [la, lo] = coordDe(L.apr[0]); L.la = la; L.lo = lo; }
     else if(L.par.length){ L.la = mediana(L.par.map(u => coordDe(u)[0])); L.lo = mediana(L.par.map(u => coordDe(u)[1])); }
     else { const y = R.deps.get(L.dep); for(const u of L.nul) y.sinUbicar.push(u); locs.delete(L.k); continue; }
-    L.caja = mnCaja(L.par.concat(L.apr), [L.la, L.lo]); L.y = R.deps.get(L.dep); L.y.locs.push(L);
+    L.lejos = u => { const [la, lo] = coordDe(u); return Math.hypot((la - L.la) * 111320, (lo - L.lo) * 111320 * Math.cos(L.la * Math.PI / 180)) > MN_LEJOS; };   // una parcela a más de 30 km de su localidad es un error de Catastro: no se dibuja en un lugar falso
+    L.caja = mnCaja(L.par.filter(u => !L.lejos(u)).concat(L.apr), [L.la, L.lo]); L.y = R.deps.get(L.dep); L.y.locs.push(L);
   }
   for(const x of R.sinDepItems || []) if(mide(x)){ R.tot.m++; if(x.ce === 'estimado') R.tot.mEst++; }
   R.locs = [...locs.values()].sort((a, b) => b.m - a.m || b.t - a.t || (a.k < b.k ? -1 : 1));
@@ -6300,7 +6301,9 @@ function mnDetalle(R, L){
   const z = R.zonas.find(x => x.clave === L.dep);
   const cerca = (la, lo) => !z || enZona(z, la, lo) || [[2000, 0], [-2000, 0], [0, 2000], [0, -2000]].some(([dx, dy]) => { const p = correr(la, lo, dx, dy); return enZona(z, p[0], p[1]); });
   const ex = [], inex = L.apr.concat(L.nul), lugares = new Map(), todo = !!R.medidaTodo;
-  for(const u of L.par){ const [la, lo] = coordDe(u); if(u.fuera === undefined) u.fuera = !cerca(la, lo); if(u.fuera){ inex.push(u); continue; } ex.push(u);
+  // Si las cuatro esquinas de la caja de la localidad (y su punto) caen adentro del departamento, ninguna parcela está afuera: no se mira una por una.
+  const [cs, co, cn, ce] = L.caja, entera = [[cs, co], [cs, ce], [cn, co], [cn, ce], [L.la, L.lo]].every(([la, lo]) => !z || enZona(z, la, lo));
+  for(const u of L.par){ const [la, lo] = coordDe(u); if(u.fuera === undefined) u.fuera = L.lejos(u) || (entera ? false : !cerca(la, lo)); if(u.fuera){ inex.push(u); continue; } ex.push(u);
     const k = la.toFixed(6) + ',' + lo.toFixed(6); let G = lugares.get(k); if(!G) lugares.set(k, G = { la, lo, items: [] }); G.items.push(u); }
   const porHash = (a, b) => a.u.r.hash < b.u.r.hash ? -1 : a.u.r.hash > b.u.r.hash ? 1 : 0, sueltos = [];
   for(const G of lugares.values()){
@@ -6387,8 +6390,8 @@ function mnCirculos(R){
   cs.sort((a, b) => b.m - a.m || b.t - a.t);
   for(let it = 0; it < 5; it++) for(let i = 0; i < cs.length; i++) for(let j = i + 1; j < cs.length; j++){
     const a = cs[i], b = cs[j], dx = b.X - a.X, dy = b.Y - a.Y, s = a.r + b.r + 1; if(Math.abs(dx) >= s || Math.abs(dy) >= s) continue;
-    const d = Math.hypot(dx, dy) || 0.01, falta = s - d; if(falta <= 0) continue;
-    const pa = b.r / (a.r + b.r) * 0.6, pb = 0.6 - pa, ux = dx / d, uy = dy / d;
+    const d0 = Math.hypot(dx, dy), ang = (i + 1.7 * j) * 2.39996, d = Math.max(d0, 0.01), falta = s - d0; if(falta <= 0) continue;   // en el mismo punto, cada uno para su lado
+    const pa = b.r / (a.r + b.r) * 0.6, pb = 0.6 - pa, ux = d0 > 0.01 ? dx / d : Math.cos(ang), uy = d0 > 0.01 ? dy / d : Math.sin(ang);
     a.X -= ux * falta * pa; a.Y -= uy * falta * pa; b.X += ux * falta * pb; b.Y += uy * falta * pb;
     for(const u of [a, b]){ const mm = Math.hypot(u.X - u.X0, u.Y - u.Y0); if(mm > MN_SEPARA){ u.X = u.X0 + (u.X - u.X0) * MN_SEPARA / mm; u.Y = u.Y0 + (u.Y - u.Y0) * MN_SEPARA / mm; } }
   }
@@ -6546,12 +6549,14 @@ function mnMover(R, v, luego){
   m.once('moveend', fin); setTimeout(fin, 1700);
   if(v.bounds) m.flyToBounds(v.bounds, Object.assign({ duration: 0.55, easeLinearity: 0.3 }, op)); else m.flyTo(v.c, v.z, { duration: 0.55 });
 }
+/** Con un departamento elegido y el mapa en el nivel de las localidades, si el departamento ya no entra entero (cambió el tamaño), hay que encuadrarlo de nuevo. */
+const mnDepSuelto = R => !!R.lugar.dep && !R.lugar.loc && R.polis.has(R.lugar.dep) && !R.mapa.getBounds().contains(R.polis.get(R.lugar.dep).limites);
 const mnMismoLugar = (a, b) => a.dep === b.dep && (a.loc ? a.loc.k : null) === (b.loc ? b.loc.k : null);
 /** Un paso de la persona (elegir un lugar en el buscador, el panel o el mapa): «atrás» vuelve a lo que se veía; elegir otro seguido no suma otro. */
 function mnPaso(R, o){
   if(!o || !o.paso || !R.mapa) return;
   const m = R.mapa, antes = { c: m.getCenter(), z: m.getZoom(), lugar: R.lugar, nivel: R.nivel };
-  const paso = { tipo: R.px + 'Lugar', antes, despues: null, vivo: () => R.pasoVivo === paso, etiqueta: 'Volver a lo que se veía en el mapa',
+  const paso = { tipo: R.px + 'Lugar', antes, despues: null, vivo: () => R.pasoVivo === paso, etiqueta: antes.lugar.dep == null && antes.nivel <= 1 ? 'Volver a toda la provincia' : 'Volver al lugar anterior del mapa',
     deshacer(){ R.pasoVivo = null; if(!R.mapa) return; this.despues = { c: m.getCenter(), z: m.getZoom() }; R.lugar = antes.lugar; mnLugar(R); mnMover(R, { c: antes.c, z: antes.z }); },
     rehacer(){ if(!this.despues || !R.mapa) return; R.pasoVivo = paso; mnMover(R, this.despues); },
     reemplaza: t => { if(t !== previo) return false; paso.antes = t.antes; return true; } };
@@ -6612,8 +6617,8 @@ function mnRefrescar(R){
   if(nv === 1) mnNumeros(R); else if(nv === 2) mnCirculos(R); else mnRefs(R);
   if(nv !== 3){ R.refs = []; if(R.capaRef.getLayers().length) R.capaRef.clearLayers(); }
   if(nv !== 2){ R.circ = []; if(R.capaCirc.getLayers().length) R.capaCirc.clearLayers(); }
-  R.lienzo.dibujar(); mnMarcarDeps(R);
-  if(cambio){ mnQuitarTips(R); mnMiga(R); mnLeyenda(R); }
+  R.lienzo.dibujar(); mnMarcarDeps(R); mnMiga(R);
+  if(cambio){ mnQuitarTips(R); mnLeyenda(R); }
   clearTimeout(R.tDeducir); R.pendDeducir = false; if(!R.volando){ R.pendDeducir = true; R.tDeducir = setTimeout(() => { R.pendDeducir = false; mnDeducir(R); }, 130); }
   if(R.alMover) R.alMover();
 }
@@ -6629,7 +6634,7 @@ function mnCifra(R){
 function mnMiga(R){
   const e = R.miga; if(!e) return;
   const l = R.lugar, p = l.dep && R.polis.get(l.dep);
-  e.classList.toggle('oculto', !p && R.nivel === 1);
+  e.classList.toggle('oculto', !p && R.nivel === 1 && R.mapa.getBounds().pad(0.03).contains(R.bProv));   // en la provincia entera no hay a dónde subir; movida o acercada, sí
   const nom = c => c.esSec ? `${c.de.nombre}, ${c.nombre}` : c.nombre;
   e.innerHTML = !p ? '<button type="button" data-sube="0">‹ Toda la provincia</button>'
     : '<button type="button" data-sube="0">Provincia</button><i aria-hidden="true">›</i>' + (l.loc ? `<button type="button" data-sube="1">${esc(p.nombre)}</button><i aria-hidden="true">›</i><b aria-current="location">${esc(nom(l.loc))}</b>` : `<b aria-current="location">${esc(p.nombre)}</b>`);
@@ -6640,7 +6645,7 @@ function mnLeyenda(R){
   const u = R.unidad, nv = R.nivel || 1; let h = '';
   if(nv === 1){
     const { cortes, tonos, max } = R, k = cortes.length + 1, hayVacio = [...R.polis.values()].some(p => !p.clase);
-    h = `<span class="mn-esc"><b>${esc(mayus1(u[1]))} por departamento:</b></span>` + Array.from({ length: k }, (_, j) => `<span data-clase="${j + 1}"><i class="rs-sw rs-d${tonos[j]}" aria-hidden="true"></i>${max ? rotuloClase(j + 1, cortes, max) : 'ninguno'}</span>`).join('')
+    h = `<span class="mn-esc"><b>${esc(mayus1(u[1]))} por departamento:</b></span>` + Array.from({ length: k }, (_, j) => `<span data-clase="${j + 1}" data-desde="${j ? cortes[j - 1] + 1 : 0}" data-hasta="${j < k - 1 ? cortes[j] : k === 1 ? max : ''}"><i class="rs-sw rs-d${tonos[j]}" aria-hidden="true"></i>${max ? rotuloClase(j + 1, cortes, max) : 'ninguno'}</span>`).join('')
       + (hayVacio && max ? '<span data-clase="0"><i class="rs-sw rs-d0" aria-hidden="true"></i>ninguno</span>' : '');
   } else if(nv === 2){
     h = `<span><i class="mn-c-ley" aria-hidden="true"></i>${esc(u[1])} de la localidad: más grande, más ${esc(u[1])}</span><span><i class="mn-c-ley c0" aria-hidden="true"></i>ninguno</span>`;
@@ -6707,6 +6712,7 @@ function mnIniciar(R, o){
   // Pasar: en la provincia y en las localidades, el cartel del departamento; de cerca, el del punto que hay abajo.
   m.on('mousemove', e => {
     if(R.volando) return;
+    if(e.originalEvent && e.originalEvent.target && e.originalEvent.target.closest && e.originalEvent.target.closest('.mn-circ,.mn-chipm')) return;   // arriba de un círculo o de una etiqueta, el cartel es el suyo
     if(R.nivel === 3){ const h = R.lienzo.cercano(e.containerPoint, 10);
       m.getContainer().classList.toggle('sobre-dep', !!h); mnSobreDep(R, null);
       if(h){ R.sobrePunto = true; R.tip.setContent(lineasTip(tipPunto(h.u))); ponerTip(R.tip, [h.la, h.lo], 7, m); } else if(R.sobrePunto){ R.sobrePunto = false; m.removeLayer(R.tip); }
@@ -6782,7 +6788,7 @@ function armarMapaRes(){
     R.mapa.invalidateSize({ animate: false, pan: false }); const t = R.mapa.getSize();
     // Escondido en pleno vuelo (se salió del Resumen): el vuelo queda a medias, y al volver se encuadra de nuevo.
     if(!t.x || !t.y){ if(R.volando) R.pendiente = true; return; }
-    if(R.pendiente || enProv) encuadrarRes(false); else mnRefrescar(R);
+    if(R.pendiente || enProv) encuadrarRes(false); else if(mnDepSuelto(R)) mnIrDep(R, R.lugar.dep, { animar: false }); else mnRefrescar(R);
     if(R.tema !== temaActual()) repintarTemaRes(); }); R.obs.observe(caja); }
   R.tema = temaActual(); R.encuadrado = false; R.activo = false; R.enProv = true;
 }
@@ -6820,6 +6826,9 @@ function encuadrarRes(animar){
   // hacer (el que devuelve el mapa adentro del tope) termina después y deja la vista en cualquier lado.
   m.setMaxBounds(null);
   const tk = R.turnoTope = (R.turnoTope || 0) + 1; m.once('moveend', () => { if(tk === R.turnoTope && R.mapa === m) m.setMaxBounds(R.bProv.pad(0.6)); });
+  // Si había un lugar elegido (se salió del Resumen en pleno vuelo), se encuadra ese lugar y no la provincia.
+  if(R.lugar.loc){ mnIrLoc(R, R.lugar.loc, { animar: animar === false ? false : undefined }); return true; }
+  if(R.lugar.dep && R.polis.has(R.lugar.dep)){ mnIrDep(R, R.lugar.dep, { animar: animar === false ? false : undefined }); return true; }
   R.lugar = { dep: null, loc: null }; R.enProv = true;
   mnMover(R, { bounds: R.bProv, op: { padding: [16, 16], maxZoom: 12 }, animar: animar === false ? false : undefined }); R.enProv = true;
   return true;
@@ -6957,10 +6966,10 @@ function mnEstado(R){
   const b = m.getBounds(), t = m.getSize(), G = R.lienzo.golpes, cv = R.lienzo._container, c2 = p => { const q = m.latLngToContainerPoint(p); return [q.x, q.y]; };
   const pts = []; for(let i = 0; i < G.n; i++){ const q = m.layerPointToContainerPoint([G.x[i], G.y[i]]); pts.push({ hash: G.u[i].u.r.hash, res: G.u[i].u.g, cert: G.u[i].u.ce, x: q.x, y: q.y, lat: G.u[i].la, lon: G.u[i].lo, r: G.r[i], ap: !!G.ap[i] }); }
   const txt = id => { const e = $(id); return e ? e.textContent.replace(/\s+/g, ' ').trim() : ''; };
-  return { leaflet: true, nivel: R.nivel, lugar: { dep: R.lugar.dep, loc: R.lugar.loc ? R.lugar.loc.nombre : null, sec: !!(R.lugar.loc && R.lugar.loc.esSec) }, volando: R.volando, zoom: m.getZoom(), zProv: R.zProv, mpp: mnMpp(R),
+  return { leaflet: true, dep: R.lugar.dep, nivel: R.nivel, lugar: { dep: R.lugar.dep, loc: R.lugar.loc ? R.lugar.loc.nombre : null, sec: !!(R.lugar.loc && R.lugar.loc.esSec) }, volando: R.volando, zoom: m.getZoom(), zProv: R.zProv, mpp: mnMpp(R),
     centro: [m.getCenter().lat, m.getCenter().lng], tam: [t.x, t.y], vista: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()], tema: R.tema, listo: mnListo(R), densidad: cv && cv.clientWidth ? cv.width / cv.clientWidth : 0, modo: R.modo, unidad: R.unidad, activo: R.activo, rueda: m.scrollWheelZoom.enabled(), arrastre: m.dragging.enabled(), tactil: tactil(),
     cortes: R.cortes, max: R.max, tot: R.tot,
-    deps: [...R.polis].map(([clave, p]) => { const e = p.capa.getElement(), y = R.deps.get(clave); return { clave, nombre: p.nombre, clase: p.clase, tono: p.tono, m: y ? y.m : 0, t: y ? y.t : 0, cls: e ? e.getAttribute('class') : '', fill: e ? getComputedStyle(e).fill : '', caja: [p.limites.getSouth(), p.limites.getWest(), p.limites.getNorth(), p.limites.getEast()], centro: c2(mnCentro(R.zonas.find(z => z.clave === clave))) }; }),
+    deps: [...R.polis].map(([clave, p]) => { const e = p.capa.getElement(), y = R.deps.get(clave); return { clave, nombre: p.nombre, clase: p.clase, tono: p.tono, m: y ? y.m : 0, t: y ? y.t : 0, cls: e ? e.getAttribute('class') : '', fill: e ? getComputedStyle(e).fill : '', caja: [p.limites.getSouth(), p.limites.getWest(), p.limites.getNorth(), p.limites.getEast()], centro: c2(mnCentro(R.zonas.find(z => z.clave === clave))), rotulo: R.rotuloDep ? R.rotuloDep(clave, y) : [] }; }),
     nums: R.capaNums.getLayers().map(k => { const e = k.getElement(), r = e && e.firstChild ? e.firstChild.getBoundingClientRect() : null; return { texto: e ? e.textContent : '', x: r ? r.left + r.width / 2 : 0, y: r ? r.top + r.height / 2 : 0, visible: m.hasLayer(R.capaNums) }; }),
     circ: (R.circ || []).map(k => { const p = m.latLngToContainerPoint(k.mk.getLatLng()), e = k.mk.getElement(), r = e && e.firstChild ? e.firstChild.getBoundingClientRect() : null, cr = m.getContainer().getBoundingClientRect();
       return { nombre: k.c.nombre, dep: k.c.dep, sec: !!k.c.esSec, m: k.c.m, t: k.c.t, mEst: k.c.mEst, x: p.x + k.dx, y: p.y + k.dy, ax: p.x, ay: p.y, sep: Math.hypot(k.dx, k.dy), d: r ? r.width : 0, cx: r ? r.left + r.width / 2 - cr.left : 0, cy: r ? r.top + r.height / 2 - cr.top : 0, numero: e ? (e.querySelector('b') || {}).textContent || '' : '', etiqueta: k.etiqueta, nl: e && e.querySelector('.mn-nl') ? e.querySelector('.mn-nl').textContent : '', aria: e ? e.getAttribute('aria-label') : '' }; }),
@@ -9124,7 +9133,7 @@ function armarMG(){
   // Si el mapa cambia de tamaño (el teléfono, la pantalla completa, la ventana) y se estaba viendo la provincia entera, se vuelve a encuadrar.
   if(window.ResizeObserver) new ResizeObserver(() => { if(!MG.mapa || MG.volando) return; m.invalidateSize({ animate: false, pan: false }); const t = m.getSize();
     if(!t.x || !t.y) return; MG.zProv = m.getBoundsZoom(MG.bProv, false, L.point(24, 24));
-    if(MG.enProv && mapaVisible()) mnIrProv(MG, { animar: false }); else mnRefrescar(MG); }).observe(m.getContainer());
+    if(MG.enProv && mapaVisible()) mnIrProv(MG, { animar: false }); else if(mnDepSuelto(MG)) mnIrDep(MG, MG.lugar.dep, { animar: false }); else mnRefrescar(MG); }).observe(m.getContainer());
   // El globo nunca queda tapado por un control (destaparGlobo): se mira al abrirlo, mientras se mueve el mapa y al cerrarlo.
   let turnoGlobo = 0; const mirarGlobo = () => { if(turnoGlobo) return; turnoGlobo = requestAnimationFrame(() => { turnoGlobo = 0; destaparGlobo(); }); };
   m.on('popupopen', () => { MG.globoAbierto = true; mirarGlobo(); }).on('popupclose', () => { MG.globoAbierto = false; destaparGlobo(); })

@@ -540,12 +540,12 @@ async function recorrido(nav, o, { rol, ancho, oscuro }) {
       await buscar(pg, ''); await pg.waitForTimeout(450);
       await verEnMapa(pg, 'f1');
       await pg.evaluate(() => window.PierriMapaGrande.correr(0, 170)); await pg.waitForTimeout(300);
-      const E2 = await pg.evaluate(() => ({ barra: document.getElementById('mgCtl').classList.contains('tapa-globo'), visible: getComputedStyle(document.getElementById('mgCtl')).visibility }));
+      const E2 = await pg.evaluate(() => ({ barra: document.querySelector('#mapa .mn-miga').classList.contains('tapa-globo'), visible: getComputedStyle(document.querySelector('#mapa .mn-miga')).visibility }));
       tapan = await tapanGlobo(pg);
       control(`${et}: con el mapa corrido, el globo sigue sin tapar: «‹ Toda la provincia» se esconde mientras lo pisaría`, E2.barra && E2.visible === 'hidden' && tapan && !tapan.length, `${JSON.stringify(E2)} · ${JSON.stringify(tapan)}`);
       await pg.evaluate(() => window.PierriMapaGrande.correr(0, -170)); await pg.waitForTimeout(300);
       await pg.click('#mapa .leaflet-popup-close-button'); await pg.waitForTimeout(300);
-      const E3 = await pg.evaluate(() => ({ escondidos: document.querySelectorAll('#mapa .tapa-globo').length, barra: getComputedStyle(document.getElementById('mgCtl')).visibility }));
+      const E3 = await pg.evaluate(() => ({ escondidos: document.querySelectorAll('#mapa .tapa-globo').length, barra: getComputedStyle(document.querySelector('#mapa .mn-miga')).visibility }));
       control(`${et}: al cerrar el globo, la barra vuelve`, E3.escondidos === 0 && E3.barra === 'visible', JSON.stringify(E3));
     }
     // Tres en la misma parcela: la misma tarjeta, en lista.
