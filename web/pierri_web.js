@@ -5014,7 +5014,7 @@
       for (const x of window.PierriDisco.resultadosLeidos([...DISCO.registros.values()], window.PierriCore)) {
         const e = S.canonExpediente(x.expediente); if (!e || exp[e]) continue;
         const o = { f: x.fecha, p: x.precision, o: x.origen };
-        if (x.tipo) o.t = x.tipo; if (x.global != null) o.g = x.global; if (x.desde != null) o.d = x.desde; if (x.hasta != null) o.h = x.hasta; if (x.v) o.v = x.v;
+        if (x.tipo) o.t = x.tipo; if (x.global != null) o.g = x.global; if (x.desde != null) o.d = x.desde; if (x.hasta != null) o.h = x.hasta; if (x.v) o.v = x.v; if (x.ref_posterior) o.r = 1;
         exp[e] = o;
       }
       return { exp, firma: firmaResultados(exp), n: Object.keys(exp).length };

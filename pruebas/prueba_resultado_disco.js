@@ -103,6 +103,9 @@ function enNode() {
       && ing && ing.derivado.revisar && ing.derivado.motivos_revision.length === 1 && /posesion_vs_ingreso/.test(ing.derivado.motivos_revision[0])
       && resu && resu.derivado.revisar && resu.derivado.motivos_revision.some(m => /posesion_vs_resolucion/.test(m))
       && bien && !bien.derivado.revisar && bien.derivado.motivos_revision.length === 0, JSON.stringify([ing && ing.derivado.motivos_revision, resu && resu.derivado.motivos_revision]));
+  const conR = S.registroDelDisco(f, { f: '1990-06-01', p: 'fecha', o: 'antiguedad_y_referencia', t: 'INSCRIPCION', r: 1 }, CFG, null, {});
+  control('registroDelDisco: la antigüedad contada a una fecha posterior a la resolución (disco-9, r: 1), con dudas y con el resultado leído',
+    conR && conR.derivado.revisar && conR.derivado.motivos_revision.some(m => /^fecha_referencia_vs_resolucion:/.test(m)) && P.clasificar(conR.derivado) === 'ELEGIBLE');
   // planillaEnVista, tomada de pierri_web.js.
   const w = fs.readFileSync(path.join(R, 'web', 'pierri_web.js'), 'utf8'), i = w.indexOf('  function planillaEnVista('), j = w.indexOf('\n  }\n', i) + 4;
   const planillaEnVista = new Function('window', 'ubicarPorLocalidadRapido', w.slice(i, j) + '\nreturn planillaEnVista;')({ PierriCore: P, PierriSIA: S, PierriBase: B }, () => false);

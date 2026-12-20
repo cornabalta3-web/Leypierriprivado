@@ -66,7 +66,7 @@ const providencia = E => `Ref. Expte. N° ${E}. Cordoba, 3 de junio de 2013. Adv
   + 'Notifiquese. ' + REL;
 const presentacion = E => `Sr. Jefe de Area: quien suscribe, en el expediente ${E}, se presenta y acompaña la documentacion requerida: boleto de compraventa, `
   + 'recibos de luz y la declaracion de los testigos. Saluda atentamente. ' + REL;
-const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VISTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la `
+const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2016 VISTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la `
   + 'posesion. Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015. ' + REL;
 const inscribe = E => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores del inmueble, `
   + `expediente N° ${E}. ARTICULO 2°.- PROTOCOLICESE. ` + REL;

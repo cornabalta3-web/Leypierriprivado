@@ -286,8 +286,8 @@ async function main() {
       const reg7 = Object.values(regs).filter(r => r.estado === 'ok' && r.resolucion && r.resolucion.lectura === 'completa');
       f = await foto(pg);
       const est7 = await pg.evaluate(() => ({ boton: document.getElementById('btnDiscoCorrer').textContent, linea: (document.getElementById('discoDominio') || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim() }));
-      control('lo mirado con disco-7: nada para volver a mirar entero; el panel dice cuántas resoluciones para leer el dominio, y el botón dice «Seguir»',
-        reg7.length > 1 && f.hechos === f.total && !f.reglasViejas && f.dominioFaltan === reg7.length && est7.boton === 'Seguir' && est7.linea === `· ${reg7.length} resoluciones para leer el dominio (solo sus páginas)`,
+      control('lo mirado con disco-7: nada para volver a mirar entero; el panel dice cuántas resoluciones para volver a leer por texto, y el botón dice «Seguir»',
+        reg7.length > 1 && f.hechos === f.total && !f.reglasViejas && f.dominioFaltan === reg7.length && est7.boton === 'Seguir' && est7.linea === `· ${reg7.length} resoluciones para volver a leer por texto (solo sus páginas)`,
         `${reg7.length} leídas enteras · ${JSON.stringify({ faltan: f.dominioFaltan, viejas: f.reglasViejas })} · ${est7.boton} · ${est7.linea}`);
       const mandadosAntes = await pg.evaluate(() => window.__mandados);
       await pg.evaluate(() => { window.__comoDisco7 = false; });

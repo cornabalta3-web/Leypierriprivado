@@ -43,9 +43,10 @@
  *   emplazadoEn(registros) / emplazadosDe(registros, recuerdo?)   el expediente cuyo último acto con contenido es un emplazamiento
  *                                            bajo apercibimiento de archivo, sin nada después (disco-7): «Emplazado, sin
  *                                            respuesta» en el Tablero, el grupo K y el punto 9
- *   faltaDominio(registro) / planDominio(registro) / completarDominio(entrada, deps)   lo mirado antes de disco-8 con la
- *                                            resolución leída entera: se vuelven a abrir solo sus páginas para leer el
- *                                            dominio (disco-8), sin volver a mirar el expediente
+ *   faltaDominio(registro) / planDominio(registro) / completarDominio(entrada, deps)   lo mirado antes de disco-9 con la
+ *                                            resolución encontrada: se vuelven a abrir solo sus páginas y se la vuelve a
+ *                                            leer por texto (el tipo y las fechas, disco-9; el dominio, disco-8), sin
+ *                                            volver a mirar el expediente
  *   dominiosDe(registros)                    para el Tablero: de cada expediente, el dominio de la resolución (matrícula,
  *                                            cuenta, titular registral, afectación) con su página; lineasDominio, el punto 18
  *
@@ -67,9 +68,17 @@
    * La versión de las reglas del diagnóstico. Al retomar, un archivo con otra versión se vuelve a mirar. Hay que cambiarla
    * si cambia algo que mide este archivo o las reglas del modo expediente (pierri_tomos.js) o de lectura (pierri_texto.js).
    */
-  const VERSION_REGLAS = 'disco-8';
+  const VERSION_REGLAS = 'disco-9';
   /*
    * Lo mirado con reglas anteriores que las de ahora no cambian, y que por eso no se vuelve a mirar.
+   * De disco-8 a disco-9 (la revisión del motor del 20/12/2026): el tipo de la resolución se lee en la parte que resuelve
+   * (ordenaInscripcion de pierri_texto.js: «0RDENAR», un artículo 1° largo; «no corresponde ordenar la inscripción» o «rechazar
+   * la oposición» en los considerandos ya no dan el tipo), la fecha de la resolución se lee también «14 de abril de 2016» y
+   * «14/04/2016», y la resolución leída entera guarda `ref_posterior` si la antigüedad se cuenta a una fecha posterior a la
+   * de la resolución (sale con dudas en el resultado del disco). Solo cambia lo que se lee del texto de la resolución
+   * encontrada: lo de disco-8 (y lo de antes que sigue valiendo) no se vuelve a mirar entero; de lo que tiene una resolución
+   * encontrada, leída entera o no, se vuelven a abrir solo sus páginas (faltaDominio, planDominio, completarDominio) y se
+   * la vuelve a leer por texto, sin IA; queda `releida: 'disco-9'`. El registro conserva su versión, como en disco-8.
    * De disco-7 a disco-8 (el dominio de la resolución): la resolución leída entera por texto guarda además `dominio`: las
    * matrículas, las cuentas, el titular registral y la afectación (total o parcial) que leyeron las reglas de siempre
    * (dominio.afectados de pierri_texto.js), con la página. Nada más cambia: todo lo de disco-7 sigue valiendo, y de lo que
@@ -102,6 +111,7 @@
    * tener la fecha. De disco-4, lo mismo (disco-5 también cambió solo lo de la resolución encontrada).
    */
   const SIGUEN_VALIENDO = Object.freeze({
+    'disco-8': () => true,
     'disco-7': () => true,
     'disco-6': reg => !puedeSerEmplazado(reg) && !(reg.resolucion && !reg.resolucion.ordena),
     'disco-5': reg => !reg.resolucion && !puedeSerEmplazado(reg),
@@ -839,18 +849,7 @@
     if (u) {
       const texto = pags.slice(u.desde, u.hasta + 1).join(' ');
       const lect = X.extraerDeTexto(texto, null);
-      const expLeido = lect.extraido.expediente ? S.canonExpediente(lect.extraido.expediente) : null;
-      const r = { desde: u.desde, hasta: u.hasta, ordena: !!u.ordena, fin: contar(u.hasta + 1, n), k: contar(u.desde, n),
-        lectura: lect.suficiente && !(expLeido && reg.expediente && expLeido !== reg.expediente) ? 'completa' : 'incompleta',
-        // El tipo que leyó el texto, corto (SUSPENDE, DESESTIMA, INSCRIPCION…: el tipo_documento sin «RESOLUCION_») y si
-        // sacó una fecha de posesión: H, I y el punto 9 salen de acá, sin volver a mirar. Del texto no se guarda nada más.
-        tipo: tipoCorto(lect.extraido.tipo_documento), con_fecha: fechaLeida(lect.extraido.posesion) };
-      // disco-6: de la que entra en H (leída entera, evalúa la posesión, con la fecha leída), lo que leyeron las reglas de la
-      // posesión y la página donde aparece: la fecha sale de ahí (fechaDeRegistro), sin volver al disco. Del texto, nada más.
-      if (hEvaluable(r)) r.posesion = posesionLeida(lect.extraido.posesion, pags, u.desde, u.hasta, X);
-      // disco-8: de la leída entera, el dominio (matrículas, cuentas, titular registral y afectación) y su página.
-      if (r.lectura === 'completa') r.dominio = dominioLeido(lect.extraido.dominio, pags, u.desde, u.hasta);
-      if (expLeido && reg.expediente && expLeido !== reg.expediente) r.exp_distinto = true;
+      const r = leerResolucion({ desde: u.desde, hasta: u.hasta, ordena: !!u.ordena, fin: contar(u.hasta + 1, n), k: contar(u.desde, n) }, lect, pags, reg, X, S);
       if (corte.unidades.length > 1) r.candidatas = corte.unidades.length;
       // Armada con la foja de RESUELVE y la anterior: puede faltar la primera (el VISTO, con la fecha).
       if (u.dudosa) r.dudosa = true;
@@ -869,6 +868,31 @@
     // lo mirado antes y después.
     const docs = corte.marcas.filter(m => m & M.DOC_FECHA).length;
     if (docs) reg.doc_fecha = docs;
+  }
+  /**
+   * Lo que se guarda de la lectura por texto de la resolución encontrada (r: sus páginas y lo que no sale del texto). Lo
+   * usan el diagnóstico (ubicar) y la relectura de solo sus páginas (completarDominio). Del texto no se guarda nada más.
+   */
+  function leerResolucion(r, lect, pags, reg, X, S) {
+    const expLeido = lect.extraido.expediente && S ? S.canonExpediente(lect.extraido.expediente) : null;
+    for (const k of ['posesion', 'dominio', 'exp_distinto', 'ref_posterior', 'dominio_falla']) delete r[k];
+    r.lectura = lect.suficiente && !(expLeido && reg.expediente && expLeido !== reg.expediente) ? 'completa' : 'incompleta';
+    // El tipo que leyó el texto, corto (SUSPENDE, DESESTIMA, INSCRIPCION…: el tipo_documento sin «RESOLUCION_») y si
+    // sacó una fecha de posesión: H, I y el punto 9 salen de acá, sin volver a mirar.
+    r.tipo = tipoCorto(lect.extraido.tipo_documento); r.con_fecha = fechaLeida(lect.extraido.posesion);
+    // disco-6: de la que entra en H (leída entera, evalúa la posesión, con la fecha leída), lo que leyeron las reglas de la
+    // posesión y la página donde aparece: la fecha sale de ahí (fechaDeRegistro), sin volver al disco.
+    if (hEvaluable(r)) {
+      r.posesion = posesionLeida(lect.extraido.posesion, pags, r.desde, r.hasta, X);
+      // disco-9: la antigüedad contada a una fecha posterior a la resolución es un dígito mal leído (con dudas).
+      const fr = lect.extraido.resolucion && lect.extraido.resolucion.fecha, ref = lect.extraido.posesion && lect.extraido.posesion.fecha_referencia;
+      if (fechaValida(fr) && fechaValida(ref) && ref > fr) r.ref_posterior = true;
+    }
+    // disco-8: de la leída entera, el dominio (matrículas, cuentas, titular registral y afectación) y su página.
+    if (r.lectura === 'completa') r.dominio = dominioLeido(lect.extraido.dominio, pags, r.desde, r.hasta);
+    if (expLeido && reg.expediente && expLeido !== reg.expediente) r.exp_distinto = true;
+    r.releida = VERSION_REGLAS;
+    return r;
   }
   /** El tipo_documento de pierri_texto.js, corto: RESOLUCION_SUSPENDE → SUSPENDE, CEDULA_NOTIFICACION → CEDULA; null sin tipo. */
   const tipoCorto = t => (t ? String(t).replace(/^RESOLUCION_/, '').replace(/^CEDULA_NOTIFICACION$/, 'CEDULA') : null);
@@ -918,12 +942,12 @@
     return { matriculas, cuentas, titulares, afectacion, pagina };
   }
   /**
-   * Lo mirado antes de disco-8 (con reglas que siguen valiendo) que tiene la resolución leída entera y todavía no su
-   * dominio: se vuelven a abrir solo las páginas de la resolución (completarDominio). También el que no se pudo leer del
-   * disco la vez anterior (se vuelve a probar).
+   * Lo mirado antes de disco-9 (con reglas que siguen valiendo) que tiene una resolución encontrada y todavía no se volvió
+   * a leer con las reglas de ahora: se vuelven a abrir solo las páginas de la resolución (completarDominio). También el que
+   * no se pudo leer del disco la vez anterior (se vuelve a probar: sinDominio con 'lectura' no la da por releída).
    */
   const faltaDominio = reg => !!(reg && reg.estado === 'ok' && reg.v !== VERSION_REGLAS && vigente(reg) && reg.resolucion
-    && reg.resolucion.lectura === 'completa' && (reg.resolucion.dominio === undefined || (reg.resolucion.dominio === null && reg.resolucion.dominio_falla === 'lectura')));
+    && reg.resolucion.releida !== VERSION_REGLAS);
   /**
    * Qué abrir para leer el dominio: las páginas de la resolución. De una carpeta de páginas, solo los archivos que las
    * tienen (por la marca de la primera página de cada archivo); si eso no cierra (un archivo que no se pudo abrir), todos.
@@ -973,21 +997,27 @@
       } finally { if (doc) { try { await doc.destroy(); } catch (x) { /* ya cerrado */ } } }
     }
     if (!falla && plan.todos && offset !== (reg.paginas || 0)) falla = 'distinto';
-    let dominio = null;
+    let res = null;
     if (!falla) {
-      // El texto vuelto a leer tiene que dar la misma lectura entera (si no, los archivos no son los que se miraron).
+      // El texto vuelto a leer tiene que ser el de la resolución (si no, los archivos no son los que se miraron): el mismo
+      // expediente y, si estaba leída entera, entera, salvo que las reglas de ahora le den otro tipo (disco-9).
       const texto = textos.slice(r.desde, r.hasta + 1).join(' ');
       const lect = X.extraerDeTexto(texto, null), exp = lect.extraido.expediente && deps.S ? deps.S.canonExpediente(lect.extraido.expediente) : null;
-      if (!lect.suficiente || (exp && reg.expediente && exp !== reg.expediente)) falla = 'distinto';
-      else dominio = dominioLeido(lect.extraido.dominio, textos, r.desde, r.hasta);
+      if ((exp && reg.expediente && exp !== reg.expediente) || (r.lectura === 'completa' && !lect.suficiente && (!lect.extraido.tipo_documento || tipoCorto(lect.extraido.tipo_documento) === r.tipo))) falla = 'distinto';
+      else {
+        res = leerResolucion(Object.assign({}, r), lect, textos, reg, X, deps.S);
+        // ORDENA, con la misma regla que el corte (pierri_tomos.js tolera el OCR desde disco-9).
+        if (deps.X.ordenaInscripcion) res.ordena = !!r.ordena || deps.X.ordenaInscripcion(texto);
+      }
     }
     textos.length = 0;   // el texto no sale de acá
-    const res = Object.assign({}, r, { dominio });
-    if (falla) res.dominio_falla = falla; else delete res.dominio_falla;
+    if (!res) res = Object.assign({}, r, { dominio: r.dominio === undefined ? null : r.dominio, dominio_falla: falla, releida: VERSION_REGLAS });
     return Object.assign({}, reg, { resolucion: res, ms: Object.assign({}, reg.ms, { dominio: Math.round(ahora() - t0) }) });
   }
   /** El registro de un expediente cuyo dominio no se pudo leer (lento, el proceso se cayó, el disco no lo dio): lo demás queda. */
-  const sinDominio = (reg, falla) => Object.assign({}, reg, { resolucion: Object.assign({}, reg.resolucion, { dominio: null, dominio_falla: falla }) });
+  const sinDominio = (reg, falla) => Object.assign({}, reg, { resolucion: Object.assign({}, reg.resolucion,
+    { dominio: reg.resolucion.dominio === undefined ? null : reg.resolucion.dominio, dominio_falla: falla },
+    falla === 'lectura' ? {} : { releida: VERSION_REGLAS }) });
   /**
    * Para el Tablero (sin abrir el disco): de cada expediente, el dominio de su resolución (la misma que elige
    * porExpediente), con la página en el expediente entero (global, desde 0) y las de la resolución. Solo los que tienen el
@@ -1140,7 +1170,7 @@
       const f = fechaDeLectura(res.posesion, P); if (!f) continue;
       let antes = 0; for (let k = 0; k < i; k++) antes += ok[k].paginas || 0;
       const pagina = Number.isInteger(res.posesion.pagina) ? res.posesion.pagina : null;
-      out.push({ expediente, fecha: f.fecha, precision: f.precision, origen: f.origen, tipo: res.tipo || null, global: pagina != null ? antes + pagina : null,
+      out.push({ expediente, fecha: f.fecha, precision: f.precision, origen: f.origen, tipo: res.tipo || null, ref_posterior: !!res.ref_posterior, global: pagina != null ? antes + pagina : null,
         desde: Number.isInteger(res.desde) ? antes + res.desde : null, hasta: Number.isInteger(res.hasta) ? antes + res.hasta : null, v: ok[i].v || null, ruta: ok[i].ruta, pagina });
     }
     return out;

@@ -233,6 +233,8 @@
     d.motivos_revision = d.motivos_revision || [];
     if (fi && pd > fi) d.motivos_revision.push(`posesion_vs_ingreso: posee desde ${P.fmtFecha(pd)} pero el trámite ingresó el ${P.fmtFecha(fi)} (planilla)`);
     if (fr && pd > fr) d.motivos_revision.push(`posesion_vs_resolucion: posee desde ${P.fmtFecha(pd)} pero la resolución es del ${P.fmtFecha(fr)} (planilla)`);
+    // disco-9: la resolución leída cuenta la antigüedad a una fecha posterior a ella misma (un dígito mal leído).
+    if (x.r) d.motivos_revision.push('fecha_referencia_vs_resolucion: la antigüedad se cuenta a una fecha posterior a la de la resolución (disco)');
     if (d.motivos_revision.length) d.revisar = true;
     return { hash: 'disco:' + f.expediente, archivo: null, fuente: 'disco', extraido: null, derivado: d,
       disco: { global: ent(x.g), desde: ent(x.d), hasta: ent(x.h), v: x.v || null },

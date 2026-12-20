@@ -131,7 +131,7 @@ const factura = () => `FACTURA B - COOPERATIVA DE SERVICIOS PUBLICOS DE PRUEBA L
   + 'Fecha de emision: 10 de mayo de 1998 - Consumo: 120 kWh - Total a pagar: $ 35,10.';
 const plano = E => `PLANO DE MENSURA Y CROQUIS DEL INMUEBLE - Expte. ${E} - Superficie del terreno: 410 m2 - Superficie cubierta: 62 m2. Agrimensor de prueba. ` + REL;
 // La resolución, como las de generar_expedientes.js: documento, matrícula y cuenta inventados (nueves: no son de nadie).
-const visto = E => `RESOLUCION N° 4321 CORDOBA, 3 MAR 2015 VISTO: El expediente N° ${E} en el que se tramita la inscripcion de la posesion que la senora ${NOMBRE}, `
+const visto = E => `RESOLUCION N° 4321 CORDOBA, 3 MAR 2016 VISTO: El expediente N° ${E} en el que se tramita la inscripcion de la posesion que la senora ${NOMBRE}, `
   + `D.N.I. 99.999.001, C.U.I.L. 27-99999001-4, dice detentar sobre el inmueble ubicado en ${CALLE} N° ${PUERTA}, Barrio Inventado, Localidad de Villa Inventada, `
   + `Pedania Inventada, Departamento Capital, inscripto en la Matricula 999001, Titular Registral: ${TITULAR}; empadronado en la cuenta 110199999001, que afecta en forma total. `
   + 'Y CONSIDERANDO: Que se agrego la declaracion jurada de posesion prevista por la Ley 9150, con la firma de dos testigos. Que se acompaño el plano de mensura '

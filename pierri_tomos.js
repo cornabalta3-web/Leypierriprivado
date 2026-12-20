@@ -271,7 +271,8 @@
   // inscripción…»). La inscripción: el Registro Personal de Poseedores (o «R.P.P.»), «inscripción … Registro», o que se
   // tome razón en el Registro. «Tome razón … de la posesión» no alcanza: una de trámite ordena que el área técnica o
   // Catastro tome razón, y «posesión» está en casi cualquier resolución de la UEST.
-  const RE_ORDENAR_MAYUSCULAS = /\bORDENAR\b/g;
+  // Tolera el OCR en el verbo («0RDENAR», «OROENAR»), como el tipo de pierri_texto.js (A05).
+  const RE_ORDENAR_MAYUSCULAS = /\b[O0]R[DO0][EÉ]NAR\b/g;
   const RE_INSCRIPCION_DESPUES = /^[\s\S]{0,1200}?(?:Registro\s+Personal\s+de\s+Poseedores|\bR\.?\s?P\.?\s?P\b|inscripci[oó]n[\s\S]{0,200}?Registro|\btom[ae]n?\s+raz[oó]n[\s\S]{0,80}?(?:\bRegistro\b|\bR\.?\s?P\.?\s?P\b))/i;
   const RE_VERBO_DE_ARTICULO = /(?:RESUELVE\s*:|\bART(?:[IÍ]CULO|\.)\s*(?:\d+\s*[°ºo]?|PRIMERO|SEGUNDO|TERCERO|CUARTO)\s*[.\-–—:]*)\s*(ORDENAR|DESESTIMAR)\b/gi;
   /** Los verbos que abren un artículo de la parte dispositiva (después del primer «RESUELVE:»), sin importar mayúsculas. */

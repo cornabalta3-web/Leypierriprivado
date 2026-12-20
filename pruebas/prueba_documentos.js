@@ -195,7 +195,7 @@ controlar(Docs.yaLeido(regDocs, regDiag), 'al día con las mismas reglas y lo mi
 controlar(!Docs.yaLeido(regDocs, Object.assign({}, regDiag, { huella: 'otra' })) && !Docs.yaLeido(Object.assign({}, regDocs, { v: 'docs-0' }), regDiag)
   && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'falla' }), regDiag) && !Docs.yaLeido(Object.assign({}, regDocs, { estado: 'lectura' }), regDiag),
   'se vuelve a leer si el diagnóstico miró otra cosa, si cambian estas reglas o si falló');
-controlar(D.VERSION_REGLAS === 'disco-8', 'el diagnóstico sigue con sus reglas (disco-8): esta pasada no obliga a volver a mirar el disco');
+controlar(D.VERSION_REGLAS === 'disco-9', 'el diagnóstico sigue con sus reglas (disco-9): esta pasada no obliga a volver a mirar el disco');
 // docs-2 (la cédula que transcribe y los pases): lo leído con docs-1 sigue al día si no tiene ninguna página que pueda
 // cambiar («No se sabe», «Carátula, pase…», «Resolución», «Resolución de trámite»); si el diagnóstico volvió a mirar el
 // expediente (disco-6, otra base), se vuelve a leer.

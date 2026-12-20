@@ -33,7 +33,7 @@
     fechaSelloLarga: /C[OÓ]RDOBA\s*,?\s*(\d{1,2})\s+de\s+([A-ZÁÉÍÓÚa-záéíóú]{4,10})\s+(?:de\s+|del\s+)?((?:19|20)\d{2})\b/i,
     fechaSelloBarra: /C[OÓ]RDOBA\s*,?\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*((?:19|20)\d{2})\b/i,
     resolucion: /RESOLUCI[OÓ]N\s*(?:Nro\.?|N[°º])?\s*:?\s*(\d{1,4})\b(?!\s*\/)/i,
-    verbo: /\b(ORDENAR|DESESTIMAR|RECHAZAR|ARCHIVAR|RECTIFICAR|AMPLIAR|CANCELAR|DEJAR SIN EFECTO)\b/i,
+    verbo: /\b([O0]R[DO0][EÉ]NAR|DESESTIMAR|RECHAZAR|ARCHIVAR|RECTIFICAR|AMPLIAR|CANCELAR|DEJAR SIN EFECTO)\b/i,
     titular: /[Tt]itular\s+Re[qg]istral\s*:?\s*([A-ZÁÉÍÓÚÑ][^.;]{2,60}?)(?:\s*\(|\.|;|$)/,
     departamento: /(?:Departamento|Dpto\.?)\s*:?\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ .]{2,28}?)\s*(?:,|;|\.|-|\s+Pedan|\s+Provincia|\s+de\s+esta)/i,
     pedania: /Pedan[ií]a\s*:?\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ .]{2,28}?)(?:,|\s+Localidad|\s+Municipalidad|\.|;)/i,
@@ -226,9 +226,25 @@
   const RE_NO_SUSPENDE = /(?:sin\s+efecto|lev[aá]nt\w*|rean[uú]d\w*|que\s+(?:dispu|orden)\w*|por\s+la\s+(?:que|cual)|mediante\s+la\s+cual)[^.;]{0,120}$/i;
   // (Abarca la que ordena la inscripción según el modo expediente de pierri_tomos.js: ORDENAR … Registro, R.P.P o «tome razón».)
   const RE_ORDENA_LARGO = /\bORDENAR\b[\s\S]{0,1500}?(?:Registro\s+Personal\s+de\s+Poseedores|\bR\.?\s?P\.?\s?P\b|inscripci[oó]n[\s\S]{0,200}?Registro|\btom[ae]n?\s+raz[oó]n[\s\S]{0,80}?(?:\bRegistro\b|\bR\.?\s?P\.?\s?P\b))/i;
+  /*
+   * ¿Ordena la inscripción? (A05, 20/12/2026) Se mira la parte que resuelve: después de RESUELVE, el verbo en cualquier
+   * forma; sin RESUELVE (el OCR no lo leyó), en mayúsculas o abriendo un artículo. Tolera el OCR en el verbo: «0RDENAR»,
+   * «OROENAR». Hasta el Registro, 1.500 letras (un artículo 1° largo). «No corresponde ordenar la inscripción en el
+   * Registro…» o «previo a ordenar la inscripción…» en los considerandos no ordenan nada.
+   */
+  const RE_INSCRIPCION_DESPUES = /^[\s\S]{0,1500}?(?:Registro\s+Personal\s+de\s+Poseedores|\bR\.?\s?P\.?\s?P\b|inscripci[oó]n[\s\S]{0,200}?Registro|\btom[ae]n?\s+raz[oó]n[\s\S]{0,80}?(?:\bRegistro\b|\bR\.?\s?P\.?\s?P\b))/i;
+  const RE_ORDENAR_OCR = /\b[O0]R[DO0][EÉ]NAR\b/g;
+  const RE_ORDENAR_OCR_I = /\b[O0]R[DO0][EÉ]NAR\b/gi;
+  const RE_ORDENAR_ARTICULO = /\bART(?:[IÍ]CULO|\.)\s*(?:\d+\s*[°ºo]?|PRIMERO|SEGUNDO|TERCERO|CUARTO)\s*[.\-–—:)]*\s*[O0]R[DO0][EÉ]NAR\b/gi;
+  function ordenaInscripcion(t) {
+    const s = String(t || ''), i = s.search(/RESUELVE/i);
+    const fines = i >= 0 ? [...s.slice(i).matchAll(RE_ORDENAR_OCR_I)].map(m => i + m.index + m[0].length)
+      : [...s.matchAll(RE_ORDENAR_OCR)].concat([...s.matchAll(RE_ORDENAR_ARTICULO)]).map(m => m.index + m[0].length);
+    return fines.some(f => RE_INSCRIPCION_DESPUES.test(s.slice(f, f + 1600)));
+  }
   function suspendeTramite(t) {
     const s = String(t || '');
-    if (RE_ORDENA_LARGO.test(s)) return false;
+    if (ordenaInscripcion(s)) return false;
     const i = s.search(/RESUELVE/i), zona = i >= 0 ? s.slice(i) : s;
     for (const m of zona.matchAll(RE_SUSPENDE)) if (!RE_NO_SUSPENDE.test(zona.slice(Math.max(0, m.index - 160), m.index))) return true;
     return false;
@@ -332,7 +348,7 @@
     if (esCedulaTexto(t)) return 'CEDULA_NOTIFICACION';
     // Una resolución puede ampliar o rectificar otra Y ADEMÁS ordenar la inscripción (art. 1 AMPLIAR,
     // art. 2 ORDENAR). Lo que define el tipo es si ordena inscribir, no cuál verbo aparece primero.
-    if (/ORDENAR[\s\S]{0,400}?(Registro\s+Personal\s+de\s+Poseedores|inscripci[oó]n[\s\S]{0,160}?Registro)/i.test(t)) return 'RESOLUCION_INSCRIPCION';
+    if (ordenaInscripcion(t)) return 'RESOLUCION_INSCRIPCION';
     if (RE.cedula.test(t)) return 'CEDULA_NOTIFICACION';
     if (suspendeTramite(t)) return 'RESOLUCION_SUSPENDE';
     // El emplazamiento bajo apercibimiento de archivo («se EMPLAZA al rogante…», sin EMPLÁCESE): el trámite espera una respuesta.
@@ -340,10 +356,12 @@
     // "APROBAR formalmente la presentación… EMPLÁCESE a acompañar el plano": el expediente sigue abierto; todavía no hay
     // orden de inscripción (0535-003027/2004, 0535-004647/2004). Un SUSPÉNDASE que no suspende el trámite, también.
     if (/\b(APROBAR\s+formalmente|EMPL[AÁ]CESE|SUSP[EÉ]NDASE|INT[IÍ]MESE|REQU[IÍ][EÉ]RASE)\b/i.test(t)) return 'RESOLUCION_TRAMITE';
-    const m = t.match(RE.verbo);
+    // El verbo de respaldo, solo en la parte que resuelve (si el OCR leyó RESUELVE): «Que corresponde rechazar la
+    // oposición…» o «no corresponde archivar» en los considerandos no desestiman.
+    const iR = t.search(/RESUELVE/i), m = (iR >= 0 ? t.slice(iR) : t).match(RE.verbo);
     if (!m) return null;
-    const v = limpiar(m[1]);
-    if (v === 'ORDENAR') return 'RESOLUCION_INSCRIPCION';
+    const v = limpiar(m[1]).replace(/0/g, 'O');
+    if (/^OR[DO]ENAR$/.test(v)) return 'RESOLUCION_INSCRIPCION';
     if (v === 'RECTIFICAR' || v === 'AMPLIAR') return 'RESOLUCION_RECTIFICA';
     if (v === 'CANCELAR' || v.startsWith('DEJAR')) return 'RESOLUCION_CANCELA';
     return 'RESOLUCION_DESESTIMA';
@@ -497,7 +515,7 @@
     return { extraido: e, faltan, suficiente: criticosFaltantes.length === 0, cobertura: (totales.length - faltan.length) / totales.length };
   }
 
-  return { extraerDeTexto, antiguedad, antiguedadTodas, aNumero, suspendeTramite, esCedulaTexto, marcasNotificacion, marcasEmplazamiento,
+  return { extraerDeTexto, ordenaInscripcion, antiguedad, antiguedadTodas, aNumero, suspendeTramite, esCedulaTexto, marcasNotificacion, marcasEmplazamiento,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     CEDULA_TITULO,
     CEDULA_FUERTES,

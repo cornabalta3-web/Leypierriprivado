@@ -741,7 +741,7 @@ async function suspensiones() {
   const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
     + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
   const base = E => Array.from({ length: 43 }, (_, k) => `Expte. ${E} - foja ${k + 1} - ` + REL + REL);
-  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. ` + REL;
+  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2016 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. ` + REL;
   const suspende = E => 'Que el rogante no dio cumplimiento a lo requerido. Por ello, EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: 1°.- SUSPENDASE el tramite del Expediente '
     + `N°${E}, sin perjuicio que el rogante pueda solicitar la continuidad del mismo previo a dar cumplimiento a lo establecido por los articulos 9 y 10 de la Ley N° 9.150, `
     + 'en cuyo caso se ordenara la reanudacion de las actuaciones. 2°.- PROTOCOLICESE y archivese. RESOLUCION Nro. 4321 ' + REL;
@@ -921,7 +921,7 @@ async function emplazamientos() {
     + 'tramite EMPLACESE al rogante para que en el plazo de 15 dias acompañe el plano de mensura, bajo apercibimiento de archivo de las actuaciones. Notifiquese. ' + REL;
   const presentacion = E => `Sr. Jefe de Area: quien suscribe, en el expediente ${E}, se presenta y acompaña la documentacion requerida: boleto de compraventa, recibos de luz `
     + 'y la declaracion de los testigos. Saluda atentamente. ' + REL;
-  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. `
+  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2016 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. `
     + 'Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015. ' + REL;
   const inscribe = E => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores del inmueble, expediente N° ${E}. `
     + 'ARTICULO 2°.- PROTOCOLICESE. ' + REL;
@@ -945,7 +945,7 @@ async function emplazamientos() {
   for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes, ruta: `documento_${E[i].replace('/', '-')}_em.pdf` }, { pdfjsLib: pdfjsFalso(exps[i]), PDFLib: null, T, X, S }));
   const em = regs.map(r => D.emplazadoEn([r]));
   const M = T.MARCAS, mk = (r, p) => D.paginasDe(r)[p].marcas;
-  controlar(regs.every(r => r.v === 'disco-8') && D.VERSION_REGLAS === 'disco-8', 'las reglas son disco-8');
+  controlar(regs.every(r => r.v === 'disco-9') && D.VERSION_REGLAS === 'disco-9', 'las reglas son disco-9');
   controlar(em[0] && em[0].pagina === 29 && em[0].global === 29 && mk(regs[0], 29) & M.EMPLAZA && mk(regs[0], 29) & M.CEDULA,
     `la cédula del emplazamiento («Se hace saber a Ud.»), lo último: emplazado, en su página (${JSON.stringify(em[0])})`);
   controlar(em[1] && em[1].pagina === 28 && mk(regs[1], 29) & M.CEDULA && !(mk(regs[1], 29) & M.EMPLAZA),
@@ -1013,7 +1013,7 @@ async function cedulas() {
   const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
     + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
   const base = E => Array.from({ length: 43 }, (_, k) => `Expte. ${E} - foja ${k + 1} - ` + REL + REL);
-  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. `
+  const visto = E => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2016 VlSTO: El expediente N° ${E}, por el cual el Sr. PEDRO INVENTADO solicita la inscripcion de la posesion. `
     + 'Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015. ' + REL;
   const inscribe = E => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores del inmueble, expediente N° ${E}. `
     + 'ARTICULO 2°.- PROTOCOLICESE, notifiquese al rogante y archivese. ' + REL;
@@ -1214,7 +1214,7 @@ async function dominio() {
   const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
     + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
   const TIT = 'ANSELMO FICTICIO PRUEBA';
-  const visto = (E, mas) => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2015 VISTO: El expediente N° ${E}, en el que se tramita la inscripcion de la posesion que el Sr. PEDRO INVENTADO, `
+  const visto = (E, mas) => `RESOLUCION Nro. 4321 CORDOBA, 3 MAR 2016 VISTO: El expediente N° ${E}, en el que se tramita la inscripcion de la posesion que el Sr. PEDRO INVENTADO, `
     + `D.N.I. 20.111.222, C.U.I.L. 20-20111222-3, dice detentar sobre el inmueble ubicado en calle Falsa 123, Localidad de Prueba, Departamento Capital, empadronado en la cuenta 11-01-0123456/7. `
     + `Que la antiguedad de la posesion declarada por el rogante es de 25 años al 18/07/2015. ${mas || ''}`;
   const resuelve = (E, af, tit) => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ORDENAR la inscripcion en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO, `
@@ -1231,7 +1231,7 @@ async function dominio() {
   const deps = leidas2 => ({ pdfjsLib: pdfjsPorBytes(porClave, leidas2), PDFLib: null, T, X, S });
   for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes: Buffer.from(`%PDF-1.4\n% e${i}\n`), ruta: `documento_${E[i].replace('/', '-')}_dm.pdf` }, deps(leidas)));
   const r0 = regs[0].resolucion, r1 = regs[1].resolucion;
-  controlar(regs.every(r => r.v === 'disco-8') && r0 && r0.lectura === 'completa' && igual(r0.dominio, { matriculas: ['1234567'], cuentas: ['11-01-0123456/7'], titulares: [TIT], afectacion: 'parcial', pagina: 10 }),
+  controlar(regs.every(r => r.v === D.VERSION_REGLAS) && r0 && r0.lectura === 'completa' && igual(r0.dominio, { matriculas: ['1234567'], cuentas: ['11-01-0123456/7'], titulares: [TIT], afectacion: 'parcial', pagina: 10 }),
     `disco-8: la resolución leída entera guarda la matrícula, la cuenta, el titular registral y la afectación, con su página (${JSON.stringify(r0 && r0.dominio)})`);
   controlar(r1 && r1.dominio && r1.dominio.afectacion === 'total' && !r1.dominio.titulares.length && r1.dominio.matriculas[0] === '1234567', 'total y sin titular: la afectación y la matrícula, sin titular');
   controlar(regs[2].resolucion && regs[2].resolucion.lectura === 'incompleta' && regs[2].resolucion.dominio === undefined && !regs[3].resolucion, 'la leída incompleta y el expediente sin resolución no guardan el dominio');
@@ -1239,10 +1239,10 @@ async function dominio() {
   controlar(!/PEDRO|INVENTADO|20\.?111\.?222|Falsa|PROTOCOL/i.test(json) && json.split(TIT).length === 2, 'del texto, solo el titular registral (en el dominio): ni el rogante, ni su documento, ni otra frase');
 
   // Lo mirado con disco-7: no se vuelve a mirar entero; se vuelven a abrir solo las páginas de la resolución.
-  const de7 = r => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-7'; if (o.resolucion) delete o.resolucion.dominio; return o; };
+  const de7 = r => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-7'; if (o.resolucion) { delete o.resolucion.dominio; delete o.resolucion.releida; } return o; };
   const v7 = regs.map(de7), x = r => ({ tamano: r.tamano, fechaMod: r.fechaMod });
-  controlar(v7.every((r, i) => D.yaMirado(r, x(regs[i])) && D.vigente(r)) && v7.map(D.faltaDominio).join() === 'true,true,false,false' && !regs.some(D.faltaDominio),
-    `de disco-7 no se vuelve a mirar nada entero; faltan el dominio solo las leídas enteras (${v7.map(D.faltaDominio).join()})`);
+  controlar(v7.every((r, i) => D.yaMirado(r, x(regs[i])) && D.vigente(r)) && v7.map(D.faltaDominio).join() === 'true,true,true,false' && !regs.some(D.faltaDominio),
+    `de disco-7 no se vuelve a mirar nada entero; se vuelven a leer (solo sus páginas) las que tienen resolución, también la incompleta (${v7.map(D.faltaDominio).join()})`);
   const plan0 = D.planDominio(v7[0]);
   controlar(igual(plan0, { necesarias: [9, 10], archivos: [{ k: 0, desde: 0, locales: [9, 10] }], todos: false }), `el plan: las páginas de la resolución (${JSON.stringify(plan0)})`);
   const leidas7 = [], un = i => [{ leer: async () => ({ bytes: Buffer.from(`%PDF-1.4\n% e${i}\n`) }), desde: 0, locales: D.planDominio(v7[i]).archivos[0].locales }];
@@ -1294,6 +1294,58 @@ async function dominio() {
     `el control frena un titular registral escrito de otra manera y un «APELLIDO, NOMBRE», sin copiar el nombre en el problema (${conNombre.problemas.concat(conComa.problemas).join(' | ')})`);
 }
 
+// ───────────────────────────── El tipo y las fechas leídos de nuevo (disco-9) ─────────────────────────────
+/**
+ * disco-9 (la revisión del motor del 20/12/2026): el tipo se lee en la parte que resuelve («0RDENAR» con «rechazar la
+ * oposición» en los considerandos es de inscripción; «no corresponde ordenar la inscripción» en una que desestima no lo es)
+ * y la antigüedad contada a una fecha posterior a la resolución queda marcada (ref_posterior). Lo mirado con disco-8 no se
+ * vuelve a mirar entero: de lo que tiene resolución se vuelven a abrir solo sus páginas y se la vuelve a leer por texto.
+ */
+async function relectura() {
+  const P = require('../pierri_core.js');
+  const REL = 'Atento a lo solicitado y a las constancias de autos, se incorpora a las presentes la documentacion que antecede. '
+    + 'Remitase a la dependencia que corresponda para la continuidad del procedimiento administrativo en curso. ';
+  const visto = (E, sello, ref, consid) => `RESOLUCION Nro. 4321 CORDOBA, ${sello} VISTO: El expediente N° ${E}, en el que se tramita la inscripcion de la posesion que el Sr. PEDRO INVENTADO, `
+    + `D.N.I. 20.111.222, C.U.I.L. 20-20111222-3, dice detentar sobre el inmueble ubicado en calle Falsa 123, Localidad de Prueba, Departamento Capital, empadronado en la cuenta 11-01-0123456/7. `
+    + `Y CONSIDERANDO: Que la antiguedad de la posesion declarada por el rogante es de 25 años al ${ref}. ${consid}`;
+  const art = (E, a1) => `EL PRESIDENTE DE LA UNIDAD EJECUTORA RESUELVE: ARTICULO 1°.- ${a1} del inmueble inscripto en la MATRICULA 1234567, expediente N° ${E}. ARTICULO 2°.- PROTOCOLICESE.`;
+  const base = E => Array.from({ length: 10 }, (_, k) => `Expte. ${E} - foja ${k + 1} - ` + REL + REL);
+  const E = ['0999-440001/2006', '0999-440002/2006', '0999-440003/2006'];
+  const exps = E.map(base);
+  exps[0][7] = visto(E[0], '3 MAR 2016', '18/07/2015', 'Que corresponde rechazar la oposicion formulada por el colindante por extemporanea.');
+  exps[0][8] = art(E[0], '0RDENAR la inscripcion en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO, D.N.I. 20.111.222,');
+  exps[1][7] = visto(E[1], '3 MAR 2016', '18/07/2015', 'Que el rogante no acompaño el plano, por lo que no corresponde ordenar la inscripcion en el Registro Personal de Poseedores.');
+  exps[1][8] = art(E[1], 'DESESTIMAR la solicitud formulada por el Sr. PEDRO INVENTADO, D.N.I. 20.111.222, respecto');
+  exps[2][7] = visto(E[2], '3 MAR 2015', '18/07/2016', '');
+  exps[2][8] = art(E[2], 'ORDENAR la inscripcion en el Registro Personal de Poseedores a favor del Sr. PEDRO INVENTADO, D.N.I. 20.111.222,');
+  const porClave = {}; E.forEach((e, i) => { porClave['r' + i] = exps[i]; });
+  const deps = l => ({ pdfjsLib: pdfjsPorBytes(porClave, l), PDFLib: null, T, X, S });
+  const regs = [];
+  for (let i = 0; i < E.length; i++) regs.push(await D.diagnosticarPdf({ bytes: Buffer.from(`%PDF-1.4\n% r${i}\n`), ruta: `documento_${E[i].replace('/', '-')}_rl.pdf` }, deps([])));
+  const rs = regs.map(r => r.resolucion);
+  controlar(D.VERSION_REGLAS === 'disco-9' && rs[0].tipo === 'INSCRIPCION' && rs[0].posesion && rs[1].tipo === 'DESESTIMA' && !rs[1].posesion && rs[2].tipo === 'INSCRIPCION' && rs[2].ref_posterior === true
+    && !rs[0].ref_posterior && rs.every(r => r.lectura === 'completa' && r.releida === 'disco-9'),
+    `disco-9: «0RDENAR» con «rechazar la oposición» es de inscripción; «no corresponde ordenar la inscripción» en una que desestima, no; la antigüedad contada después de la resolución, marcada (${JSON.stringify(rs.map(r => [r.tipo, !!r.posesion, !!r.ref_posterior]))})`);
+  // Lo mismo mirado con disco-8, con lo que leían las reglas de antes.
+  const de8 = (r, cambio) => { const o = JSON.parse(JSON.stringify(r)); o.v = 'disco-8'; delete o.resolucion.releida; delete o.resolucion.ref_posterior; Object.assign(o.resolucion, cambio); return o; };
+  const v8 = [de8(regs[0], { tipo: 'DESESTIMA', posesion: undefined }), de8(regs[1], { tipo: 'INSCRIPCION', posesion: rs[0].posesion }), de8(regs[2], {})];
+  v8.forEach(o => { if (o.resolucion.posesion === undefined) delete o.resolucion.posesion; });
+  const x = r => ({ tamano: r.tamano, fechaMod: r.fechaMod });
+  controlar(v8.every((r, i) => D.yaMirado(r, x(regs[i])) && D.vigente(r) && D.faltaDominio(r)) && !regs.some(D.faltaDominio),
+    'lo de disco-8 no se vuelve a mirar entero; lo que tiene resolución se vuelve a leer (solo sus páginas)');
+  const antes = D.resultadosLeidos(v8, P).map(y => y.expediente).join();
+  const leidas = [], c = [];
+  for (let i = 0; i < 3; i++) { const plan = D.planDominio(v8[i]); c.push(await D.completarDominio({ registro: v8[i], archivos: [{ leer: async () => ({ bytes: Buffer.from(`%PDF-1.4\n% r${i}\n`) }), desde: 0, locales: plan.archivos[0].locales }] }, deps(leidas))); }
+  const cr = c.map(r => r.resolucion);
+  controlar(cr[0].tipo === 'INSCRIPCION' && igual(cr[0].posesion, rs[0].posesion) && cr[1].tipo === 'DESESTIMA' && !cr[1].posesion && cr[2].ref_posterior === true
+    && c.every(r => r.v === 'disco-8' && !D.faltaDominio(r)) && igual(cr.map(r => r.dominio), rs.map(r => r.dominio)),
+    `completarDominio con disco-9: el tipo, la fecha y la marca, los mismos que mirándolo de nuevo, sin cambiar la versión (${JSON.stringify(cr.map(r => [r.tipo, !!r.posesion, !!r.ref_posterior]))})`);
+  controlar(igual(leidas, ['r0:8', 'r0:9', 'r1:8', 'r1:9', 'r2:8', 'r2:9']), `abre solo las páginas de la resolución (${leidas.join(' ')})`);
+  const despues = D.resultadosLeidos(c, P);
+  controlar(antes === [E[1], E[2]].join() && igual(despues.map(y => [y.expediente, y.ref_posterior]), [[E[0], false], [E[2], true]]),
+    `el resultado del disco: antes daba la que desestima; ahora, la de «0RDENAR», y la de la antigüedad posterior, marcada (${antes} → ${JSON.stringify(despues.map(y => y.expediente))})`);
+}
+
 (async () => {
   control();
   revisionAOjo();
@@ -1303,6 +1355,7 @@ async function dominio() {
   await cedulas();
   await emplazamientos();
   await dominio();
+  await relectura();
   nombresEntrega();
   await mismoDiagnostico();
   listado();

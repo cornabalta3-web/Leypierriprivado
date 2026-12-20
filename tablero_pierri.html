@@ -4236,7 +4236,7 @@ function pintarDisco(f){
       // Lo mirado con reglas anteriores que las nuevas cambian (solo esos se vuelven a mirar, con «Seguir»).
       + (!corre && f.reglasViejas ? `<span class="da-falta"><span class="da-sep"> · </span>${miles(f.reglasViejas)} para volver a mirar con las reglas nuevas</span>` : '')
       // Lo mirado antes de disco-8 con la resolución leída entera: «Seguir» vuelve a abrir solo las páginas de la resolución.
-      + (f.dominioFaltan ? `<span class="da-falta" id="discoDominio"><span class="da-sep"> · </span>${plural(f.dominioFaltan, 'resolución', 'resoluciones')} para leer el dominio (solo sus páginas)</span>` : '');
+      + (f.dominioFaltan ? `<span class="da-falta" id="discoDominio"><span class="da-sep"> · </span>${plural(f.dominioFaltan, 'resolución', 'resoluciones')} para volver a leer por texto (solo sus páginas)</span>` : '');
   }
   $('discoEstado').innerHTML = html;
   $('discoRot').textContent = f.total == null ? (f.carpeta ? 'Expedientes mirados' : 'Primero, elegí la carpeta del disco (paso 1)') : f.modo === 'muestra' ? 'Expedientes mirados de la muestra rápida' : 'Expedientes mirados de todo el disco';
