@@ -249,12 +249,12 @@ function ganchos() {
           if (typeof m.id === 'number' && ['registro', 'lectura', 'error'].includes(m.tipo)) window.__abiertos = Math.max(0, window.__abiertos - 1);
           if (m.tipo !== 'registro') return;
           // __comoDisco7: el registro le llega a la página como lo dejaban las reglas disco-7 (sin el dominio de la resolución),
-          // para ver qué hace «Seguir» con lo mirado antes de disco-8. El de disco-8 queda en __registros y su dominio aparte.
-          if (window.__comoDisco7 && m.registro.v === 'disco-8') {
+          // para ver qué hace «Seguir» con lo mirado antes (disco-8 y disco-9). El de ahora queda en __registros y su dominio aparte.
+          if (window.__comoDisco7 && m.registro.v === (window.PierriDisco && window.PierriDisco.VERSION_REGLAS)) {
             window.__registros[m.registro.ruta] = structuredClone(m.registro);
             window.__dominioOriginal[m.registro.ruta] = m.registro.resolucion ? m.registro.resolucion.dominio : undefined;
             m.registro.v = 'disco-7';
-            if (m.registro.resolucion) delete m.registro.resolucion.dominio;
+            if (m.registro.resolucion) { delete m.registro.resolucion.dominio; delete m.registro.resolucion.releida; }
           } else window.__registros[m.registro.ruta] = m.registro;
           window.__registrosCorrida++;
           if (window.__desconectarTras != null && window.__registrosCorrida >= window.__desconectarTras) { window.__desconectado = true; window.__desconectarTras = null; }

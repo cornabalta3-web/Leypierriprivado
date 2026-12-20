@@ -283,12 +283,13 @@ async function main() {
 
       // 2b. El dominio de la resolución (disco-8) de lo mirado con disco-7: «Seguir» no vuelve a mirar ningún expediente
       // entero; vuelve a abrir solo las páginas de la resolución leída entera (en las carpetas de caras, solo esos archivos).
-      const reg7 = Object.values(regs).filter(r => r.estado === 'ok' && r.resolucion && r.resolucion.lectura === 'completa');
+      // (disco-9: también la leída incompleta se vuelve a leer por texto, solo sus páginas; el dominio, solo la leída entera.)
+      const reg7 = Object.values(regs).filter(r => r.estado === 'ok' && r.resolucion), enteras7 = reg7.filter(r => r.resolucion.lectura === 'completa');
       f = await foto(pg);
       const est7 = await pg.evaluate(() => ({ boton: document.getElementById('btnDiscoCorrer').textContent, linea: (document.getElementById('discoDominio') || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim() }));
       control('lo mirado con disco-7: nada para volver a mirar entero; el panel dice cuántas resoluciones para volver a leer por texto, y el botón dice «Seguir»',
         reg7.length > 1 && f.hechos === f.total && !f.reglasViejas && f.dominioFaltan === reg7.length && est7.boton === 'Seguir' && est7.linea === `· ${reg7.length} resoluciones para volver a leer por texto (solo sus páginas)`,
-        `${reg7.length} leídas enteras · ${JSON.stringify({ faltan: f.dominioFaltan, viejas: f.reglasViejas })} · ${est7.boton} · ${est7.linea}`);
+        `${reg7.length} con resolución · ${JSON.stringify({ faltan: f.dominioFaltan, viejas: f.reglasViejas })} · ${est7.boton} · ${est7.linea}`);
       const mandadosAntes = await pg.evaluate(() => window.__mandados);
       await pg.evaluate(() => { window.__comoDisco7 = false; });
       t = Date.now();
@@ -311,7 +312,7 @@ async function main() {
       f = await foto(pg);
       const t18 = f.resumen && f.resumen.texto ? f.resumen.texto.slice(f.resumen.texto.indexOf('\n18. ')) : '';
       control('el resumen suma el punto 18 (solo cifras, sin nada por leer) y pasa el control con los titulares guardados',
-        f.resumen.ok && /^\n18\. Dominio en la resolución leída por texto/.test(t18) && t18.includes(`- Resoluciones leídas enteras por texto: ${reg7.length} · con el dominio leído: ${reg7.length}\n`) && D.controlResumen(f.resumen.texto).ok,
+        f.resumen.ok && /^\n18\. Dominio en la resolución leída por texto/.test(t18) && t18.includes(`- Resoluciones leídas enteras por texto: ${enteras7.length} · con el dominio leído: ${enteras7.length}\n`) && D.controlResumen(f.resumen.texto).ok,
         t18.split('\n').slice(2, 5).join(' | '));
       // Antes de leer los documentos, la ficha: el índice ya tiene lo del diagnóstico (la resolución, las páginas en blanco),
       // y una línea dice que los documentos todavía no se leyeron por texto.
