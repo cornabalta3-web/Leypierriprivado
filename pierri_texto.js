@@ -28,6 +28,10 @@
     cuenta: /\b(\d{2}\s*-?\s*\d{2}\s*-?\s*\d{7}\s*\/\s*\d)\b/g,
     superficie: /[Ss]uperficie\s+(?:[Tt]otal|de)?\s*:?\s*(?:de\s*)?([\d.]+,\d{2}|[\d.]+)\s*(?:m2|mts\.?2|m²)/g,
     fechaSello: /C[OÓ]RDOBA\s*,?\s*(\d{1,2})\s*([A-ZÁÉÍÓÚ]{3,10})\.?\s*(\d{4})/i,
+    // La fecha de la resolución escrita de otras dos formas (solo si la del sello no está): «Córdoba, 14 de abril de 2016»
+    // y «Córdoba, 14/04/2016». El año tiene que ser de 1900 o después: no es una dirección («5 de Mayo 1234»).
+    fechaSelloLarga: /C[OÓ]RDOBA\s*,?\s*(\d{1,2})\s+de\s+([A-ZÁÉÍÓÚa-záéíóú]{4,10})\s+(?:de\s+|del\s+)?((?:19|20)\d{2})\b/i,
+    fechaSelloBarra: /C[OÓ]RDOBA\s*,?\s*(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*((?:19|20)\d{2})\b/i,
     resolucion: /RESOLUCI[OÓ]N\s*(?:Nro\.?|N[°º])?\s*:?\s*(\d{1,4})\b(?!\s*\/)/i,
     verbo: /\b(ORDENAR|DESESTIMAR|RECHAZAR|ARCHIVAR|RECTIFICAR|AMPLIAR|CANCELAR|DEJAR SIN EFECTO)\b/i,
     titular: /[Tt]itular\s+Re[qg]istral\s*:?\s*([A-ZÁÉÍÓÚÑ][^.;]{2,60}?)(?:\s*\(|\.|;|$)/,
@@ -379,6 +383,8 @@
     }
     m = t.match(RE.fechaSello);
     if (m) { const mes = MESES[limpiar(m[2]).slice(0, 3)]; if (mes) e.resolucion.fecha = iso(m[1], mes, m[3]); }
+    if (!e.resolucion.fecha && (m = t.match(RE.fechaSelloLarga))) { const mes = MESES[limpiar(m[2]).slice(0, 3)]; if (mes) e.resolucion.fecha = iso(m[1], mes, m[3]); }
+    if (!e.resolucion.fecha && (m = t.match(RE.fechaSelloBarra))) e.resolucion.fecha = iso(m[1], Number(m[2]), m[3]);
     m = t.match(RE.resolucion);
     if (m) e.resolucion.numero = m[1];
 

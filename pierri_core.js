@@ -324,7 +324,10 @@
     }
     const poseeDesde = calcularPoseeDesde(pos);
     // Control cruzado solo cuando la lectura vino del modelo (si vino del texto, sería compararla consigo misma).
-    const cruce = e._fuente === 'texto' ? null : (parsearAntiguedad(ctx.textoCapaPDF) || parsearAntiguedad(pos.texto_original));
+    // Sin la capa de texto (la web, «Completar» del kit), la posesión que había leído el texto (fusionar la deja aparte),
+    // antes que la frase que copió el propio modelo.
+    const pt = e._posesion_texto && (e._posesion_texto.antiguedad_anios || e._posesion_texto.fecha_inicio_declarada) ? e._posesion_texto : null;
+    const cruce = e._fuente === 'texto' ? null : (parsearAntiguedad(ctx.textoCapaPDF) || pt || parsearAntiguedad(pos.texto_original));
     if (cruce) {
       const pd2 = calcularPoseeDesde(cruce);
       // Tolerancia de 4 meses: "sesenta años" y "sesenta años y tres meses" son la misma lectura.
@@ -333,6 +336,11 @@
     }
     if (poseeDesde.fecha && fRes && poseeDesde.fecha > fRes) add('posesion_vs_resolucion', false, `posee desde ${fmtFecha(poseeDesde.fecha)} pero la resolución es del ${fmtFecha(fRes)}`, true);
     if (poseeDesde.fecha && ref && poseeDesde.fecha > ref) add('posesion_vs_referencia', false, 'la fecha de inicio es posterior a la de referencia', true);
+    // Fechas imposibles (un dígito mal leído): se marcan para revisar, no van a la IA (no cambian lo que falta leer).
+    if (poseeDesde.fecha && poseeDesde.fecha.getUTCFullYear() < 1900) add('posesion_anio_minimo', false, `posee desde ${fmtFecha(poseeDesde.fecha)}: un año anterior a 1900 es un error de lectura`, true);
+    { const ae = /\/(19\d{2}|20\d{2})$/.exec(String(expediente || '')), anioE = ae ? Number(ae[1]) : null;
+      if (poseeDesde.fecha && anioE && poseeDesde.fecha.getUTCFullYear() > anioE) add('posesion_vs_expediente', false, `posee desde ${fmtFecha(poseeDesde.fecha)} pero el expediente es de ${anioE}`, true); }
+    if (ref && fRes && ref > fRes) add('fecha_referencia_vs_resolucion', false, `la antigüedad se cuenta al ${fmtFecha(ref)} pero la resolución es del ${fmtFecha(fRes)}`, true);
     if (expediente && fRes) { const anioExp = Number(expediente.slice(-4)); if (anioExp > fRes.getUTCFullYear()) add('expediente_vs_resolucion', false, `expediente de ${anioExp} con resolución de ${fRes.getUTCFullYear()}`, true); }
     const eleg = evaluarElegibilidad(poseeDesde.fecha, cfg);
     if (pos.origen_mencionado === 'CESION' && poseeDesde.fecha && poseeDesde.fecha > restarAnios(hoy, cfg.aniosCesionReciente))

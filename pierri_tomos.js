@@ -653,6 +653,11 @@
     }
     if (!e.posesion.antiguedad_anios && !e.posesion.fecha_inicio_declarada && (posT.antiguedad_anios || posT.fecha_inicio_declarada))
       Object.assign(e.posesion, posT);
+    // La posesión que leyó el texto, aparte: procesarRegistro la cruza con la del modelo cuando no tiene la capa de texto
+    // (la web y «Completar» del kit). Sin esto, el modelo se controlaba con la frase que él mismo copió.
+    if (posT.antiguedad_anios || posT.fecha_inicio_declarada)
+      e._posesion_texto = { antiguedad_anios: posT.antiguedad_anios == null ? null : posT.antiguedad_anios, antiguedad_meses: posT.antiguedad_meses || 0,
+        fecha_referencia: posT.fecha_referencia || null, fecha_inicio_declarada: posT.fecha_inicio_declarada || null, frase: posT.texto_original || 'lectura por texto' };
     return e;
   }
   // ───────────────────────────── El piloto con IA del disco (pierri_piloto.js) ─────────────────────────────
