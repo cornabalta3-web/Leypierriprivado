@@ -903,6 +903,11 @@
       const e = SIA.canonExpediente(r.derivado.expediente), f = e && porExp.get(e); if (!f) continue;
       // Lo que dice la planilla del trámite de una resolución leída, para su ficha ("Lo que se sabe de este expediente").
       r.en_planilla = { fecha_ingreso: f.fecha_ingreso || null, antiguedad: f.antiguedad == null ? null : f.antiguedad, estado: f.estado || null, etapa: f.etapa || null };
+      // El tipo leído contra el estado del trámite (A08): a revisar, sin cambiar el resultado. Lo revisado a mano no vuelve.
+      const tc = SIA.tipoContraEstado && SIA.tipoContraEstado(r.derivado.tipo_documento, f.estado);
+      if (tc && !(r.derivado.revision && r.derivado.revision.revisado) && !(r.derivado.motivos_revision || []).includes(tc)) {
+        r.derivado.motivos_revision = (r.derivado.motivos_revision || []).concat(tc); r.derivado.revisar = true;
+      }
       // Manda la lectura si fija la posesión (con tipo, o sin tipo pero con fecha: si no, contaría dos veces). La que
       // desestima, cancela o suspende, una de trámite, una cédula o una sin leer del todo no dicen la posesión: queda la
       // estimación, que avisa que ese PDF ya está cargado, y la lectura no cuenta entre las evaluables. La que desestima,

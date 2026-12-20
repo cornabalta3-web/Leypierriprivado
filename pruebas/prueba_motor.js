@@ -98,6 +98,57 @@ const motivo = (d, k) => (d.motivos_revision || []).some(m => m.startsWith(k + '
   control('A04: con la fecha escrita en letras, el control de la referencia sigue andando', motivo(lg, 'fecha_referencia_vs_resolucion'), lg.motivos_revision.join(' | '));
 }
 
+// ───────────────────────────── A05 ─────────────────────────────
+{
+  const tipo = o => X.extraerDeTexto(resolucion(o), NOMBRE).extraido.tipo_documento;
+  const casos = [
+    ['«0RDENAR» (O por cero) con «rechazar la oposición» en los considerandos', { consid: 'Que corresponde rechazar la oposición formulada por el colindante por extemporánea.',
+      art1: '0RDENAR la inscripción en el Registro Personal de Poseedores a favor de la Sra. INVENTADA, Persona Uno' }, 'RESOLUCION_INSCRIPCION'],
+    ['«OROENAR» (D por O) con «no corresponde archivar»', { consid: 'Que no corresponde archivar las actuaciones, toda vez que la rogante cumplió el emplazamiento.',
+      art1: 'OROENAR la inscripción en el Registro Personal de Poseedores a favor de la Sra. INVENTADA, Persona Uno' }, 'RESOLUCION_INSCRIPCION'],
+    ['ORDENAR con un artículo 1° largo (más de 400 letras hasta el Registro)', { consid: 'Que corresponde rechazar la oposición formulada por el colindante por extemporánea.',
+      art1: 'ORDENAR, en los términos del artículo 14 de la Ley 9150 y su reglamentación, y previa verificación del cumplimiento de la totalidad de los recaudos formales exigidos por la normativa vigente, que por el área correspondiente de esta Unidad Ejecutora se proceda a anotar la posesión invocada por la Sra. INVENTADA, Persona Uno, argentina, mayor de edad, de estado civil casada, con domicilio real en calle Inventada N° 245 de la Localidad de Cosquín, Departamento Punilla, Provincia de Córdoba, sobre el inmueble descripto en el Visto, en el Registro Personal de Poseedores' }, 'RESOLUCION_INSCRIPCION'],
+    ['desestima, con «no corresponde ordenar la inscripción en el Registro…» en los considerandos', { consid: 'Que la rogante no acompañó el plano de mensura, por lo que no corresponde ordenar la inscripción en el Registro Personal de Poseedores.',
+      art1: 'DESESTIMAR la solicitud formulada por la Sra. INVENTADA, Persona Uno, por no haberse acreditado los requisitos' }, 'RESOLUCION_DESESTIMA'],
+    ['suspende, con «… previo a ordenar la inscripción en el Registro…» en los considerandos', { consid: 'Que el titular registral formuló oposición, la que debe resolverse previo a ordenar la inscripción en el Registro Personal de Poseedores.',
+      art1: 'SUSPÉNDASE el trámite del Expediente N° 0999-012345/2008 hasta tanto se resuelva la oposición' }, 'RESOLUCION_SUSPENDE'],
+    ['la de siempre, ORDENAR en el artículo 1°', {}, 'RESOLUCION_INSCRIPCION'],
+    ['«Artículo 1°.- Ordenar la inscripción…» sin mayúsculas, después de RESUELVE', { art1: 'Ordenar la inscripción en el Registro Personal de Poseedores a favor de la Sra. INVENTADA, Persona Uno' }, 'RESOLUCION_INSCRIPCION'],
+  ];
+  for (const [n, o, t] of casos) { const v = tipo(o); control('A05: ' + n + ': ' + t.replace('RESOLUCION_', '').toLowerCase(), v === t, v); }
+  const sinResuelve = X.extraerDeTexto(resolucion({ consid: 'Que corresponde rechazar la oposición formulada.' }).replace('RESUELVE:', 'RESUELV:'), NOMBRE).extraido.tipo_documento;
+  control('A05: sin RESUELVE legible, ORDENAR en mayúsculas en el artículo sigue dando la inscripción', sinResuelve === 'RESOLUCION_INSCRIPCION', sinResuelve);
+}
+
+// ───────────────────────────── A08 ─────────────────────────────
+{
+  const tc = S.tipoContraEstado;
+  control('A08: el tipo contra el estado de la planilla: desestima con «INSCRIPTO» o «EN TRAMITE», inscripción con «DESESTIMADO» o «Suspendido», a revisar; lo que coincide, nada',
+    /^tipo_vs_planilla:/.test(tc('RESOLUCION_DESESTIMA', 'INSCRIPTO')) && tc('DESESTIMA', 'En trámite') && tc('RESOLUCION_INSCRIPCION', 'DESESTIMADO') && tc('INSCRIPCION', 'Suspendido')
+      && !tc('RESOLUCION_INSCRIPCION', 'INSCRIPTO') && !tc('RESOLUCION_DESESTIMA', 'DESESTIMADO') && !tc('RESOLUCION_INSCRIPCION', 'OK') && !tc('RESOLUCION_INSCRIPCION', null) && !tc(null, 'INSCRIPTO'));
+  const f = { expediente: S.canonExpediente('0999-012345/2008'), fecha_ingreso: '2008-07-18', antiguedad: 25, estado: 'DESESTIMADO', dni: '99000001', localidad: 'COSQUIN' };
+  const rd = S.registroDelDisco(f, { f: '1983-07-18', p: 'fecha', o: 'antiguedad_y_referencia', t: 'INSCRIPCION' }, CFG, TABLA, {});
+  const ok = S.registroDelDisco(Object.assign({}, f, { estado: 'OK' }), { f: '1983-07-18', p: 'fecha', o: 'antiguedad_y_referencia', t: 'INSCRIPCION' }, CFG, TABLA, {});
+  control('A08: el resultado del disco que ordena la inscripción con la planilla «DESESTIMADO»: con dudas, el mismo resultado',
+    rd.derivado.revisar && rd.derivado.motivos_revision.some(m => /^tipo_vs_planilla:/.test(m)) && P.clasificar(rd.derivado) === 'ELEGIBLE' && !ok.derivado.revisar && P.clasificar(ok.derivado) === 'ELEGIBLE',
+    rd.derivado.motivos_revision.join(' | '));
+  // planillaEnVista (pierri_web.js, tomada del archivo como en prueba_resultado_disco.js): la resolución cargada que desestima con la planilla «INSCRIPTO».
+  const B = require('../pierri_base.js');
+  const w = fs.readFileSync(path.join(R, 'web', 'pierri_web.js'), 'utf8'), i = w.indexOf('  function planillaEnVista('), j = w.indexOf('\n  }\n', i) + 4;
+  const planillaEnVista = new Function('window', 'ubicarPorLocalidadRapido', w.slice(i, j) + '\nreturn planillaEnVista;')({ PierriCore: P, PierriSIA: S, PierriBase: B }, () => false);
+  const ex = ['0999-600001/2008', '0999-600002/2008', '0999-600003/2008'].map(S.canonExpediente);
+  const filas = [{ expediente: ex[0], fecha_ingreso: '2008-07-18', antiguedad: 25, estado: 'INSCRIPTO' }, { expediente: ex[1], fecha_ingreso: '2008-07-18', antiguedad: 25, estado: 'INSCRIPTO' },
+    { expediente: ex[2], fecha_ingreso: '2008-07-18', antiguedad: 25, estado: 'INSCRIPTO' }];
+  const lw = (e, tipo, h, rev) => ({ hash: h, fuente: 'texto', derivado: { expediente: e, tipo_documento: tipo, resolucion_fecha: '2011-04-14', posee_desde: tipo === 'RESOLUCION_INSCRIPCION' ? '1983-07-18' : null,
+    elegibilidad: tipo === 'RESOLUCION_INSCRIPCION' ? P.evaluarElegibilidad(P.parseFecha('1983-07-18'), CFG) : { estado: 'SIN_DATO' }, motivos_revision: [], revisar: false, revision: rev || null } });
+  const todos = [lw(ex[0], 'RESOLUCION_DESESTIMA', 'm1'), lw(ex[1], 'RESOLUCION_INSCRIPCION', 'm2'), lw(ex[2], 'RESOLUCION_DESESTIMA', 'm3', { revisado: true })];
+  const clases = todos.map(r => P.clasificar(r.derivado)).join();
+  const v = planillaEnVista(todos, { filas, archivo: 'planilla_inventada.xlsx' }, CFG, null, {}, null, null, {});
+  control('A08: la cargada que desestima con la planilla «INSCRIPTO», a revisar; la que coincide y la revisada a mano, no; ningún resultado cambia',
+    todos[0].derivado.revisar && /^tipo_vs_planilla:/.test(todos[0].derivado.motivos_revision[0]) && !todos[1].derivado.revisar && !todos[2].derivado.revisar
+      && todos.map(r => P.clasificar(r.derivado)).join() === clases && v.registros.length === 2, JSON.stringify(todos.map(r => r.derivado.motivos_revision)));
+}
+
 const mal = resultados.filter(r => !r.ok);
 console.log(`\n${resultados.length - mal.length} de ${resultados.length} controles bien`);
 if (mal.length) { console.log('Fallan:\n' + mal.map(r => '  - ' + r.nombre).join('\n')); process.exit(1); }

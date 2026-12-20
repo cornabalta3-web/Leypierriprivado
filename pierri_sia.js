@@ -172,6 +172,24 @@
   }
 
   /**
+   * A08 (20/12/2026): el tipo de la resolución leída contra el estado del trámite en la planilla (ESTADO TRAMITE). Si la
+   * planilla lo da inscripto o en curso y el texto dice que desestima, o lo da desestimado o suspendido y el texto dice que
+   * ordena la inscripción, una de las dos está mal: el motivo para revisar ('tipo_vs_planilla: …'), o null. No cambia el
+   * resultado: ataja lo que se le escape a la regla del tipo.
+   * @param {string} tipo     el tipo_documento leído (RESOLUCION_DESESTIMA…) o el corto del disco (DESESTIMA…)
+   * @param {string} estado   ESTADO TRAMITE de la planilla
+   */
+  function tipoContraEstado(tipo, estado) {
+    const e = P.normalizarTexto(estado), t = String(tipo || '').replace(/^RESOLUCION_/, '');
+    if (!e || !t) return null;
+    if (t === 'DESESTIMA' && /^(INSCRIPT|INSCRIPCION|EN CURSO|EN TRAMITE|CURSO|TRAMITE)/.test(e))
+      return `tipo_vs_planilla: la resolución leída desestima, pero la planilla dice «${String(estado).trim()}»`;
+    if (t === 'INSCRIPCION' && /^(DESESTIM|RECHAZ|SUSPEND)/.test(e))
+      return `tipo_vs_planilla: la resolución leída ordena la inscripción, pero la planilla dice «${String(estado).trim()}»`;
+    return null;
+  }
+
+  /**
    * Un expediente de la planilla con la forma de un registro leído, para que el Tablero lo liste, lo ubique, lo cruce
    * con el Padrón y lo cuente igual que a los demás. Va con fuente 'planilla' y tipo PLANILLA_UEST: no es una lectura.
    * Si la planilla da el trámite por anulado, archivado o suspendido, el derivado lleva tramite_cerrado ('ANULADO' |
@@ -234,6 +252,7 @@
     if (fi && pd > fi) d.motivos_revision.push(`posesion_vs_ingreso: posee desde ${P.fmtFecha(pd)} pero el trámite ingresó el ${P.fmtFecha(fi)} (planilla)`);
     if (fr && pd > fr) d.motivos_revision.push(`posesion_vs_resolucion: posee desde ${P.fmtFecha(pd)} pero la resolución es del ${P.fmtFecha(fr)} (planilla)`);
     // disco-9: la resolución leída cuenta la antigüedad a una fecha posterior a ella misma (un dígito mal leído).
+    { const tc = tipoContraEstado(x.t || 'INSCRIPCION', f.estado); if (tc) d.motivos_revision.push(tc); }
     if (x.r) d.motivos_revision.push('fecha_referencia_vs_resolucion: la antigüedad se cuenta a una fecha posterior a la de la resolución (disco)');
     if (d.motivos_revision.length) d.revisar = true;
     return { hash: 'disco:' + f.expediente, archivo: null, fuente: 'disco', extraido: null, derivado: d,
@@ -372,5 +391,5 @@
     }
   }
 
-  return { TIPO, canonExpediente, CAMPOS, filasSIA, registroDePlanilla, registroDelDisco, tramiteCerrado, compararConLeidas, compararConDisco, TRAMOS_DIFERENCIA, controlarCruce, enMuestra, MUESTRA_CADA };
+  return { TIPO, canonExpediente, CAMPOS, filasSIA, registroDePlanilla, registroDelDisco, tramiteCerrado, tipoContraEstado, compararConLeidas, compararConDisco, TRAMOS_DIFERENCIA, controlarCruce, enMuestra, MUESTRA_CADA };
 });
