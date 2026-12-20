@@ -95,6 +95,14 @@ function enNode() {
       && rd.derivado.posee_desde_precision === 'anio' && P.clasificar(rd.derivado) === 'ELEGIBLE' && rd.derivado.dni_principal === '99000001' && rd.derivado.resolucion_numero === '77'
       && rd.disco.global === 12 && rd.en_planilla.fecha_ingreso === '2012-03-01' && !rd.planilla
       && S.registroDelDisco(f, { f: '1990-06-01', t: 'SUSPENDE' }, CFG, null, {}) === null && S.registroDelDisco(f, { f: '1990' }, CFG, null, {}) === null, rd && JSON.stringify(rd.disco));
+  // Las fechas imposibles (A02): antes de 1900 o futura, nada (queda la estimación); posterior al ingreso o a la resolución, con dudas.
+  const fr = Object.assign({}, f, { resolucion_fecha: '2013-05-10' }), dd = (x, ff) => S.registroDelDisco(ff || fr, { f: x, p: 'fecha', o: 'fecha_inicio_declarada', t: 'INSCRIPCION' }, CFG, null, {});
+  const ing = dd('2012-06-01'), resu = dd('2014-01-01'), bien = dd('1990-06-01');
+  control('registroDelDisco: el año 1083 o una fecha futura no dan el resultado; posterior al ingreso o a la resolución de la planilla, con dudas',
+    dd('1083-07-18') === null && dd((new Date().getUTCFullYear() + 1) + '-01-01') === null
+      && ing && ing.derivado.revisar && ing.derivado.motivos_revision.length === 1 && /posesion_vs_ingreso/.test(ing.derivado.motivos_revision[0])
+      && resu && resu.derivado.revisar && resu.derivado.motivos_revision.some(m => /posesion_vs_resolucion/.test(m))
+      && bien && !bien.derivado.revisar && bien.derivado.motivos_revision.length === 0, JSON.stringify([ing && ing.derivado.motivos_revision, resu && resu.derivado.motivos_revision]));
   // planillaEnVista, tomada de pierri_web.js.
   const w = fs.readFileSync(path.join(R, 'web', 'pierri_web.js'), 'utf8'), i = w.indexOf('  function planillaEnVista('), j = w.indexOf('\n  }\n', i) + 4;
   const planillaEnVista = new Function('window', 'ubicarPorLocalidadRapido', w.slice(i, j) + '\nreturn planillaEnVista;')({ PierriCore: P, PierriSIA: S, PierriBase: B }, () => false);

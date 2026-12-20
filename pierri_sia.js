@@ -221,10 +221,19 @@
   function registroDelDisco(f, x, cfg, tabla, meta) {
     const pd = x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.f)) ? P.parseFecha(x.f) : null;
     if (!pd || (x.t && !TIPOS_DISCO.includes(x.t))) return null;
+    // Una fecha imposible (antes de 1900 o en el futuro) es un error de lectura: no da el resultado, queda la estimación.
+    const hoy = new Date(), hoyU = Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate());
+    if (pd.getUTCFullYear() < 1900 || pd.getTime() > hoyU) return null;
     const r = registroDePlanilla(f, cfg, tabla, meta), d = r.derivado, pl = r.planilla, ent = n => (Number.isInteger(n) && n >= 0 ? n : null);
     Object.assign(d, { tipo_documento: 'RESOLUCION_' + (x.t || 'INSCRIPCION'), posee_desde: P.fmtFecha(pd), posee_desde_precision: ['fecha', 'mes', 'anio'].includes(x.p) ? x.p : 'fecha',
       posee_desde_origen: x.o === 'antiguedad_y_referencia' ? x.o : 'fecha_inicio_declarada', posesion_criterio: 'DISCO_SIPO', elegibilidad: P.evaluarElegibilidad(pd, cfg) });
     delete d.sin_estimar;
+    // Nadie declara al ingresar una posesión que empieza después, ni la resolución reconoce una posterior a ella: con dudas.
+    const fi = P.parseFecha(f.fecha_ingreso), fr = P.parseFecha(f.resolucion_fecha);
+    d.motivos_revision = d.motivos_revision || [];
+    if (fi && pd > fi) d.motivos_revision.push(`posesion_vs_ingreso: posee desde ${P.fmtFecha(pd)} pero el trámite ingresó el ${P.fmtFecha(fi)} (planilla)`);
+    if (fr && pd > fr) d.motivos_revision.push(`posesion_vs_resolucion: posee desde ${P.fmtFecha(pd)} pero la resolución es del ${P.fmtFecha(fr)} (planilla)`);
+    if (d.motivos_revision.length) d.revisar = true;
     return { hash: 'disco:' + f.expediente, archivo: null, fuente: 'disco', extraido: null, derivado: d,
       disco: { global: ent(x.g), desde: ent(x.d), hasta: ent(x.h), v: x.v || null },
       en_planilla: { fecha_ingreso: pl.fecha_ingreso || null, antiguedad: pl.antiguedad, estado: pl.estado, etapa: pl.etapa, con_resolucion: pl.con_resolucion } };
