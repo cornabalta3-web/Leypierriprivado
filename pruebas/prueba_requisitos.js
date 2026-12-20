@@ -442,7 +442,7 @@ async function main() {
         && !!document.querySelector('#filas tr.det .ficha-req .rq-tit') && !!document.querySelector('#filas tr.det .ficha-req .rq-lista'), null, 30000).catch(() => {});
       let Rq = await requisitos(pg);
       control('la ficha tiene tres pestañas con su ícono, «Datos» (elegida), «Requisitos» (con cuántos quedan a revisar) e «Índice · N págs.»',
-        Rq.tabs.length === 3 && Rq.tabs[0] === 'Datos' && Rq.tabs[1] === 'Requisitos1, 1 a revisar' && /^Índice · 6 págs\.$/.test(Rq.tabs[2]) && Rq.sel.join() === 'datos' && Rq.iconos === 3 && !Rq.visible, JSON.stringify(Rq.tabs));
+        Rq.tabs.length === 3 && Rq.tabs[0] === 'Datos' && Rq.tabs[1] === 'Requisitos1, 1 a revisar' && /^Documentos · 6 págs\.$/.test(Rq.tabs[2]) && Rq.sel.join() === 'datos' && Rq.iconos === 3 && !Rq.visible, JSON.stringify(Rq.tabs));
       await pg.focus('#filas tr.det [data-pest="datos"]'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(150);
       const k1 = await requisitos(pg);
       await pg.keyboard.press('End'); await pg.waitForTimeout(120); const k2 = await requisitos(pg);

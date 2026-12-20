@@ -258,7 +258,7 @@ async function main() {
       await abrirFicha(pg, man.archivos[0].expediente);
       await esperar(pg, () => { const e = document.querySelector('#filas tr.det .ficha-docs .fd-cuerpo'); return e && !/Buscando/.test(e.textContent); }, null, 60000);
       const sm = await pg.evaluate(() => ({ tab: document.querySelector('#filas tr.det [data-pest="indice"]').textContent, txt: document.querySelector('#filas tr.det .ficha-docs').textContent.trim() }));
-      control('sin mirar el expediente, la pestaña dice «Índice» y adentro, en una línea, que no se miró', sm.tab === 'Índice' && /^(No está entre lo mirado del disco|Todavía no se miró el disco de SIPO)\.$/.test(sm.txt), JSON.stringify(sm));
+      control('sin mirar el expediente, la pestaña dice «Índice» y adentro, en una línea, que no se miró', sm.tab === 'Documentos' && /^(No está entre lo mirado del disco|Todavía no se miró el disco de SIPO)\.$/.test(sm.txt), JSON.stringify(sm));
       await pg.click('#btnVolver'); await pg.waitForTimeout(300);
       await aCargar(pg);
 
@@ -321,7 +321,7 @@ async function main() {
       await pg.click('#filas tr.det [data-pest="indice"]'); await pg.waitForTimeout(150);
       const X0 = await pg.evaluate(e => window.PIERRI_WEB.disco.documentos(e), man.archivos[0].expediente), sd = await indiceEnPagina(pg);
       const tab0 = await pg.$eval('#filas tr.det [data-pest="indice"]', b => b.textContent);
-      control('con el diagnóstico y sin los documentos leídos, el índice tiene lo del diagnóstico y lo dice en una línea', tab0 === `Índice · ${X0.total} págs.` && /todavía no se leyeron por texto: el índice tiene lo del diagnóstico/.test(sd.texto)
+      control('con el diagnóstico y sin los documentos leídos, el índice tiene lo del diagnóstico y lo dice en una línea', tab0 === `Documentos · ${X0.total} págs.` && /todavía no se leyeron por texto: el índice tiene lo del diagnóstico/.test(sd.texto)
         && sd.filas.length > 0 && sd.filas[sd.filas.length - 1].h >= X0.total - 2 && !/El documento con la fecha más antigua/.test(sd.texto), `${tab0} · ${sd.filas.length} tramos · ${sd.filas.slice(0, 4).map(f => f.texto).join(' | ')}`);
       await pg.click('#filas tr.det [data-pest="datos"]');
       await pg.click('#btnVolver'); await pg.waitForTimeout(300);
@@ -492,7 +492,7 @@ async function main() {
       let P = await pestanas(pg);
       const fd = await indiceEnPagina(pg);
       control('la ficha abre en el lugar (con su fila), con tres pestañas, con su ícono: «Datos» (elegida), «Requisitos» e «Índice · N págs.», N las páginas del expediente',
-        P && P.tabs.length === 3 && P.tabs[0] === 'Datos' && /^Requisitos/.test(P.tabs[1]) && P.tabs[2] === `Índice · ${X.total} págs.` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1,-1' && P.datos && !P.docs && P.lista === 1 && P.iconos === 3, JSON.stringify(P));
+        P && P.tabs.length === 3 && P.tabs[0] === 'Datos' && /^Requisitos/.test(P.tabs[1]) && P.tabs[2] === `Documentos · ${X.total} págs.` && X.total > 0 && P.sel.join() === 'datos' && P.tabindex.join() === '0,-1,-1' && P.datos && !P.docs && P.lista === 1 && P.iconos === 3, JSON.stringify(P));
       await captura(pg, 'ficha_pestana_datos_1360_claro');
       // Con el teclado: la flecha a la izquierda pasa (dando la vuelta) al índice (con el foco), Inicio vuelve a «Datos», Fin al índice.
       await pg.focus('#filas tr.det [data-pest="datos"]'); await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(120);
