@@ -1951,6 +1951,13 @@
       titulo('18. Dominio en la resolución leída por texto (matrícula, cuenta, titular registral y afectación; sin controlar; no cambia ningún resultado)');
       for (const l of lineasDominio(grupos)) linea(l);
     }
+
+    // 19. La lectura con IA de las resoluciones encontradas (pierri_piloto.js, lineasIADisco): la arma la página, que tiene
+    // lo pagado; solo cifras, y pasan por controlResumen con lo demás.
+    if (Array.isArray(E.lineasIADisco) && E.lineasIADisco.length) {
+      titulo('19. Lectura con IA de las resoluciones encontradas (autorizada, clase 1; lo leído da el resultado, sin controlar)');
+      for (const l of E.lineasIADisco) linea(String(l));
+    }
     return L.join('\n');
   }
   /**

@@ -1555,12 +1555,13 @@ details.disco-mas>summary:focus-visible{outline:2px solid var(--foco);outline-of
 #discoDocsEstado .da-sep{display:none}
 #discoDocsAyuda{margin:0;max-width:900px;line-height:1.5}
 /* El piloto de la lectura con IA: el mismo recuadro que los documentos; el diálogo propio antes de mandar, encima de todo. */
-#discoIAEstado{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;min-width:0;font-size:15px;color:var(--texto)}
-#discoIAEstado .da-n{font-size:17px;font-weight:600;color:var(--texto-medio);font-variant-numeric:tabular-nums}
-#discoIAEstado .da-n b{font-size:32px;line-height:1;font-weight:800;color:var(--texto);margin-right:4px}
-#discoIAEstado .da-que,#discoIAEstado .da-pag{font-size:14px;color:var(--texto2);font-variant-numeric:tabular-nums}
-#discoIAEstado .da-sep{display:none}
-#discoIAAyuda{margin:0;max-width:900px;line-height:1.5}
+#discoIAEstado,#discoIADEstado{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;min-width:0;font-size:15px;color:var(--texto)}
+#discoIAEstado .da-n,#discoIADEstado .da-n{font-size:17px;font-weight:600;color:var(--texto-medio);font-variant-numeric:tabular-nums}
+#discoIAEstado .da-n b,#discoIADEstado .da-n b{font-size:32px;line-height:1;font-weight:800;color:var(--texto);margin-right:4px}
+#discoIAEstado .da-que,#discoIAEstado .da-pag,#discoIADEstado .da-que,#discoIADEstado .da-pag{font-size:14px;color:var(--texto2);font-variant-numeric:tabular-nums}
+#discoIAEstado .da-sep,#discoIADEstado .da-sep{display:none}
+#discoIAAyuda,#discoIADAyuda{margin:0;max-width:900px;line-height:1.5}
+#discoIADCola{margin:0;font-size:14px}
 .ia-inf{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.5;color:var(--texto);font-variant-numeric:tabular-nums}
 .ia-velo{position:fixed;inset:0;z-index:2000;background:rgba(10,16,28,.55);display:flex;align-items:center;justify-content:center;padding:16px}
 .ia-velo.oculto{display:none}
@@ -2002,6 +2003,20 @@ details.con-cuidado .acciones{margin-top:12px}
         <div class="msg oculto" id="discoIAMensaje" role="status"></div>
         <details class="dr-texto oculto" id="discoIAInforme"><summary>El informe del piloto</summary><ul class="ia-inf" id="discoIAInformeL"></ul></details>
       </section>
+      <!-- La lectura con IA de las resoluciones encontradas (pierri_piloto.js, colaIADisco): solo sus páginas; lo leído da el
+           resultado para todos y la doble lectura controla lo leído por texto. Lo dibuja pintarIADDisco (fotoDisco().iaDisco);
+           antes de mandar, el mismo diálogo #iaDialogo con sus cifras. -->
+      <section class="disco-docs oculto" id="discoIAD" aria-labelledby="discoIADT">
+        <div class="dd-cab"><div><h3 id="discoIADT">Leer con IA las resoluciones encontradas</h3>
+          <p class="mini">Solo las páginas de la resolución. Lo leído da el resultado, sin controlar; lo leído por texto se vuelve a leer para controlarlo.</p></div>
+          <span class="disco-pill" id="discoIADPill"></span></div>
+        <div class="da-fila"><p id="discoIADEstado" class="disco-estado" role="status" aria-live="polite"></p><div class="acciones da-acc"><button id="btnIADCorrer">Leer con IA</button><button class="sec oculto" id="btnIADPausar">Pausar</button></div></div>
+        <div class="da-barra oculto" id="discoIADBarra" role="progressbar" aria-label="Resoluciones leídas con IA" aria-valuemin="0"><i></i></div>
+        <p class="mini" id="discoIADAyuda"></p>
+        <p class="oculto" id="discoIADCola"></p>
+        <div class="msg oculto" id="discoIADMensaje" role="status"></div>
+        <details class="dr-texto oculto" id="discoIADInforme"><summary>El informe</summary><ul class="ia-inf" id="discoIADInformeL"></ul></details>
+      </section>
       <div class="msg oculto" id="discoMensaje"></div>
       <div class="disco-res oculto" id="discoResCaja"><div id="discoResumen"></div><div class="acciones dr-pie"><button class="sec" id="btnDiscoResumen">Armar el resumen</button><span class="mini" id="discoResPie"></span></div></div>
       <!-- Revisar a ojo: una muestra chica y fija de lo mirado; cada página se lee del disco y se ve solo acá. La dibuja
@@ -2023,7 +2038,7 @@ details.con-cuidado .acciones{margin-top:12px}
         <div class="disco-mas-cuerpo">
           <div class="acciones" id="discoMasAcc"><button class="sec" id="btnDiscoListado">Cargar el listado de SIPO (opcional)</button><button class="sec" id="btnDiscoBorrar" aria-controls="discoBorrarCaja" aria-expanded="false">Borrar el diagnóstico…</button></div>
           <div class="msg disco-borrar oculto" id="discoBorrarCaja" role="group" aria-labelledby="discoBorrarT">
-            <p id="discoBorrarT"><b>¿Dónde lo borro?</b> Se pierde lo mirado, la carpeta, el listado, el resumen, las respuestas y lo leído con IA en el piloto. El disco no se toca.</p>
+            <p id="discoBorrarT"><b>¿Dónde lo borro?</b> Se pierde lo mirado, la carpeta, el listado, el resumen, las respuestas y lo leído con IA (el piloto y las resoluciones). El disco no se toca.</p>
             <ul>
               <li><b>Solo en esta computadora:</b> lo del sistema se vuelve a traer.<span id="discoBorrarPend"></span></li>
               <li><b>En esta computadora y en el sistema:</b> también en GitHub y, al abrir esta pantalla, en las otras computadoras.</li>
@@ -4144,7 +4159,7 @@ function pintarDisco(f){
   ultimaFotoDisco = f;
   // corre: el diagnóstico en marcha; la lectura de los documentos usa el mismo candado (ocupa el panel) y tiene su recuadro.
   const est = f.estado, enMarcha = est === 'trabajando' || est === 'pausando', corre = enMarcha && f.que !== 'docs', correDocs = enMarcha && f.que === 'docs', otra = est === 'otra_llave';
-  const resumiendo = !!(f.avance && f.avance.que === 'resumen'), ocupado = enMarcha || est === 'listando' || est === 'abriendo' || resumiendo;
+  const resumiendo = !!(f.avance && f.avance.que === 'resumen'), ocupado = enMarcha || est === 'listando' || est === 'abriendo' || resumiendo || !!(f.iaDisco && f.iaDisco.corriendo);
   const completo = f.total != null && f.total > 0 && f.hechos >= f.total && !f.dominioFaltan;
   $('discoSub').textContent = 'Diagnóstico gratis · ' + (f.mirados ? `${miles(f.mirados)} ${f.mirados === 1 ? 'expediente mirado' : 'expedientes mirados'}` : 'nada mirado todavía');
   // ── Paso 1: la carpeta (y el listado de SIPO, que es opcional) ──
@@ -4216,6 +4231,7 @@ function pintarDisco(f){
   pintarSistemaDisco(f);
   pintarDocsDisco(f, ocupado, otra);
   pintarIADisco(f, ocupado, otra);
+  pintarIADDisco(f, ocupado, otra);
   // Revisar a ojo: si lo mirado o las respuestas cambiaron (otra computadora, por el sistema), la muestra se vuelve a pedir.
   if(OJO.datos && OJO.firma && f.firma !== OJO.firma){
     if(!$('discoOjo').open) OJO.datos = null;
@@ -4295,7 +4311,7 @@ function lineaSistemaDisco(f){
   if(s.documentos) pend.push(`los documentos de ${miles(s.documentos)} ${s.documentos === 1 ? 'expediente' : 'expedientes'}`);
   if(s.respuestas) pend.push('las respuestas de la revisión');
   // Lo demás, con su nombre (el resumen, el listado de SIPO, la lista de la carpeta) si es uno solo.
-  const NOMBRE_AJUSTE = { resumen: 'el resumen', listado: 'el listado de SIPO', archivos: 'la lista de la carpeta', carpetas: 'la lista de la carpeta', carpeta: 'la lista de la carpeta', piloto: 'lo leído con IA en el piloto' };
+  const NOMBRE_AJUSTE = { resumen: 'el resumen', listado: 'el listado de SIPO', archivos: 'la lista de la carpeta', carpetas: 'la lista de la carpeta', carpeta: 'la lista de la carpeta', piloto: 'lo leído con IA en el piloto', iadisco: 'lo leído con IA de las resoluciones' };
   const otros = [...new Set((s.otros || []).map(n => NOMBRE_AJUSTE[n] || 'los últimos cambios'))];
   if(otros.length && !pend.length) pend.push(otros.length === 1 ? otros[0] : 'los últimos cambios');
   const falta = pend.length > 2 ? pend.slice(0, -1).join(', ') + ' y ' + pend[pend.length - 1] : pend.join(' y '), nada = !f.mirados && !falta;   // sin nada mirado ni pendiente, la línea no hace falta
@@ -4419,10 +4435,75 @@ function pintarIADisco(f, ocupado, otra){
   const html = inf ? inf.map(l => `<li>${esc(l)}</li>`).join('') : '';
   if($('discoIAInformeL').innerHTML !== html) $('discoIAInformeL').innerHTML = html;
 }
+/**
+ * La lectura con IA de las resoluciones encontradas: de cada cola (las que el texto no leyó enteras y la doble lectura),
+ * cuántas se leyeron, lo gastado contra el tope, los desacuerdos (abren la lista para controlar: primero los que la IA leyó
+ * distinto) y el informe (solo cifras). Se ve con algo mirado y alguna resolución encontrada.
+ */
+function pintarIADDisco(f, ocupado, otra){
+  const p = f.iaDisco, box = $('discoIAD');
+  const ver = !!(p && f.mirados) && !otra && (!p.listo || p.total > 0 || p.hechos > 0);
+  box.classList.toggle('oculto', !ver);
+  if(!ver) return;
+  const corre = !!p.corriendo, completo = p.listo && p.total > 0 && p.hechos >= p.total;
+  const listaVieja = f.carpeta && f.carpeta.tipo === 'lista' && !f.enEstaVisita;
+  $('discoIADEstado').innerHTML = p.listo
+    ? `<span class="da-n"><b>${miles(p.hechos)}</b> de ${miles(p.total)}</span><span class="da-que"> resoluciones</span>`
+      + `<span class="da-pag"><span class="da-sep"> · </span>${esc(usdTab(p.gastado))} de ${esc(usdTab(p.tope))} (tope)</span>`
+    : '<span class="da-que">Contando las resoluciones encontradas…</span>';
+  const b = $('discoIADBarra'); b.classList.toggle('oculto', !(p.listo && p.total));
+  if(p.listo && p.total){ b.setAttribute('aria-valuemax', p.total); b.setAttribute('aria-valuenow', p.hechos); b.setAttribute('aria-valuetext', `${miles(p.hechos)} de ${miles(p.total)}`); b.firstElementChild.style.width = Math.min(100, p.hechos / p.total * 100) + '%'; }
+  const pill = $('discoIADPill');
+  pill.className = 'disco-pill ' + (corre ? 'dp-curso' : completo ? 'dp-hecho' : '');
+  pill.textContent = corre ? (p.pausando ? 'Pausando' : 'Leyendo con IA') : completo ? 'Leídas' : p.hechos ? 'En pausa' : '';
+  $('btnIADCorrer').classList.toggle('oculto', corre);
+  $('btnIADCorrer').textContent = !p.hechos ? `Leer con IA${p.listo ? ` (${miles(p.total)})` : ''}` : completo ? 'Leer con IA' : 'Seguir';
+  $('btnIADCorrer').classList.toggle('sec', completo);
+  $('btnIADCorrer').disabled = ocupado || !p.listo || !p.total || !!f.sinDiscoAca || !!listaVieja || !!(f.piloto && f.piloto.corriendo);
+  $('btnIADPausar').classList.toggle('oculto', !corre);
+  $('btnIADPausar').disabled = !!p.pausando;
+  $('btnIADPausar').textContent = p.pausando ? 'Pausando…' : 'Pausar';
+  $('discoIADAyuda').textContent = !p.listo ? '' : !p.conClave ? 'Falta la clave de API de Anthropic: cargala en Configuración.'
+    : f.sinDiscoAca ? 'Para leer, enchufá el disco en esta computadora y elegí la carpeta (paso 1).'
+    : `${miles(p.lee.total)} sin leer enteras por texto · ${miles(p.ctl.total)} leídas enteras, para la doble lectura.`;
+  const cola = $('discoIADCola'), hayCola = !!(p.listo && p.desacuerdos);
+  cola.classList.toggle('oculto', !hayCola);
+  const htmlCola = hayCola ? `La IA leyó otra fecha que el texto en <b>${miles(p.desacuerdos)}</b>: <a href="#" data-lista="PASO_CONTROLAR">elegir cuál vale</a>.` : '';
+  if(cola.innerHTML !== htmlCola) cola.innerHTML = htmlCola;
+  const m = p.error || p.mensaje;
+  $('discoIADMensaje').classList.toggle('oculto', !m); $('discoIADMensaje').classList.toggle('err', !!p.error); $('discoIADMensaje').textContent = m || '';
+  const inf = p.informe || null;
+  $('discoIADInforme').classList.toggle('oculto', !inf);
+  const html = inf ? inf.map(l => `<li>${esc(l)}</li>`).join('') : '';
+  if($('discoIADInformeL').innerHTML !== html) $('discoIADInformeL').innerHTML = html;
+}
+$('discoIADCola').addEventListener('click', e => { const a = e.target.closest('[data-lista]'); if(a){ e.preventDefault(); abrirLista(a.dataset.lista); } });
 // «Leer el piloto»: primero el diálogo con las cifras (cuántos expedientes, cuántas páginas y de qué clase, el costo
 // estimado y el tope); recién con «Leer» se manda algo.
-let iaVolverA = null;
+let iaVolverA = null, iaModo = 'piloto';
 function cerrarDialogoIA(){ $('iaDialogo').classList.add('oculto'); if(iaVolverA){ try{ iaVolverA.focus(); }catch(e){} iaVolverA = null; } }
+// «Leer con IA» las resoluciones encontradas: el mismo diálogo, con sus cifras (las dos colas, el costo, el tope de US$ 15).
+async function abrirDialogoIAD(){
+  const d = discoWeb(); if(!d) return;
+  let pl;
+  try{ pl = await d.iaDiscoPlan(); }catch(err){ return avisar(err.message, true); }
+  if(!pl.conClave) return avisar('Falta la clave de API de Anthropic: cargala en Configuración.', true);
+  if(!pl.conInstrucciones) return avisar('Faltan las instrucciones de la IA: cargalas una vez en Configuración.', true);
+  if(!pl.conPrecio) return avisar('El modelo no tiene precio en el sistema: no arranca sin poder calcular el gasto.', true);
+  if(!pl.faltan) return avisar('Ya está todo leído: el informe está en el recuadro.');
+  const filas = ['lee', 'ctl'].filter(k => pl.por[k].faltan).map(k => `<tr><td>${esc(pl.nombres[k])}</td><td class="n">${miles(pl.por[k].faltan)}</td><td class="n">${miles(pl.por[k].faltanPaginas)}</td></tr>`).join('');
+  $('iaDialogoT').textContent = '¿Mandar las resoluciones a la IA?';
+  $('iaDialogoCuerpo').innerHTML = `<p>Se mandan a la IA de Anthropic <b>${miles(pl.faltan)} ${pl.faltan === 1 ? 'resolución' : 'resoluciones'}</b>, <b>${miles(pl.faltanPaginas)} ${pl.faltanPaginas === 1 ? 'página' : 'páginas'}</b> en imágenes, leídas del disco en esta computadora. Solo las páginas de cada resolución:</p>`
+    + `<table><thead><tr><th>Qué</th><th class="n">Resoluciones</th><th class="n">Páginas</th></tr></thead><tbody>${filas}</tbody></table>`
+    + `<p class="ia-costo">Costo estimado: entre <b>${esc(usdTab(pl.usdMin))}</b> y <b>${esc(usdTab(pl.usdMax))}</b>, con ${esc(pl.modelo)}. <b>Tope: ${esc(usdTab(pl.tope))}</b>${pl.gastado ? ` (ya gastado: ${esc(usdTab(pl.gastado))})` : ''}: si se llega, se para solo.</p>`
+    + `<p class="mini">La clave de API tiene que tener un <b>límite de gasto</b> en la consola de Anthropic. Lo leído da el resultado del expediente (leído, sin controlar) para todos.</p>`;
+  iaModo = 'disco';
+  iaVolverA = document.activeElement;
+  $('iaDialogo').classList.remove('oculto');
+  $('btnIALeer').focus();
+}
+$('btnIADCorrer').addEventListener('click', () => abrirDialogoIAD());
+$('btnIADPausar').addEventListener('click', () => accionDisco(d => d.iaDiscoPausar()));
 async function abrirDialogoIA(){
   const d = discoWeb(); if(!d) return;
   let pl;
@@ -4432,12 +4513,14 @@ async function abrirDialogoIA(){
   if(!pl.conPrecio) return avisar('El modelo elegido no tiene precio en el sistema: el piloto no arranca sin poder calcular el gasto.', true);
   if(!pl.faltan) return avisar('El piloto ya está leído entero: el informe está en el recuadro.');
   const filas = ['res', 'control', 'ddjj', 'resto'].filter(k => pl.por[k] && pl.por[k].faltan).map(k => `<tr><td>${esc(pl.nombres[k])}</td><td class="n">${miles(pl.por[k].faltan)}</td><td class="n">${miles(pl.por[k].paginas)}</td></tr>`).join('');
+  $('iaDialogoT').textContent = '¿Mandar el piloto a la IA?';
   $('iaDialogoCuerpo').innerHTML = `<p>Se mandan a la IA de Anthropic <b>${miles(pl.faltan)} ${pl.faltan === 1 ? 'expediente' : 'expedientes'}</b>, <b>${miles(pl.faltanPaginas)} ${pl.faltanPaginas === 1 ? 'página' : 'páginas'}</b> en imágenes, leídas del disco en esta computadora. Solo estas clases:</p>`
     + `<table><thead><tr><th>Clase de páginas</th><th class="n">Expedientes</th><th class="n">Páginas</th></tr></thead><tbody>${filas}</tbody></table>`
     + `<p class="ia-costo">Costo estimado: entre <b>${esc(usdTab(pl.usdMin))}</b> y <b>${esc(usdTab(pl.usdMax))}</b>, con ${esc(pl.modelo)}${Object.keys(pl.porModelo || {}).length > 1 ? ' y la comparación' : ''}. <b>Tope del piloto: ${esc(usdTab(pl.tope))}</b>${pl.gastado ? ` (ya gastado: ${esc(usdTab(pl.gastado))})` : ''}: si se llega, se para solo.</p>`
     // Por modelo: Haiku 5.5 lee todo; Sonnet 5.5, solo los de control, para comparar.
     + (Object.keys(pl.porModelo || {}).length > 1 ? `<table class="ia-modelos"><thead><tr><th>Modelo</th><th class="n">Pedidos</th><th class="n">Costo estimado</th></tr></thead><tbody>${Object.values(pl.porModelo).filter(m => m.pedidos).map(m => `<tr><td>${esc(m.nombre)}${/Sonnet/.test(m.nombre) ? ' <span class="mini">(solo los de control, para comparar)</span>' : ''}</td><td class="n">${miles(m.pedidos)}</td><td class="n">${esc(usdTab(m.usdMin))} a ${esc(usdTab(m.usdMax))}</td></tr>`).join('')}</tbody></table>` : '')
     + `<p class="mini">La clave de API tiene que tener un <b>límite de gasto</b> en la consola de Anthropic. Lo que vuelve se guarda cifrado y no cambia ningún resultado.</p>`;
+  iaModo = 'piloto';
   iaVolverA = document.activeElement;
   $('iaDialogo').classList.remove('oculto');
   $('btnIALeer').focus();
@@ -4445,7 +4528,7 @@ async function abrirDialogoIA(){
 $('btnIACorrer').addEventListener('click', () => abrirDialogoIA());
 $('btnIACancelar').addEventListener('click', () => cerrarDialogoIA());
 // «Leer» llama al motor sin esperar nada antes: el «Permitir» de Chrome pide el clic recién hecho.
-$('btnIALeer').addEventListener('click', () => { cerrarDialogoIA(); accionDisco(d => d.pilotoCorrer()); });
+$('btnIALeer').addEventListener('click', () => { cerrarDialogoIA(); accionDisco(d => (iaModo === 'disco' ? d.iaDiscoCorrer() : d.pilotoCorrer())); });
 $('iaDialogo').addEventListener('keydown', e => {
   if(e.key === 'Escape'){ e.preventDefault(); cerrarDialogoIA(); return; }
   if(e.key === 'Tab'){ const bs = [$('btnIALeer'), $('btnIACancelar')], i = bs.indexOf(document.activeElement); e.preventDefault(); bs[(i + (e.shiftKey ? -1 : 1) + bs.length) % bs.length].focus(); }
@@ -5158,6 +5241,10 @@ const deLaPlanilla = r => r.fuente === 'planilla';
  * cuenta, el lugar) siguen siendo de la planilla: datosDePlanilla.
  */
 const delDisco = r => r.fuente === 'disco';
+/** Lo del disco leído con IA (la resolución que el texto no leyó entera: Balta, 21/12/2026): leído, sin controlar, como lo del disco por texto. */
+const delDiscoIA = r => delDisco(r) && !!(r.disco && r.disco.ia);
+/** Cómo se leyó lo del disco, en dos palabras: «con IA» o «por texto». */
+const comoDisco = r => (delDiscoIA(r) ? 'con IA' : 'por texto');
 const datosDePlanilla = r => deLaPlanilla(r) || delDisco(r);
 /** Una resolución cargada como PDF (o del kit): ni la estimación ni lo leído en el disco. */
 const cargada = r => !datosDePlanilla(r);
@@ -5531,8 +5618,8 @@ function pasa(r, ignorarLoc, ignorarPaso, fv, ignorarRes){
   if(F.origen === 'ESTIMADA' && !est) return false;
   // Leídas cuyo expediente está en la planilla y que reemplazan a la estimación (las mismas que cuenta con_lectura).
   if(F.origen === 'LEIDA_PLANILLA' && (est || !(r.en_planilla || r.planilla_estimaba) || d.sigue_estimada)) return false;
-  if(F.lect === 'POR_TEXTO' && r.fuente !== 'texto' && !delDisco(r)) return false;
-  if(F.lect === 'CON_IA' && r.fuente !== 'modelo') return false;
+  if(F.lect === 'POR_TEXTO' && r.fuente !== 'texto' && !(delDisco(r) && !delDiscoIA(r))) return false;
+  if(F.lect === 'CON_IA' && r.fuente !== 'modelo' && !delDiscoIA(r)) return false;
   if(F.lect === 'SIN_LEER' && r.fuente !== 'texto_incompleto') return false;
   if(F.ctrl && est) return false;   // el control a mano es de lo leído
   if(F.ctrl === 'CONTROLADA' && !(d.revision && d.revision.revisado)) return false;
@@ -5705,7 +5792,7 @@ function detalleAud(t){
     .replace(/· revisada\b/, '· controlada a mano').replace(/· sin tilde\b/, '· sin controlar').replace(/· fecha (\d)/, '· posesión desde $1')
     .replace(/(\d+) ([a-záéíóúñ]+)\((e?s)\)/gi, (m, n, p, x) => `${n} ${n === '1' ? p : p.replace(/ón$/, 'on') + x}`);
 }
-const CRITERIOS = { PLANILLA_UEST: 'estimada con la planilla de trámites: fecha de ingreso menos la antigüedad declarada al iniciar el trámite', DISCO_SIPO: 'leída por texto en la resolución del disco de SIPO', DECLARADA_ROGANTE: 'declarada por el rogante', SURGE_DOCUMENTAL: 'surge de la documental', SURGE_EXPEDIENTE: 'surge del expediente', CORREGIDA_A_MANO: 'corregida a mano', OTRO: 'otro criterio' };
+const CRITERIOS = { PLANILLA_UEST: 'estimada con la planilla de trámites: fecha de ingreso menos la antigüedad declarada al iniciar el trámite', DISCO_SIPO: 'leída por texto en la resolución del disco de SIPO', DISCO_SIPO_IA: 'leída con IA en la resolución del disco de SIPO', DECLARADA_ROGANTE: 'declarada por el rogante', SURGE_DOCUMENTAL: 'surge de la documental', SURGE_EXPEDIENTE: 'surge del expediente', CORREGIDA_A_MANO: 'corregida a mano', OTRO: 'otro criterio' };
 /** Las señales del sistema en palabras, para la lista, la ficha y el Excel. */
 const SENALES = { NOMBRE_SEGUN_OCR: 'nombre tomado del texto del PDF: falta confirmarlo contra la resolución', SIN_PARCELA_CATASTRO: 'Catastro no encontró la parcela',
   PARCELA_BALDIA: 'Catastro la da como baldía', RURAL: 'inmueble rural', MULTIPLES_MATRICULAS: 'afecta más de una matrícula',
@@ -5828,7 +5915,9 @@ function fuenteResolucion(r, mas){
   if(delDisco(r)){
     const x = r.disco || {}, a = x.desde, b = x.hasta;
     const pg = Number.isInteger(x.global) ? 'pág. ' + miles(x.global + 1) : Number.isInteger(a) ? (a === b || !Number.isInteger(b) ? 'pág. ' + miles(a + 1) : `págs. ${miles(a + 1)} a ${miles(b + 1)}`) : '';
-    return fuenteTag('disco de SIPO, resolución' + (pg ? ', ' + pg : ''), [certeza(r) === 'controlado' ? 'leída por texto, controlada a mano' : 'leída por texto, sin controlar', mas].filter(Boolean).join(' · '));
+    // Leída con IA (la que el texto no leyó entera): «…, leída con IA». La doble lectura que coincide: controlada con IA.
+    const rv = r.derivado.revision || {}, ctl = certeza(r) === 'controlado' ? (rv.revisado ? 'controlada a mano' : 'controlada con IA') : 'sin controlar';
+    return fuenteTag('disco de SIPO, resolución' + (pg ? ', ' + pg : '') + (delDiscoIA(r) ? ', leída con IA' : ''), [delDiscoIA(r) ? ctl : `leída por texto, ${ctl}`, mas].filter(Boolean).join(' · '));
   }
   const t = r.tomo, a = t ? (Number(t.desde) || 0) + 1 : 0, b = t ? (Number(t.hasta) || 0) + 1 : 0;
   return fuenteTag('resolución' + (t ? (a === b ? ', pág. ' + a : `, págs. ${a} a ${b}`) : '') + (r.fuente === 'modelo' ? ' (IA)' : ''), [t ? t.archivo : r.archivo, mas].filter(Boolean).join(' · '));
@@ -5972,7 +6061,7 @@ function datosFicha(r){
   } else if(delDisco(r)){
     // La leída en el disco de SIPO: el tipo y dónde está, con su fuente; el número y la fecha, los que registra la planilla.
     const nro = [d.resolucion_numero && 'N° ' + d.resolucion_numero, d.resolucion_fecha && 'del ' + isoATexto(d.resolucion_fecha)].filter(Boolean).join(' ');
-    filas.push(fila('Resolución', esc(trozos([nro, TIPO_NOMBRE[d.tipo_documento], 'leída en el disco de SIPO', rev.revisado && 'controlada a mano'])), [RES, nro && PL], '', v && rojo(v.resolucion_coincide) ? noCoincide('el inventario') : ''));
+    filas.push(fila('Resolución', esc(trozos([nro, TIPO_NOMBRE[d.tipo_documento], delDiscoIA(r) ? 'leída con IA en el disco de SIPO' : 'leída en el disco de SIPO', rev.revisado ? 'controlada a mano' : r.control_ia && r.control_ia.coincide && 'controlada con IA'])), [RES, nro && PL], '', v && rojo(v.resolucion_coincide) ? noCoincide('el inventario') : ''));
   } else {
     const nro = d.resolucion_numero ? 'N° ' + d.resolucion_numero + (d.resolucion_fecha ? ' del ' + isoATexto(d.resolucion_fecha) : '') : 'sin número legible';
     filas.push(fila('Resolución', esc(trozos([nro, TIPO_NOMBRE[d.tipo_documento] || (d.tipo_documento ? '' : 'sin tipo'), r.fuente === 'texto_incompleto' && 'el texto del PDF no alcanzó', rev.revisado && 'controlada a mano'])), RES, '',
@@ -7306,7 +7395,7 @@ function tagDe(c, est, ctrl, d, sinLeer, disco){
   const [col, texto] = c === 'ELEGIBLE' ? ['r-eleg', 'Elegible'] : c === 'ELEGIBLE_BORDE' ? ['r-borde', 'Elegible, en el borde'] : c === 'NO_ELEGIBLE_BORDE' ? ['r-borde', 'No elegible, en el borde']
     : c === 'NO_ELEGIBLE' ? ['r-no', 'No elegible'] : c === 'NO_APLICA' ? ['r-fuera', 'Va con la estimación'] : ['r-sin', 'Sin fecha'];
   const titulo = est ? 'estimado con la planilla de trámites: no se leyó la resolución' : ctrl ? 'con la resolución leída y controlada contra el documento' : sinLeer ? 'PDF cargado, sin leer del todo'
-    : disco ? 'con la resolución leída por texto en el disco de SIPO, todavía sin controlar' : 'con la resolución leída, todavía sin controlar';
+    : disco ? `con la resolución leída ${disco === 'ia' ? 'con IA' : 'por texto'} en el disco de SIPO, todavía sin controlar` : 'con la resolución leída, todavía sin controlar';
   return `<span class="tag ${col}${est ? ' tag-est' : ctrl ? ' tag-ctrl' : sinLeer ? ' tag-sinleer' : ''}" title="${titulo}">${ctrl ? `<span class="tilde-c">${ico('listo')}</span>` : ''}${conEstimado(texto, est)}</span>`;
 }
 /**
@@ -7421,7 +7510,7 @@ function pintarTabla(){
     const fu = fuenteFila(r);   // de dónde sale el resultado, a la vista: la planilla o la resolución leída (con su página)
     return `<tr class="fila ${d.revision && d.revision.revisado ? 'rev' : ''}" data-i="${registros.indexOf(r)}">
       <td class="exp"><div class="fila-nombre${d.rogante_principal ? '' : ' sin-nom'}">${d.rogante_principal ? nombreHTML(d.rogante_principal) : 'Sin nombre'}${d.cantidad_rogantes > 1 ? ` <span class="mini">+${d.cantidad_rogantes - 1}</span>` : ''}</div><button type="button" class="nro" aria-label="Abrir la ficha del expediente ${esc(d.expediente || 'sin número')}">${esc(d.expediente || '—')}</button><div class="fila-tiene" data-tiene="${esc(d.expediente || '')}">${tieneHTML(r, null)}</div>${marcas ? `<div class="mini">${esc(marcas)}</div>` : ''}<div class="mini fila-lugar">${lugar ? `<span>${lugar}</span>` : ''}${donde ? `<span class="donde">${esc(donde)}</span>` : ''}<span>${verMapa}</span></div></td>
-      <td class="res">${tagDe(c, est, certeza(r) === 'controlado', d, marcaDe(r) === 'sinLeer', delDisco(r))}${conDudas(r) ? ' <span class="tag p-r">Con dudas</span>' : ''}<div class="mini fila-desde">${fu.ico}${desde ? (aprox ? `${esc(desde.replace(/, año aprox\.$/, ''))}, <span class="anio-aprox" title="${esc(AÑO_APROX[est ? 'est' : 'lei'])}">año aprox.</span>` : esc(desde)) + fu.pag : esc(mayus1(porQueSinFecha(r)))}</div>${tagInsc(d)}${tagUEST(r)}${!est && chocaConPlanilla(r) ? `<span class="nota-roja">la planilla estimaba ${esc(nombreClase(pe.clasificacion))}${pe.posee_desde ? ' (' + esc(pe.posee_desde.slice(0, 4)) + ')' : ''}</span>` : ''}</td>${conReq ? `
+      <td class="res">${tagDe(c, est, certeza(r) === 'controlado', d, marcaDe(r) === 'sinLeer', delDiscoIA(r) ? 'ia' : delDisco(r))}${conDudas(r) ? ' <span class="tag p-r">Con dudas</span>' : ''}<div class="mini fila-desde">${fu.ico}${desde ? (aprox ? `${esc(desde.replace(/, año aprox\.$/, ''))}, <span class="anio-aprox" title="${esc(AÑO_APROX[est ? 'est' : 'lei'])}">año aprox.</span>` : esc(desde)) + fu.pag : esc(mayus1(porQueSinFecha(r)))}</div>${tagInsc(d)}${tagUEST(r)}${!est && chocaConPlanilla(r) ? `<span class="nota-roja">la planilla estimaba ${esc(nombreClase(pe.clasificacion))}${pe.posee_desde ? ' (' + esc(pe.posee_desde.slice(0, 4)) + ')' : ''}</span>` : ''}</td>${conReq ? `
       <td class="req">${celdaReq(r)}</td>` : ''}
     </tr>`;
   }).join('');
@@ -8467,8 +8556,8 @@ function loQueSigue(r, controla){
   } else if(p === 'CONTROLAR' && delDisco(r)){
     // La resolución leída en el disco de SIPO: se controla contra su página, con «Ver la página» del disco (en esta computadora).
     const g = pagDisco(r);
-    t = controla ? 'Lo que sigue: controlarla contra la página del disco' : 'Falta controlarla contra el documento';
-    nota = [chocaConPlanilla(r) && 'No coincide con lo que estimaba la planilla.', g != null && !puedeDocsFicha() ? `La resolución está en el disco de SIPO, pág. ${miles(g + 1)}.` : ''].filter(Boolean).join(' ');
+    t = dudaIA(r) ? (controla ? 'Lo que sigue: elegir cuál lectura vale' : 'Falta elegir cuál lectura vale') : controla ? 'Lo que sigue: controlarla contra la página del disco' : 'Falta controlarla contra el documento';
+    nota = [dudaIA(r) && 'La IA leyó otra cosa que el texto.', chocaConPlanilla(r) && 'No coincide con lo que estimaba la planilla.', g != null && !puedeDocsFicha() ? `La resolución está en el disco de SIPO, pág. ${miles(g + 1)}.` : ''].filter(Boolean).join(' ');
     boton = botonPaginaDisco(r);
   } else if(p === 'CONTROLAR'){
     t = dudaIA(r) ? (controla ? 'Lo que sigue: elegir cuál lectura vale' : 'Falta elegir cuál lectura vale') : controla ? 'Lo que sigue: controlarla contra el PDF' : 'Falta controlarla contra el documento';
@@ -8903,7 +8992,7 @@ function certezaExcel(r){
   if(c === 'controlado') return rev.revisado ? 'Controlado a mano' : 'Controlado con IA';
   if(dudaIA(r)) return 'Leído automáticamente, con dudas: la IA leyó otra cosa';
   if(r.fuente === 'texto_incompleto') return 'Sin leer del todo: el texto del PDF no alcanzó';
-  if(delDisco(r)) return 'Leído por texto en el disco de SIPO' + (rev.dudas ? ', con dudas (marcada al controlarla)' : ', sin controlar');
+  if(delDisco(r)) return `Leído ${comoDisco(r)} en el disco de SIPO` + (rev.dudas ? ', con dudas (marcada al controlarla)' : ', sin controlar');
   return (r.fuente === 'modelo' ? 'Leído con IA' : 'Leído automáticamente') + (rev.dudas ? ', con dudas (marcada al controlarla)' : ', sin controlar');
 }
 function planillaExcel(lista){
@@ -8929,7 +9018,7 @@ function planillaExcel(lista){
       // «Otro inmueble», cargado a mano según el informe de titularidad registral, con su fuente (solo la web).
       otro_inmueble: otroInmuebleExcel(r),
       // Con o sin resolución, y de dónde sale: la resolución leída o lo que registra la planilla de trámites.
-      con_resolucion: !est ? (r.fuente === 'texto_incompleto' ? 'Con resolución (el PDF está cargado, sin leer del todo)' : delDisco(r) ? 'Con resolución (leída en el disco de SIPO)' : 'Con resolución (leída)') : planillaContraInventario(r) ? 'Con resolución (la registra el inventario, no la planilla)' : conResolucion(r) ? 'Con resolución (según la planilla)' : 'Sin resolución (según la planilla)',
+      con_resolucion: !est ? (r.fuente === 'texto_incompleto' ? 'Con resolución (el PDF está cargado, sin leer del todo)' : delDisco(r) ? (delDiscoIA(r) ? 'Con resolución (leída con IA en el disco de SIPO)' : 'Con resolución (leída en el disco de SIPO)') : 'Con resolución (leída)') : planillaContraInventario(r) ? 'Con resolución (la registra el inventario, no la planilla)' : conResolucion(r) ? 'Con resolución (según la planilla)' : 'Sin resolución (según la planilla)',
       posee_desde: fechaExcel(d.posee_desde, d.posee_desde_precision),
       precision: !d.posee_desde ? '' : ({ anio: 'año aproximado', mes: 'mes', fecha: 'día' })[d.posee_desde_precision] || '',
       criterio: d.posesion_criterio ? CRITERIOS[d.posesion_criterio] || String(d.posesion_criterio).replace(/_/g, ' ').toLowerCase() : '',
@@ -9403,7 +9492,7 @@ function resultadoMarca(r){
   const d = r.derivado, c = cl(d), k = marcaDe(r), x = c === 'NO_APLICA';
   return [x ? 'x' : c.endsWith('_BORDE') ? 'b' : c.startsWith('ELEGIBLE') ? 'e' : c.startsWith('NO_ELEGIBLE') ? 'n' : 's', k,
     c === 'REVISAR' ? 'Sin fecha' : VEREDICTOS[c] || 'Sin fecha',
-    k === 'leido' && delDisco(r) ? 'leído en el disco, sin controlar' : { estimado: 'estimado', sinLeer: 'PDF sin leer', leido: 'leído', controlado: 'controlado' }[k]];
+    k === 'leido' && delDisco(r) ? (delDiscoIA(r) ? 'leído con IA en el disco, sin controlar' : 'leído en el disco, sin controlar') : { estimado: 'estimado', sinLeer: 'PDF sin leer', leido: 'leído', controlado: 'controlado' }[k]];
 }
 /**
  * El globo de una parcela: por cada expediente, el resultado con su marca, el nombre, el expediente, dónde queda (el
@@ -9679,7 +9768,7 @@ $('expKml').addEventListener('click', () => {
   const x = s => String(s == null ? '' : s).replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
   const CERT_KML = { estimado: 'estimado con la planilla', sinLeer: 'PDF sin leer', leido: 'leído', controlado: 'controlado' };
   const marcas = Array.from(grupos.entries()).map(([k, rs]) => { const [lat, lon] = k.split(','), ds = rs.map(r => r.derivado);
-    const desc = rs.map(r => { const d = r.derivado, c = marcaDe(r); return `${d.expediente} — ${d.rogante_principal || ''} — ${mayus1(nombreClase(cl(d)))}${c === 'estimado' ? ' (estimado con la planilla de trámites, sin la resolución leída)' : c === 'controlado' ? ' (resolución leída y controlada)' : c === 'sinLeer' ? ' (PDF sin leer)' : delDisco(r) ? ' (resolución leída por texto en el disco de SIPO, sin controlar)' : ' (resolución leída)'} — posee desde ${fechaExcel(d.posee_desde, d.posee_desde_precision) || '?'}${estadoUEST(d) ? ` — Estado en la UEST: ${palabraUEST(d)} (${fuentesTexto(fuenteUEST(r))})` : ''}${(a => a ? ` — Afectación: ${a.valor} (${a.fuente.t})` : '')(afectacionDe(r))}${(o => o ? ` — Otro inmueble: ${o}` : '')(otroInmuebleExcel(r))}`; }).join('\n');
+    const desc = rs.map(r => { const d = r.derivado, c = marcaDe(r); return `${d.expediente} — ${d.rogante_principal || ''} — ${mayus1(nombreClase(cl(d)))}${c === 'estimado' ? ' (estimado con la planilla de trámites, sin la resolución leída)' : c === 'controlado' ? ' (resolución leída y controlada)' : c === 'sinLeer' ? ' (PDF sin leer)' : delDisco(r) ? ` (resolución leída ${comoDisco(r)} en el disco de SIPO, sin controlar)` : ' (resolución leída)'} — posee desde ${fechaExcel(d.posee_desde, d.posee_desde_precision) || '?'}${estadoUEST(d) ? ` — Estado en la UEST: ${palabraUEST(d)} (${fuentesTexto(fuenteUEST(r))})` : ''}${(a => a ? ` — Afectación: ${a.valor} (${a.fuente.t})` : '')(afectacionDe(r))}${(o => o ? ` — Otro inmueble: ${o}` : '')(otroInmuebleExcel(r))}`; }).join('\n');
     const cert = certezaPunto(rs), nEst = rs.filter(deLaPlanilla).length, cual = nEst && nEst < rs.length ? 'incluye estimados' : CERT_KML[cert];
     return `<Placemark><name>${x([loc(ds[0]), mz(ds[0])].filter(Boolean).join(' ') + ' (' + ds.length + ') · ' + cual)}</name><description>${x(desc)}</description><styleUrl>#${colorDe(ds.map(cl))}${cert === 'estimado' || cert === 'sinLeer' ? '-est' : cert === 'controlado' ? '-ctrl' : ''}</styleUrl><Point><coordinates>${lon},${lat},0</coordinates></Point></Placemark>`; }).join('\n');
   // Los colores del mapa, en el orden de KML (aabbggrr): leído el color, controlado el oscuro y lo que incluye estimados, translúcido.

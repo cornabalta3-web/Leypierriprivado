@@ -931,7 +931,8 @@
       if (rd) {
         // Como una lectura: el borde se mira contra el documento, y el control a mano (si el disco sigue diciendo esa fecha).
         const d = rd.derivado;
-        if (d.elegibilidad.borde) { d.motivos_revision.push(`caso borde (posee desde ${d.posee_desde}, límite ${d.elegibilidad.fechaLimite})`); d.revisar = true; }
+        // Controlada con IA y coincide (la doble lectura): el borde ya se miró contra el documento, como en «Controlar con IA».
+        if (d.elegibilidad.borde && !(rd.control_ia && rd.control_ia.coincide)) { d.motivos_revision.push(`caso borde (posee desde ${d.posee_desde}, límite ${d.elegibilidad.fechaLimite})`); d.revisar = true; }
         const rw = revs && revs[rd.hash];
         if (rw && (!rw.base || rw.base === d.posee_desde)) { rd.revision = rw; B.aplicarRevision(rd, cfg); }
         disco.push(rd);
@@ -2032,8 +2033,8 @@
     m[nombre] = { k: DISCO.cambios, a: a.archivos, c: a.carpetas, p: a.preferencias, r: DISCO.registros, d: DISCO.docs, t, ms, v };
     return v;
   }
-  // También mientras lee el piloto con IA (PIL.corrida, ver «El piloto»): una sola cosa a la vez con el disco.
-  const discoTrabajando = () => !!DISCO.corrida || DISCO.estado === 'listando' || !!PIL.corrida;
+  // También mientras lee el piloto con IA (PIL.corrida, ver «El piloto») o las resoluciones (IAD.corrida): una sola cosa a la vez con el disco.
+  const discoTrabajando = () => !!DISCO.corrida || DISCO.estado === 'listando' || !!PIL.corrida || !!IAD.corrida;
   // La revisión a ojo (ver «Revisar a ojo», más abajo): la muestra armada, la carpeta para ver páginas y lo contado.
   const REV = { firma: null, muestra: null, armando: null, fuente: null, cuentas: new Map(), fechas: new Map() };
   const respuestasRevision = () => { const r = DISCO.ajustes.revision; return r && typeof r === 'object' ? r : {}; };
@@ -2173,6 +2174,8 @@
       documentos: fotoDocs(),
       // El piloto de la lectura con IA (ver «El piloto»): solo cifras.
       piloto: fotoPiloto(),
+      // La lectura con IA de las resoluciones encontradas: solo cifras.
+      iaDisco: fotoIAD(),
     };
   }
   const hayPlanilla = () => !!(CACHE && CACHE.sia && (CACHE.sia.filas || []).length);
@@ -4055,9 +4058,10 @@
       const saturada = resp.status === 429 || resp.status === 529 || resp.status >= 500;
       if (saturada && i < esperas.length && !k.parar) {
         const ra = Number(resp.headers.get('retry-after')), ms = Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 60000) : esperas[i];
-        PIL.mensaje = `${m.texto.replace(/; .*$/, '')}: se espera ${Math.max(1, Math.round(ms / 1000))} s y se vuelve a probar (sin pagar dos veces).`; avisarDisco(true);
+        const E = k.estado || PIL;   // el piloto o la lectura de las resoluciones: el mensaje va a su caja
+        E.mensaje = `${m.texto.replace(/; .*$/, '')}: se espera ${Math.max(1, Math.round(ms / 1000))} s y se vuelve a probar (sin pagar dos veces).`; avisarDisco(true);
         await dormir(ms);
-        PIL.mensaje = '';
+        E.mensaje = '';
         continue;
       }
       if (saturada) throw Object.assign(new Error(m.texto), { noCobrado: true, texto: `Se pausó: ${m.texto.replace(/; .*$/, '')}. Tocá «Seguir» en unos minutos.` });
@@ -4088,6 +4092,226 @@
       }
     }
     return out.sort((a, b) => a.pagina - b.pagina);
+  }
+
+  // ── La lectura con IA de las resoluciones encontradas en el disco (pierri_piloto.js, «La lectura con IA de las resoluciones») ──
+  /*
+   * Balta, 21/12/2026. Dos colas sobre lo mirado: «lee», las resoluciones ubicadas que el texto no leyó enteras (las que fijan
+   * la posesión o cuyo tipo no se sabe), y «ctl», la doble lectura de las leídas enteras por texto con la fecha. Solo las
+   * páginas de la resolución ubicada (clase 1 de la autorización), leídas del disco en esta computadora y dibujadas como
+   * JPEG al tope de tokens, como el piloto. Haiku 5.5, esfuerzo bajo, sin pensamiento, las instrucciones de datos/modelo.enc
+   * con AGREGADO_UBICADA.
+   *
+   * Como el piloto: cada pedido se anota «enviado» antes de mandarlo y lo leído antes que nada (el ajuste «iadisco» de
+   * «pierri_disco», cifrado con la LLD, y en el índice de la rama «disco», juntado pedido por pedido); lo enviado sin respuesta
+   * se manda una sola vez más; lo respondido no se vuelve a pagar. Tope duro de US$ 15 (lo cobrado, más lo más que pueden
+   * costar los pedidos en vuelo y el que sigue). Pocos pedidos a la vez (PARALELO_IAD). 429 y 529 esperan; sin crédito,
+   * límite de gasto o clave mala, pausa con el motivo.
+   *
+   * Lo leído da el resultado para todos: va en datos/disco_resultados.enc (resultadosParaPublicar), con «ia: 1» lo leído con
+   * IA y «c» el control de la doble lectura.
+   */
+  const IAD = { corrida: null, mensaje: '', error: '', cadena: Promise.resolve(), proxima: null, pub: null, firmaDe: undefined, firmaV: '' };
+  const iadPrueba = () => window.__iaDiscoPrueba || {};   // las pruebas achican el tope y lo que va a la vez; el sitio no lo define
+  const topeIAD = () => (iadPrueba().tope > 0 ? iadPrueba().tope : window.PierriPiloto.TOPE_USD_IAD);
+  const pedidosIAD = () => { const x = DISCO.ajustes.iadisco; return x && x.pedidos && typeof x.pedidos === 'object' ? x.pedidos : {}; };
+  const gastadoIAD = () => Object.values(pedidosIAD()).reduce((a, x) => a + (Number(x.usd) || 0), 0);
+  const hechoIAD = x => !!x && (x.estado === 'respondido' || x.estado === 'falla');
+  /** Lo que cambia el resumen: los pedidos y su estado (vacío sin nada). Una vez por cambio del ajuste (son miles). */
+  function firmaIAD() {
+    const a = DISCO.ajustes.iadisco;
+    if (IAD.firmaDe !== a) {
+      const p = pedidosIAD();
+      IAD.firmaDe = a; IAD.firmaV = Object.keys(p).length ? ':iad' + window.PierriDisco.fnv1a(firmaPedidos({ pedidos: p })).toString(36) : '';
+    }
+    return IAD.firmaV;
+  }
+  /** Las dos colas sobre todo lo mirado (las mismas resoluciones que resultadosLeidos). Una vez por cambio de lo mirado. */
+  const colaIAD = () => memoDisco('colaIAD', () => window.PierriPiloto.colaIADisco([...DISCO.registros.values()], depsPiloto()));
+  /**
+   * Anota un pedido: en la memoria enseguida, y en IndexedDB (cifrado) en la escritura que sigue. Con varios pedidos a la
+   * vez, las anotaciones que llegan mientras se escribe van juntas en la próxima escritura. Devuelve cuando quedó escrito.
+   */
+  function guardarPedidoIAD(id, x) {
+    const limpio = JSON.parse(JSON.stringify(Object.assign({ en: ahora() }, x)));
+    DISCO.ajustes.iadisco = { v: 1, pedidos: Object.assign({}, pedidosIAD(), { [id]: limpio }) };
+    if (!IAD.proxima) {
+      IAD.proxima = IAD.cadena.then(() => { IAD.proxima = null; return guardarAjuste('iadisco', DISCO.ajustes.iadisco); });
+      IAD.cadena = IAD.proxima.catch(() => {});
+    }
+    return IAD.proxima;
+  }
+  /** El lado del corte de una fecha con el criterio configurado (para la doble lectura), o null. */
+  function ladoCriterio() {
+    const P = window.PierriCore, cfg = cfgDe(CACHE || {});
+    return f => { const e = P.evaluarElegibilidad(P.parseFecha(f), cfg).estado; return e === 'SIN_DATO' ? null : e; };
+  }
+  /** De lo que ve el Tablero (la última vista): cuántos dan el resultado con lo leído con IA y cuántos cambiaron de lado. */
+  function cifrasIADVista() {
+    if (!VISTA || !Array.isArray(VISTA.disco)) return { pasaron: null, cambian: null };
+    let pasaron = 0, cambian = 0;
+    for (const r of VISTA.disco) if (r.disco && r.disco.ia) { pasaron++; if (r.planilla_estimaba && r.planilla_estimaba.coincide === false) cambian++; }
+    return { pasaron, cambian };
+  }
+  function informeIADAhora() {
+    return window.PierriPiloto.informeIADisco(colaIAD(), pedidosIAD(), Object.assign({ ladoDe: ladoCriterio(), modelo: window.PierriPiloto.MODELO_PILOTO }, cifrasIADVista()));
+  }
+  /** Los renglones del punto 19 del resumen (vacío sin nada mandado). */
+  function lineasIAD() {
+    if (!Object.values(pedidosIAD()).some(x => x.estado !== 'pendiente')) return [];
+    return window.PierriPiloto.lineasIADisco(informeIADAhora());
+  }
+  /** Para el panel: cuánto se leyó de cada cola, lo gastado contra el tope, los desacuerdos y el informe (solo cifras). */
+  function fotoIAD() {
+    const PP = window.PierriPiloto;
+    if (!PP || !SESION || !DISCO.registros.size || DISCO.corrida || DISCO.estado === 'listando') return PP && SESION ? { listo: false } : null;
+    const items = colaIAD(), P = pedidosIAD(), k = IAD.corrida, ladoDe = ladoCriterio();
+    const c = { lee: { total: 0, hechos: 0 }, ctl: { total: 0, hechos: 0 } };
+    let desacuerdos = 0, conFecha = 0;
+    for (const it of items) {
+      const x = P[it.id], z = c[it.tipo]; z.total++;
+      if (!hechoIAD(x)) continue;
+      z.hechos++;
+      const f = x.estado === 'respondido' && x.lectura ? x.lectura.f : null;
+      if (it.tipo === 'lee' && f) conFecha++;
+      if (it.tipo === 'ctl' && f && !PP.coincideIAD(it.textoFecha, f, ladoDe)) desacuerdos++;
+    }
+    const total = c.lee.total + c.ctl.total, hechos = c.lee.hechos + c.ctl.hechos, mandado = Object.values(P).some(x => x.estado !== 'pendiente');
+    return { listo: true, lee: c.lee, ctl: c.ctl, total, hechos, conFecha, desacuerdos, gastado: gastadoIAD(), tope: topeIAD(), corriendo: !!k, pausando: !!(k && k.parar),
+      mensaje: IAD.mensaje, error: IAD.error, conClave: !!SESION.claveApi, informe: mandado ? PP.lineasIADisco(informeIADAhora()).map(l => l.replace(/^- /, '')) : null };
+  }
+  /** Lo que mide cada pedido de instrucciones, en tokens (aproximado: para estimar y para el tope). */
+  function tokensInstruccionesIAD(c) {
+    const i = (c && c.instrucciones) || {}, t = x => Math.ceil(String(x || '').length / 2.5) + 20;
+    return t(i.prompt_sistema) + t(i.prompt_usuario) + t(window.PierriTomos.AGREGADO_UBICADA);
+  }
+  /** Lo que el Tablero muestra en el diálogo antes de mandar. */
+  async function planIAD() {
+    const s = exigir('administrar');
+    if (!(await asegurarBaseDisco(s, false)) || !DISCO.registros.size) throw new Error('Primero mirá el disco (los pasos 1 a 3).');
+    const c = await cacheDatos(s), PP = window.PierriPiloto;
+    const e = PP.estimarIADisco(colaIAD(), PP.MODELO_PILOTO, tokensInstruccionesIAD(c), pedidosIAD());
+    return Object.assign(e, { conClave: !!s.claveApi, conInstrucciones: !!(c.instrucciones && c.instrucciones.prompt_sistema), gastado: gastadoIAD(), tope: topeIAD(), nombres: PP.NOMBRE_IAD });
+  }
+  async function correrIAD() {
+    const s = exigir('administrar'), PP = window.PierriPiloto;
+    if (IAD.corrida) throw new Error('Ya está leyendo.');
+    if (discoTrabajando()) throw new Error('Hay otra corrida del disco en marcha: pausala antes.');
+    if (!s.claveApi) throw new Error(SIN_CLAVE_PILOTO);
+    const handle = DISCO.fuente ? DISCO.fuente.handle : DISCO.handle;
+    if (handle && !(await permisoDeLectura(handle))) throw new Error('Chrome no dio permiso para leer la carpeta. Tocá «Leer» de nuevo y elegí «Permitir».');
+    if (!(await asegurarBaseDisco(s, false)) || !DISCO.registros.size) throw new Error('Primero mirá el disco (los pasos 1 a 3).');
+    const c = await cacheDatos(s);
+    if (!c.instrucciones || !c.instrucciones.prompt_sistema) throw new Error('Faltan las instrucciones de la IA: cargalas una vez en Configuración.');
+    if (!PP.precioDe(PP.MODELO_PILOTO)) throw new Error('El modelo no tiene precio en el sistema: sin poder calcular el gasto, no arranca.');
+    const soltar = await tomarCandado();
+    let arrancada = false;
+    try {
+      await alDiaDisco();
+      try { await fuenteParaVer(); }
+      catch (e) { throw new Error(String(e.message).replace(/«Ver la página»/g, '«Leer con IA»')); }
+      const items = colaIAD(), P = pedidosIAD();
+      // Lo enviado dos veces sin respuesta no se vuelve a mandar: queda como falla (sin respuesta).
+      for (const it of items) { const x = P[it.id]; if (x && x.estado === 'enviado' && (x.intentos || 0) >= 2) guardarPedidoIAD(it.id, Object.assign({}, x, { estado: 'falla', falla: 'sin_respuesta' })); }
+      await IAD.cadena;
+      const P2 = pedidosIAD();
+      const cola = items.filter(it => !hechoIAD(P2[it.id]));
+      if (!cola.length) { IAD.mensaje = 'Ya está todo leído: el informe está abajo.'; IAD.error = ''; avisarDisco(true); return fotoDisco(); }
+      const k = { cola, i: 0, parar: false, soltar, s, c, modelo: PP.MODELO_PILOTO, inst: tokensInstruccionesIAD(c), reservado: 0, estado: IAD };
+      IAD.corrida = k; IAD.mensaje = ''; IAD.error = '';
+      arrancada = true;
+      pedirWakeLock();
+      k.promesa = bucleIAD(k);
+      avisarDisco(true);
+      return fotoDisco();
+    } finally { if (!arrancada) soltar(); }
+  }
+  function pausarIAD() {
+    if (IAD.corrida) { IAD.corrida.parar = true; IAD.mensaje = 'Pausando: terminan los pedidos que están en curso.'; }
+    avisarDisco(true);
+    return fotoDisco();
+  }
+  /** Varios a la vez (PARALELO_IAD): cada uno toma el que sigue de la cola. Un motivo para parar detiene a todos. */
+  async function bucleIAD(k) {
+    const PP = window.PierriPiloto, n = Math.max(1, iadPrueba().paralelo || PP.PARALELO_IAD);
+    let terminado = true;
+    const parar = (msg) => { if (!k.parar) { k.parar = true; terminado = false; if (msg) IAD.error = msg; } };
+    async function uno() {
+      while (!k.parar && k.i < k.cola.length) {
+        const it = k.cola[k.i++], previo = pedidosIAD()[it.id];
+        if (hechoIAD(previo)) continue;
+        // El tope, antes de mandar: lo cobrado, más lo más que pueden costar los que están en vuelo y este.
+        const max = PP.costoMaximoIAD(it, k.modelo, k.inst), gastado = gastadoIAD();
+        if (gastado + k.reservado + max > topeIAD()) { k.i--; parar(`Se llegó al tope (${usdTexto(topeIAD())}; gastado: ${usdTexto(gastado)}): no se manda nada más.`); break; }
+        k.reservado += max;
+        try {
+          let imagenes;
+          try { imagenes = await imagenesPiloto(it); }
+          catch (e) { parar('Se pausó: ' + String(e.message).replace(/«Ver la página»/g, '«Seguir»')); break; }
+          const intentos = ((previo && previo.intentos) || 0) + 1, t0 = performance.now();
+          const base = { tipo: it.tipo, expediente: it.expediente, intentos, v: PP.VERSION_IAD };
+          await guardarPedidoIAD(it.id, Object.assign({ estado: 'enviado' }, base));
+          let data;
+          try {
+            const i = k.c.instrucciones, T = window.PierriTomos;
+            data = await llamarPiloto(T.cuerpoImagenes(imagenes, k.modelo, i.prompt_sistema, i.prompt_usuario + '\n\n' + T.AGREGADO_UBICADA, PP.MAX_TOKENS_IAD,
+              { esfuerzo: PP.ESFUERZO_PILOTO, pensamiento: PP.PENSAMIENTO_IAD }), k);
+          } catch (e) {
+            if (e.documento) { await guardarPedidoIAD(it.id, Object.assign({}, base, { estado: 'falla', falla: 'rechazada', usd: 0 })); avisarDisco(true); continue; }
+            if (e.noCobrado) await guardarPedidoIAD(it.id, Object.assign({}, base, { estado: 'pendiente', intentos: intentos - 1 }));
+            parar(e.texto || e.message);
+            break;
+          }
+          imagenes = null;
+          const x = PP.interpretarIADisco(data, it, depsPiloto()), u = data.usage || {};
+          const uso = [u.input_tokens || 0, u.output_tokens || 0, u.cache_read_input_tokens || 0, u.cache_creation_input_tokens || 0];
+          const usd = PP.costoDeUso({ input_tokens: uso[0], output_tokens: uso[1], cache_read_input_tokens: uso[2], cache_creation_input_tokens: uso[3] }, data.model && PP.precioDe(data.model) ? data.model : k.modelo);
+          await guardarPedidoIAD(it.id, Object.assign({}, base, { estado: x.falla ? 'falla' : 'respondido', falla: x.falla || undefined, lectura: x.lectura || null, util: !!x.util,
+            u: uso, usd, ms: Math.round(performance.now() - t0) }));
+          avisarDisco();
+        } finally { k.reservado -= max; }
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: n }, uno));
+      if (k.parar && terminado) terminado = false;
+      if (terminado) IAD.mensaje = 'Terminó: lo leído ya cuenta en el resultado, para todos; el informe, abajo.';
+      else if (!IAD.error) IAD.mensaje = 'En pausa: tocá «Seguir» para leer lo que falta.';
+      else IAD.mensaje = '';
+    } catch (e) { IAD.error = 'Se detuvo: ' + e.message; }
+    finally {
+      IAD.corrida = null;
+      try { await IAD.cadena; } catch (e) { /* ya avisado */ }
+      k.soltar(); soltarWakeLock();
+      sincronizar();
+      avisarDisco(true);
+    }
+  }
+  /**
+   * Lo leído con IA, sumado a lo que se publica para todos: de «lee», la fecha de la IA (si el texto no da ya el resultado de
+   * ese expediente), con «ia: 1»; de «ctl», el control («c»: la fecha de la IA, su precisión, su página y cuándo), solo si
+   * la IA leyó una fecha (sin fecha no confirma ni contradice: queda como estaba, y el punto 19 la cuenta).
+   */
+  function conLoDeIA(base) {
+    const ia = DISCO.ajustes.iadisco;
+    if (!ia || !ia.pedidos || !Object.keys(ia.pedidos).length) return base;
+    if (IAD.pub && IAD.pub.base === base && IAD.pub.ia === ia) return IAD.pub.v;
+    const S = window.PierriSIA, exp = Object.assign({}, base.exp);
+    for (const it of colaIAD()) {
+      const x = ia.pedidos[it.id];
+      if (!x || x.estado !== 'respondido' || !x.lectura || !x.lectura.f) continue;
+      const e = S.canonExpediente(it.expediente), L = x.lectura; if (!e) continue;
+      if (it.tipo === 'ctl') { if (exp[e]) exp[e] = Object.assign({}, exp[e], { c: { f: L.f, p: L.p || null, g: Number.isInteger(L.g) ? L.g : null, e: x.en || null } }); continue; }
+      // Una fecha imposible (antes de 1900 o futura) es un error de lectura: no se publica (registroDelDisco tampoco la tomaría).
+      if (exp[e] || L.f < '1900' || L.f > ahora().slice(0, 10)) continue;
+      const r = Array.isArray(L.r) && L.r.length === 2 ? L.r : it.res, o = { f: L.f, p: L.p || 'fecha', o: L.o || 'fecha_inicio_declarada', ia: 1 };
+      const t = L.t || it.tipoTexto; if (t) o.t = t;
+      o.g = Number.isInteger(L.g) ? L.g : r[0]; o.d = r[0]; o.h = r[1]; o.v = window.PierriPiloto.VERSION_IAD;
+      exp[e] = o;
+    }
+    const v = { exp, firma: firmaResultados(exp), n: Object.keys(exp).length };
+    IAD.pub = { base, ia, v };
+    return v;
   }
 
   // ── El resumen y borrar ──
@@ -4165,7 +4389,7 @@
   /** La firma, más las respuestas de la revisión a ojo si hay alguna (cambian el punto 14 del resumen). */
   function firmaDisco() {
     const r = respuestasRevision(), n = Object.keys(r).length;
-    return firmaBaseDisco() + (n ? ':r' + n + '.' + window.PierriDisco.fnv1a(JSON.stringify(Object.keys(r).sort().map(k => [k, r[k].r, r[k].p || 0]))).toString(36) : '') + firmaPiloto();
+    return firmaBaseDisco() + (n ? ':r' + n + '.' + window.PierriDisco.fnv1a(JSON.stringify(Object.keys(r).sort().map(k => [k, r[k].r, r[k].p || 0]))).toString(36) : '') + firmaPiloto() + firmaIAD();
   }
   /** Los registros que van al resumen y a la revisión a ojo: los de lo listado (o todos, si no hay nada listado). */
   function registrosDelDisco() {
@@ -4198,6 +4422,8 @@
       revision: respuestasRevision(), documentos: documentosAlDia(), limite: limiteDelCriterio(await cacheDatos(s)),
       // El punto 17 y el grupo J: lo leído con IA en el piloto (los renglones, solo cifras; los casos, con su página).
       piloto: await casosPiloto(s), lineasPiloto: await lineasPiloto(s),
+      // El punto 19: la lectura con IA de las resoluciones encontradas (solo cifras).
+      lineasIADisco: lineasIAD(),
       // El punto 16: la cuenta se hace acá, que tiene la planilla y el criterio; al proceso van solo las cifras.
       contraPlanilla: cifrasContraPlanilla(contraPlanilla(await cacheDatos(s), regs)) };
     DISCO.avance = { que: 'resumen' }; avisarDisco(true);
@@ -4503,6 +4729,7 @@
   /** Borra la base del disco de esta computadora y deja el panel cerrado (después se vuelve a abrir). */
   async function borrarLocal() {
     PIL.plan = null; PIL.planFirma = null; PIL.planBase = null; PIL.mensaje = ''; PIL.error = '';
+    IAD.mensaje = ''; IAD.error = ''; IAD.pub = null;
     const soltar = await tomarCandado();
     try {
       if (DISCO.db) { DISCO.db.close(); DISCO.db = null; }
@@ -4556,7 +4783,7 @@
   const RAMA_DISCO = REPO.ramaDisco || 'disco';
   const SIS_DIR = 'datos/disco/';
   const SIS_INDICE = SIS_DIR + 'indice.enc';
-  const SIS_CHICOS = ['carpeta', 'preferencias', 'ultima', 'resumen', 'revision', 'piloto'];   // van adentro del índice
+  const SIS_CHICOS = ['carpeta', 'preferencias', 'ultima', 'resumen', 'revision', 'piloto', 'iadisco'];   // van adentro del índice
   const SIS_GRANDES = ['archivos', 'carpetas', 'listado'];                             // cada uno en su archivo
   // Los documentos leídos por texto: partes que solo se agregan, como las de lo mirado, en su carpeta y con su lista en el
   // índice (idx.docs). Una versión anterior del sitio que guarde en el medio conserva esa lista: no la conoce, pero
@@ -4568,7 +4795,8 @@
     cadaExpedientes: 1000,            // se guarda en el sistema cada 1.000 expedientes mirados…
     cadaMs: 5 * 60 * 1000,            // …o cada 5 minutos, lo que llegue primero; y al pausar o terminar
     respuestasMs: 8000,               // 8 segundos después de la última respuesta de la revisión: 20 seguidas, un solo guardado
-    pilotoMs: 30000,                  // lo leído con IA: 30 segundos después del último pedido (y al pausar o terminar el piloto)
+    pilotoMs: 30000,
+    iaDiscoMs: 5 * 60 * 1000,         // lo leído con IA de las resoluciones: cada 5 minutos mientras lee                  // lo leído con IA: 30 segundos después del último pedido (y al pausar o terminar el piloto)
     ajustesMs: 3000,                  // después de elegir la carpeta, cargar el listado o armar el resumen
     reintentosMs: [30000, 60000, 120000, 300000],   // GitHub no responde: se vuelve a probar, cada vez más espaciado
     parteCruda: 3 * 1024 * 1024,      // una parte: hasta 3 MB de JSON sin comprimir (unos 0,3 a 1 MB cifrada)
@@ -4626,8 +4854,8 @@
   /** Las respuestas, para comparar sin que importe el orden. */
   const firmaRev = o => JSON.stringify(Object.keys(o && typeof o === 'object' ? o : {}).sort().map(k => [k, o[k]]));
   // Lo que se junta caso por caso al traer y al subir: las respuestas de la revisión y lo leído con IA en el piloto.
-  const JUNTAR = { revision: juntarRevision, piloto: (a, b) => juntarPiloto(a, b) };
-  const FIRMA_JUNTAR = { revision: firmaRev, piloto: o => firmaPedidos(o) };
+  const JUNTAR = { revision: juntarRevision, piloto: (a, b) => juntarPiloto(a, b), iadisco: (a, b) => juntarPiloto(a, b) };
+  const FIRMA_JUNTAR = { revision: firmaRev, piloto: o => firmaPedidos(o), iadisco: o => firmaPedidos(o) };
   const indiceVacio = extra => Object.assign({ v: 1, gen: hex(azar(8)), borrados: [], partes: [], ajustes: {}, grandes: {}, en: ahora() }, extra || {});
   /** Cifra para el sistema: JSON, gzip y AES-GCM con la llave del sistema (de la LLD); la ruta va como dato adicional. */
   async function sellarSistema(ruta, valor) {
@@ -4711,6 +4939,8 @@
   function cambioParaElSistema(nombre) {
     if (nombre === 'revision') programarSistema(SUBIDA.respuestasMs, true);
     else if (nombre === 'piloto') programarSistema(SUBIDA.pilotoMs, true);
+    // La lectura con IA de las resoluciones (horas): se guarda cada 5 minutos mientras lee (sin correr la hora), y al pausar o terminar.
+    else if (nombre === 'iadisco') programarSistema(SUBIDA.iaDiscoMs);
     else if (!discoTrabajando()) programarSistema(SUBIDA.ajustesMs);
   }
   /** Trae y sube, de a una vez por pestaña. Nunca tira: los errores quedan en SISTEMA y se reintenta solo. */
@@ -4813,7 +5043,7 @@
       if (JUNTAR[n]) {
         // Las respuestas y lo leído con IA se juntan caso por caso (pedido por pedido). Mientras el piloto lee, lo suyo se
         // deja para después: escribiría encima de lo que el piloto está anotando.
-        if (n === 'piloto' && PIL.corrida) continue;
+        if ((n === 'piloto' && PIL.corrida) || (n === 'iadisco' && IAD.corrida)) continue;
         const local = DISCO.ajustes[n] || {}, junto = JUNTAR[n](local, r.valor);
         if (FIRMA_JUNTAR[n](junto) === FIRMA_JUNTAR[n](local)) continue;
         // Si acá había algo que allá no está, sigue pendiente de subir.
@@ -5044,7 +5274,7 @@
     if (DISCO.estado !== 'listo' || discoTrabajando() || hayParaSubir()) return;
     const idx = ULTIMO_INDICE, traidas = new Set(sisLocal().traidas);
     if (!idx || !Array.isArray(idx.partes) || !idx.partes.every(p => traidas.has(p.nombre))) return;
-    const x = resultadosParaPublicar(), pub = CACHE.discoRes;
+    const x = conLoDeIA(resultadosParaPublicar()), pub = CACHE.discoRes;
     if (firmaPublicada() === x.firma) { RES.estado = 'listo'; RES.error = ''; return; }
     if (pub && pub.sistema && idx.en && String(pub.sistema) > String(idx.en)) return;   // otra computadora publicó con lo más nuevo
     if (!pub && !x.n) { RES.estado = 'listo'; return; }   // nada que publicar
@@ -5067,7 +5297,7 @@
   function fotoResultados() {
     const pub = CACHE && CACHE.discoRes;
     let alDia = null;
-    try { if (DISCO.db && DISCO.estado === 'listo' && !discoTrabajando()) alDia = firmaPublicada() === resultadosParaPublicar().firma; } catch (e) { alDia = null; }
+    try { if (DISCO.db && DISCO.estado === 'listo' && !discoTrabajando()) alDia = firmaPublicada() === conLoDeIA(resultadosParaPublicar()).firma; } catch (e) { alDia = null; }
     return { estado: RES.estado, error: RES.error, en: pub ? pub.en || null : null, n: pub ? Number(pub.n) || Object.keys(pub.exp || {}).length : 0, alDia, conToken: !!tokenGuardado() };
   }
   /** Para el panel: cómo está el guardado en el sistema. */
@@ -5093,6 +5323,8 @@
     revision: revisionDisco, responder: responderRevision, pagina: paginaRevision, fecha: fechaRevision, planilla: planillaContraDisco,
     correrDocumentos: unaPorVez(correrDocumentos), documentos: documentosDe, tienen: tienenDe, requisitos: requisitosDe, enDisco: enDiscoDe, paginaDocumento, emplazados: emplazadosDe, dominios: dominiosDe,
     pilotoPlan: planPiloto, pilotoCorrer: unaPorVez(correrPiloto), pilotoPausar: pausarPiloto,
+    iaDiscoPlan: planIAD, iaDiscoCorrer: unaPorVez(correrIAD), iaDiscoPausar: pausarIAD,
+    iaDiscoCola: () => { exigir('administrar'); return structuredClone(colaIAD()); },
     pilotoMuestra: async () => structuredClone((await muestraPilotoAhora(exigir('administrar'))).items) };
 
   // Cerrar la pestaña con PDF leídos sin guardar, mientras se lee o se sube una tanda, o mientras se mira el disco: el navegador pregunta antes.
