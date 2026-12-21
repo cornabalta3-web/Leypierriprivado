@@ -16,6 +16,8 @@
  *   registroDePlanilla(fila, cfg, tabla, meta)      un registro con la forma de los leídos, con fuente 'planilla'
  *   registroDelDisco(fila, x, cfg, tabla, meta)     el mismo expediente con el resultado de la resolución leída en el
  *                                                   disco de SIPO (fuente 'disco'): reemplaza a la estimación
+ *   registroDeDdjj(fila, x, cfg, tabla, meta)      el mismo expediente con la fecha declarada en la declaración jurada,
+ *                                                   leída por texto en el disco (sigue siendo de la planilla)
  *   tramiteCerrado(estado)                          'ANULADO' | 'ARCHIVADO' | 'SUSPENDIDO' | null, según ESTADO TRAMITE
  *   compararConLeidas(registros, porExp, cfg, tabla) cuánto acierta la planilla contra las resoluciones leídas
  *   enMuestra(expediente)                           ¿cae en la muestra al azar fija (1 de cada 200)?
@@ -261,6 +263,36 @@
   }
 
   /**
+   * Un expediente de la planilla con la fecha DECLARADA en la declaración jurada, leída por texto en el disco de SIPO (Balta,
+   * 21/12/2026: «que todos los datos se lean de los archivos»): reemplaza a la estimación cuando no hay resolución leída
+   * (ni cargada ni del disco). Es lo que dice quien inicia el trámite, no lo que fijó la resolución: sigue siendo un
+   * registro de la planilla (fuente 'planilla', los datos del trámite son de la planilla) con la fecha de la declaración
+   * (posesion_criterio 'DDJJ_DISCO') y r.ddjj: las páginas, la regla y lo que estimaba la planilla.
+   * @param {object} f   fila de filasSIA
+   * @param {{f, p, o, g, j, k, v}} x   lo publicado de ese expediente (datos/disco_ddjj.enc): la fecha (aaaa-mm-dd), su
+   *   precisión, su origen, la página de la frase y la de la declaración (desde 0, en el expediente entero), la regla y la versión
+   * @returns {object|null}   null si la fecha no sirve (antes de 1900 o en el futuro)
+   */
+  function registroDeDdjj(f, x, cfg, tabla, meta) {
+    const pd = x && /^\d{4}-\d{2}-\d{2}$/.test(String(x.f)) ? P.parseFecha(x.f) : null;
+    if (!pd) return null;
+    const hoy = new Date(), hoyU = Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate());
+    if (pd.getUTCFullYear() < 1900 || pd.getTime() > hoyU) return null;
+    const r = registroDePlanilla(f, cfg, tabla, meta), d = r.derivado, ent = n => (Number.isInteger(n) && n >= 0 ? n : null);
+    const estimaba = { posee_desde: d.posee_desde, clasificacion: P.clasificar(d) };
+    Object.assign(d, { posee_desde: P.fmtFecha(pd), posee_desde_precision: ['fecha', 'mes', 'anio'].includes(x.p) ? x.p : 'anio', posee_desde_origen: 'ddjj',
+      posesion_criterio: 'DDJJ_DISCO', elegibilidad: P.evaluarElegibilidad(pd, cfg) });
+    delete d.sin_estimar;
+    const c = P.clasificar(d);
+    estimaba.coincide = estimaba.clasificacion === 'SIN_DATO' ? null : c.startsWith('ELEGIBLE') === estimaba.clasificacion.startsWith('ELEGIBLE');
+    // Nadie declara al iniciar el trámite una posesión que empieza después: con dudas.
+    const fi = P.parseFecha(f.fecha_ingreso);
+    if (fi && pd > fi) { d.motivos_revision.push(`posesion_vs_ingreso: declara poseer desde ${P.fmtFecha(pd)} pero el trámite ingresó el ${P.fmtFecha(fi)} (planilla)`); d.revisar = true; }
+    r.ddjj = { global: ent(x.g), pagina: ent(x.j), regla: x.k || null, v: x.v || null, estimaba };
+    return r;
+  }
+
+  /**
    * La muestra al azar para medir la planilla: 1 de cada 200 expedientes, elegidos con una cuenta fija sobre el número
    * de expediente (FNV-1a de 32 bits sobre el número canónico; entra si el resto de dividir por 200 es cero). No se guarda nada:
    * el mismo expediente cae siempre en la muestra o fuera de ella, en cualquier computadora. Como no depende de si es del
@@ -391,5 +423,5 @@
     }
   }
 
-  return { TIPO, canonExpediente, CAMPOS, filasSIA, registroDePlanilla, registroDelDisco, tramiteCerrado, tipoContraEstado, compararConLeidas, compararConDisco, TRAMOS_DIFERENCIA, controlarCruce, enMuestra, MUESTRA_CADA };
+  return { TIPO, canonExpediente, CAMPOS, filasSIA, registroDePlanilla, registroDelDisco, registroDeDdjj, tramiteCerrado, tipoContraEstado, compararConLeidas, compararConDisco, TRAMOS_DIFERENCIA, controlarCruce, enMuestra, MUESTRA_CADA };
 });

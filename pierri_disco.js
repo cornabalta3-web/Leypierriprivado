@@ -791,6 +791,7 @@
       else if (reg.expediente && deTexto && deTexto !== reg.expediente) reg.exp_texto_distinto = true;
       completar(reg, d, S);
       ubicar(reg, textos, objs, d);
+      ddjjAlMirar(reg, textos, objs, X);   // la declaración jurada, leída por texto (lo declarado)
       textos.length = 0;   // el texto no sale de acá
       reg.clase = claseArchivo(objs);
       reg.pp = aBase64(empaquetarPaginas(objs));
@@ -1096,7 +1097,7 @@
         if (r.cedulas && r.cedulas.some(c => c[2])) g.cedula_transcribe = true;
         g.doc_fecha += r.doc_fecha || 0;
         const antes = llenas.slice(0, i).reduce((a, b) => a + b, 0);
-        if (!g.ddjj) { const dj = ddjjEnPaginas(pags[i], rangosDe(r)); if (dj) g.ddjj = { archivo: i, pagina: dj.pagina, k: dj.k + antes }; }
+        if (!g.ddjj) { const dj = ddjjEnPaginas(pags[i], rangosDe(r)); if (dj) g.ddjj = { archivo: i, pagina: dj.pagina, k: dj.k + antes, leida: r.ddjj_leida && r.ddjj_leida.dj === dj.pagina ? r.ddjj_leida : null }; }
         if (!g.ddjj_anterior && r.ddjj && Number.isInteger(r.ddjj.pagina)) g.ddjj_anterior = { archivo: i, pagina: r.ddjj.pagina };
         for (const p of pags[i]) if (g.primeras.length < PRIMERAS_MAX && conContenido(p)) g.primeras.push(p.calidad === 2 ? 1 : 0);
       });
@@ -1175,6 +1176,168 @@
     }
     return out;
   }
+  // ───────────────────────────── La declaración jurada leída por texto ─────────────────────────────
+  /*
+   * Balta, 21/12/2026: «que todos los datos se lean de los archivos». De lo mirado con la declaración jurada ubicada
+   * (ddjjDe), se vuelven a abrir solo esa página y la siguiente (la frase puede seguir) y se lee por texto, sin IA, desde
+   * cuándo DICE poseer quien declara (posesionDeclarada de pierri_texto.js). Es lo declarado, no lo que fijó la resolución.
+   * El registro guarda solo ddjj_leida: { v, dj, f, p, o, regla, pagina, pos } o { v, dj, falla } (dj: la página de la
+   * declaración sobre la que se leyó; pagina: la de la frase, las dos en el registro y desde 0; pos: los campos de la
+   * posesión, fechas y números). Nunca texto ni nombres. No cambia la versión de las reglas del diagnóstico: no obliga a
+   * volver a mirar nada; con otra VERSION_DDJJ, o si la declaración cambia de página, se vuelve a leer solo eso.
+   */
+  const VERSION_DDJJ = 'ddjj-1';
+  // La página que sigue a la declaración va solo si no empieza otro documento.
+  const RE_OTRO_DOCUMENTO = /BOLETO|RECIBO|RESOLUCI[OÓ]N|C[EÉ]DULA|CESI[OÓ]N|CONTRATO|FACTURA|BOLETA|DECLARACI[OÓ]N\s+JURADA|INFORME|OFICIO|PROVIDENCIA|CONSTANCIA|PLANO|CAR[AÁ]TULA/i;
+  const SIGUIENTE_CARACTERES = 400;
+  /** ¿Falta leer la declaración de este registro? Mirado, vigente, con la declaración ubicada y sin leerla con estas reglas sobre esa página. */
+  function faltaDdjj(reg) {
+    if (!reg || reg.estado !== 'ok' || !vigente(reg)) return false;
+    const l = reg.ddjj_leida;
+    if (l && l.v === VERSION_DDJJ) { const dj = ddjjDe(reg); return !!dj && dj.pagina !== l.dj; }
+    return !!ddjjDe(reg);
+  }
+  /** Qué abrir: la página de la declaración y la siguiente. De una carpeta de páginas, solo esos archivos (como planDominio). */
+  function planDdjj(reg) {
+    const dj = ddjjDe(reg), paginas = paginasDe(reg);
+    if (!dj) return { necesarias: [], archivos: [], todos: false };
+    const necesarias = [dj.pagina];
+    if (dj.pagina + 1 < paginas.length) necesarias.push(dj.pagina + 1);
+    if (!reg.carpeta) return { necesarias, archivos: [{ k: 0, desde: 0, locales: necesarias }], todos: false };
+    const primeras = paginas.map((p, i) => (p.primera ? i : -1)).filter(i => i >= 0);
+    if (reg.archivos_mal || primeras.length !== reg.archivos || primeras[0] !== 0) return { necesarias, archivos: null, todos: true };
+    const archivos = [];
+    for (let k = 0; k < primeras.length; k++) {
+      const desde = primeras[k], hasta = k + 1 < primeras.length ? primeras[k + 1] : paginas.length;
+      const locales = necesarias.filter(i => i >= desde && i < hasta).map(i => i - desde);
+      if (locales.length) archivos.push({ k, desde, locales });
+    }
+    return { necesarias, archivos, todos: false };
+  }
+  /**
+   * La declaración de un registro ya mirado, abriendo solo sus páginas (planDdjj). Devuelve el mismo registro con
+   * ddjj_leida. Un error al leer el disco sale como excepción (quien llama decide: se vuelve a probar).
+   * @param {{ registro, archivos, plan? }} e   como completarDominio
+   * @param {{ pdfjsLib, T, X, S, opcionesPdfjs?, hoy? }} deps
+   */
+  async function completarDdjj(e, deps) {
+    const reg = e.registro, t0 = ahora(), dj = ddjjDe(reg);
+    const plan = e.plan || planDdjj(reg), necesarias = new Set(plan.necesarias), textos = [];
+    let falla = null, offset = 0;
+    if (!dj) return Object.assign({}, reg, { ddjj_leida: { v: VERSION_DDJJ, dj: null, falla: 'sin_declaracion' } });
+    for (const a of e.archivos || []) {
+      const l = await a.leer();
+      let doc = null;
+      try {
+        const bytes = l.bytes instanceof Uint8Array ? l.bytes : new Uint8Array(l.bytes);
+        if (bytes.length) doc = await deps.pdfjsLib.getDocument(Object.assign({ data: bytes, isEvalSupported: false, verbosity: 0, stopAtErrors: false }, deps.opcionesPdfjs || {})).promise;
+      } catch (err) { doc = null; if (!plan.todos) falla = 'abrir'; }
+      try {
+        const leer = async (k, i) => { try { const pg = await doc.getPage(k + 1); try { textos[i] = deps.T.textoDeItems((await pg.getTextContent()).items); } finally { pg.cleanup(); } } catch (x) { textos[i] = ''; } };
+        if (plan.todos) { const np = doc ? doc.numPages : 0; for (let k = 0; k < np; k++) if (necesarias.has(offset + k)) await leer(k, offset + k); offset += np; }
+        else if (doc) for (const k of a.locales || []) await leer(k, a.desde + k);
+      } finally { if (doc) { try { await doc.destroy(); } catch (x) { /* ya cerrado */ } } }
+    }
+    if (!falla && plan.todos && offset !== (reg.paginas || 0)) falla = 'distinto';
+    let leida = null;
+    if (!falla) {
+      // Tiene que ser la del expediente: si el texto dice otro número, los archivos no son los que se miraron.
+      const propia = textos[dj.pagina] || '', m = propia.match(RE_EXP_TEXTO), exp = m && deps.S ? deps.S.canonExpediente(`${m[1]}-${m[2]}/${m[3]}`) : null;
+      if (exp && reg.expediente && exp !== reg.expediente) falla = 'distinto';
+      else leida = ddjjDeTextos(dj.pagina, textos, paginasDe(reg).map(p => p.marcas || 0), deps.X, deps.hoy);
+    }
+    textos.length = 0;   // el texto no sale de acá
+    if (!leida) leida = { v: VERSION_DDJJ, dj: dj.pagina, falla };
+    return Object.assign({}, reg, { ddjj_leida: leida, ms: Object.assign({}, reg.ms, { ddjj: Math.round(ahora() - t0) }) });
+  }
+  /**
+   * La lectura de la declaración en la página dj (desde 0) de unos textos (por página, del registro entero o solo los que
+   * se abrieron): la frase en esa página o, si sigue, al principio de la siguiente, salvo que empiece otro documento.
+   */
+  function ddjjDeTextos(dj, textos, marcas, X, hoy) {
+    const sig = textos[dj + 1] || '', otra = (marcas[dj + 1] || 0) & (MK.INICIO | MK.CEDULA | MK.DDJJ);
+    const partes = [textos[dj] || ''];
+    if (sig && !otra && !RE_OTRO_DOCUMENTO.test(sig.slice(0, 200))) partes.push(sig.slice(0, SIGUIENTE_CARACTERES));
+    const x = X.posesionDeclarada(partes, hoy ? { hoy } : undefined);
+    return x.falla ? { v: VERSION_DDJJ, dj, falla: x.falla } : { v: VERSION_DDJJ, dj, f: x.f, p: x.p, o: x.o, regla: x.regla, pagina: dj + x.pagina, pos: x.pos };
+  }
+  /** Al mirar un expediente (diagnosticar), con su texto en la memoria: la declaración se lee ahí mismo, sin volver al disco. */
+  function ddjjAlMirar(reg, textos, paginas, X) {
+    if (!X || !X.posesionDeclarada) return;
+    const dj = ddjjEnPaginas(paginas, rangosDe(reg));
+    if (dj) reg.ddjj_leida = ddjjDeTextos(dj.pagina, textos, paginas.map(p => p.marcas || 0), X);
+  }
+  /** El registro de un expediente cuya declaración no se pudo leer (lento, el proceso se cayó): lo demás queda. */
+  const sinDdjj = (reg, falla) => { const dj = ddjjDe(reg); return Object.assign({}, reg, { ddjj_leida: { v: VERSION_DDJJ, dj: dj ? dj.pagina : null, falla } }); };
+  /**
+   * De cada expediente, la declaración leída con fecha: la del primer archivo que la tiene (como porExpediente), con la
+   * página en el expediente entero (desde 0). ruta y pagina (en ese registro) son para «Ver la página» en esta computadora.
+   * @returns {Array<{ expediente, f, p, o, regla, global, dj, ruta, pagina, pos }>}
+   */
+  function ddjjLeidas(registros) {
+    const mapa = new Map();
+    for (const r of registros || []) {
+      if (!r || r.estado !== 'ok' || !r.expediente) continue;
+      if (!mapa.has(r.expediente)) mapa.set(r.expediente, []);
+      mapa.get(r.expediente).push(r);
+    }
+    const out = [];
+    for (const [expediente, lista] of mapa) {
+      const ok = lista.length > 1 ? lista.slice().sort((a, b) => compararRutas(a.ruta, b.ruta)) : lista;
+      let antes = 0;
+      for (const r of ok) {
+        const dj = ddjjDe(r);
+        if (dj) {
+          const l = r.ddjj_leida;
+          if (l && l.f && l.dj === dj.pagina && fechaValida(l.f)) out.push({ expediente, f: l.f, p: l.p, o: l.o, regla: l.regla, global: Number.isInteger(l.pagina) ? antes + l.pagina : null, dj: antes + dj.pagina, ruta: r.ruta, pagina: l.pagina, pos: l.pos || null });
+          break;
+        }
+        antes += r.paginas || 0;
+      }
+    }
+    return out;
+  }
+  const NOMBRE_FALLA_DDJJ = { sin_frase: 'sin una frase de posesión con fecha', sin_referencia: 'con años de posesión y sin la fecha a la que se cuentan', distintas: 'con fechas que no coinciden entre sí',
+    imposible: 'con una fecha imposible (antes de 1900, futura o posterior a la declaración)', abrir: 'no se pudieron volver a abrir', distinto: 'el texto no era el de lo mirado', lento: 'tardaron demasiado', falla: 'falló el proceso' };
+  const NOMBRE_REGLA_DDJJ = { desde_fecha: 'desde una fecha', desde_mes: 'desde un mes', desde_anio: 'desde un año', hace_anios: 'años de posesión a una fecha' };
+  /**
+   * Los renglones del punto 19: de cada expediente, la declaración que ubica porExpediente. x: lo que arma la página (la
+   * planilla y la resolución, con el criterio configurado), o null. Solo cifras: ni un expediente ni una fecha.
+   * @param {object} x   { planilla: compararConDisco(…), resolucion: { comparadas, coinciden, cambian, mediana } } o null
+   */
+  function lineasDdjj(grupos, x) {
+    const con = grupos.filter(g => g.ddjj), leidas = con.filter(g => g.ddjj.leida && g.ddjj.leida.f);
+    const fallas = {}, reglas = {};
+    let falta = 0;
+    for (const g of con) {
+      const l = g.ddjj.leida;
+      if (!l) { falta++; continue; }
+      if (l.f) reglas[l.regla] = (reglas[l.regla] || 0) + 1; else fallas[l.falla || 'falla'] = (fallas[l.falla || 'falla'] || 0) + 1;
+    }
+    const lista = (o, nombres) => Object.keys(o).sort().map(k => `${nombres[k] || k}: ${miles(o[k])}`).join(' · ');
+    const out = [`- Declaraciones juradas ubicadas: ${miles(con.length)} · leídas con fecha: ${miles(leidas.length)}`
+      + (falta ? ` · todavía sin leer («Seguir» abre solo su página y la siguiente): ${miles(falta)}` : '')];
+    if (leidas.length) out.push(`- Por la frase: ${lista(reglas, NOMBRE_REGLA_DDJJ)}`);
+    const nf = Object.values(fallas).reduce((a, b) => a + b, 0);
+    if (nf) out.push(`- Sin fecha leída: ${miles(nf)} (${lista(fallas, NOMBRE_FALLA_DDJJ)}). Quedan con la estimación; son las que irían a la IA si se amplía la autorización (hoy no va ninguna).`);
+    const pc = (a, b) => (b ? ` (${dec(a / b * 100, 0)} %)` : '');
+    const signo = n => (n == null ? 'sin dato' : n > 0 ? '+' + miles(n) : n < 0 ? '−' + miles(-n) : '0');
+    const pl = x && x.planilla;
+    if (!pl) out.push('- Sin la planilla de trámites: no hay con qué comparar.');
+    else {
+      const mu = pl.muestra, to = pl.todo;
+      out.push(`- Contra la estimación de la planilla: comparadas ${miles(to.comparadas)} · la planilla no trae con qué estimar: ${miles(pl.sin_estimar)} · no están en la planilla: ${miles(pl.sin_planilla)}`);
+      out.push(`- Coincide el resultado: en la muestra al azar ${miles(mu.coinciden)} de ${miles(mu.comparadas)}${pc(mu.coinciden, mu.comparadas)} · en todo lo leído ${miles(to.coinciden)} de ${miles(to.comparadas)}${pc(to.coinciden, to.comparadas)}`);
+      out.push(`- Cambian de lado del corte: la planilla decía elegible y la declaración no: muestra ${miles(mu.cambia.planilla_elegible)} · todo ${miles(to.cambia.planilla_elegible)}`
+        + ` · la planilla decía no elegible y la declaración sí: muestra ${miles(mu.cambia.planilla_no_elegible)} · todo ${miles(to.cambia.planilla_no_elegible)}`);
+      out.push(`- Diferencia en años (la planilla menos la declaración), mediana: muestra ${signo(mu.mediana)} · todo ${signo(to.mediana)}`);
+    }
+    const rs = x && x.resolucion;
+    if (rs) out.push(`- Contra la resolución leída por texto, donde están las dos: comparadas ${miles(rs.comparadas)} · coincide el resultado en ${miles(rs.coinciden)}${pc(rs.coinciden, rs.comparadas)}`
+      + ` · diferencia en años (la declaración menos la resolución), mediana: ${signo(rs.mediana)}`);
+    return out;
+  }
+
   // ───────────────────────────── El emplazamiento sin respuesta (disco-7) ─────────────────────────────
   /*
    * «Emplazado, sin respuesta»: el último acto con contenido del expediente es un emplazamiento bajo apercibimiento de
@@ -1951,6 +2114,12 @@
       titulo('18. Dominio en la resolución leída por texto (matrícula, cuenta, titular registral y afectación; sin controlar; no cambia ningún resultado)');
       for (const l of lineasDominio(grupos)) linea(l);
     }
+
+    // 19. La declaración jurada leída por texto (lo declarado, no lo que fijó la resolución): solo cifras.
+    if (grupos.some(g => g.ddjj && g.ddjj.leida)) {
+      titulo('19. Declaración jurada leída por texto (lo declarado por quien inicia el trámite; sin IA; sin controlar)');
+      for (const l of lineasDdjj(grupos, E.contraDdjj || null)) linea(l);
+    }
     return L.join('\n');
   }
   /**
@@ -2036,7 +2205,7 @@
    * jurada, que son dos preguntas distintas. Del resultado sale solo el recuento, en el resumen (§6.4, punto 14).
    */
   // Cuántos casos por grupo: se cambian acá.
-  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15, I: 10, J: 10, K: 10 };
+  const CUPOS_REVISION = { A: 15, B: 15, C: 5, D: 15, E: 10, F: 5, G: 10, H: 15, I: 10, J: 10, K: 10, L: 15 };
   // tipo 'pagina': se pregunta por las páginas marcadas · 'expediente': se pregunta si está, y en qué página.
   const GRUPOS_REVISION = [
     { g: 'A', tema: 'resolucion', tipo: 'pagina', titulo: 'Resolución encontrada, y la planilla no la registra' },
@@ -2058,6 +2227,8 @@
     { g: 'J', tema: 'ia', tipo: 'pagina', titulo: 'Lectura con IA del piloto: ¿es la que dice la página?' },
     // Los emplazados sin respuesta (emplazadoEn): la página es la del emplazamiento; antes y después se pasan las páginas.
     { g: 'K', tema: 'emplazamiento', tipo: 'pagina', titulo: 'Emplazado, sin respuesta: el último acto es un emplazamiento bajo apercibimiento de archivo' },
+    // La fecha que leyó el texto en la declaración jurada (ddjj_leida): la página es la de la frase.
+    { g: 'L', tema: 'ddjj_fecha', tipo: 'pagina', titulo: 'La fecha de posesión declarada que leyó el texto, en la declaración jurada' },
   ];
   // Los tipos que no evalúan la posesión: los no evaluables de pierri_texto.js (no traen fecha que preguntar).
   const TIPOS_SIN_POSESION = ['SUSPENDE', 'DESESTIMA', 'CANCELA', 'TRAMITE', 'CEDULA'];
@@ -2084,6 +2255,7 @@
     if (hEvaluable(r)) out.push('H');
     if (r && r.tipo === 'SUSPENDE') out.push('I');
     if (g.emplazado) out.push('K');
+    if (g.ddjj && g.ddjj.leida && g.ddjj.leida.f) out.push('L');
     return out;
   }
   /**
@@ -2113,6 +2285,8 @@
    *   entero; rutas: los registros que lo forman, en orden, con sus páginas) · cada grupo: { g, tema, tipo, titulo, cupo,
    *   elegibles, casos }
    */
+  /** La fecha leída en la declaración como se muestra: «1985» (el año), «03/1990» (el mes) o «12/03/1990». */
+  const mostrarDdjj = l => { const [a, m, d] = String(l.f).split('-'); return l.p === 'anio' ? a : l.p === 'mes' ? `${m}/${a}` : `${d}/${m}/${a}`; };
   function muestraDeGrupos(grupos, respuestas, documentos, Docs, piloto) {
     const resp = respuestas || {}, por = new Map(GRUPOS_REVISION.map(x => [x.g, []]));
     // J: los casos del piloto con IA, por expediente (la clave de porExpediente: el expediente, o «archivo:<ruta>»).
@@ -2155,6 +2329,7 @@
         const r = g.resolucion;
         if ('ABCHI'.includes(k)) { c.desde = antes[r.archivo] + r.desde; c.hasta = antes[r.archivo] + r.hasta; }
         if (k === 'K') c.desde = c.hasta = antes[g.emplazado.archivo] + g.emplazado.pagina;
+        if (k === 'L') { const l = g.ddjj.leida; c.desde = c.hasta = antes[g.ddjj.archivo] + (Number.isInteger(l.pagina) ? l.pagina : g.ddjj.pagina); c.fechaDdjj = mostrarDdjj(l); c.id = k + '|' + clave + '|' + l.f; }
         // H con la posesión guardada (disco-6): la fecha sale de acá, sin volver al disco (fechaDeRegistro), y su página.
         if (k === 'H' && r.posesion) { c.posesion = datosPosesion(r.posesion); c.paginaFecha = Number.isInteger(r.posesion.pagina) ? antes[r.archivo] + r.posesion.pagina : null; }
         if (k === 'D') {
@@ -2191,6 +2366,7 @@
           : def.tema === 'fecha' ? preguntaFecha(null)
           : def.tema === 'suspension' ? (c.hasta > c.desde ? '¿Estas páginas son una resolución que suspende el trámite?' : '¿Esta página es una resolución que suspende el trámite?')
           : def.tema === 'emplazamiento' ? '¿El último acto es un emplazamiento sin respuesta?'
+          : def.tema === 'ddjj_fecha' ? `¿La fecha desde la que declara poseer, según el texto, ${c.fechaDdjj}, es la que dice la página?`
           : def.tema === 'ddjj' ? '¿Esta página es la declaración jurada?' : c.hasta > c.desde ? '¿Estas páginas son la resolución?' : '¿Esta página es la resolución?';
         casos.push(c);
       }
@@ -2364,9 +2540,11 @@
     ddjjDe, paginaDdjj, fechaPosesion, fechaDeLectura, fechaDeRegistro, posesionesLeidas, resultadosLeidos, lineasContraPlanilla, elegirResolucion,
     emplazadoEn, emplazadosDe, puedeSerEmplazado,
     faltaDominio, planDominio, completarDominio, sinDominio, dominiosDe, dominioLeido, lineasDominio, titularesDe,
+    faltaDdjj, planDdjj, completarDdjj, sinDdjj, ddjjLeidas, lineasDdjj, mostrarDdjj,
     fechaEnTexto, miles, dec, huellaDe, yaMirado, vigente, hEvaluable,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     VERSION_REGLAS,
+    VERSION_DDJJ,
     EN_BLANCO_PROPORCION,
     CON_TEXTO_PROPORCION,
     LIMITE_MS,
