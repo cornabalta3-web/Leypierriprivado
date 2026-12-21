@@ -761,8 +761,9 @@ async function main() {
         equipo: {}, planilla: PLANILLA_PAGINA, listado: LISTADO });
       const secciones = t => { const out = {}; let k = null; for (const l of t.split('\n')) { const m = l.match(/^(\d+)\. /); if (m) k = +m[1]; if (k != null && k >= 2) (out[k] = out[k] || []).push(l); } return out; };
       const sP = secciones(T), sN = secciones(enNode);
-      // (El 16, la planilla contra el disco, lo cuenta la página con la planilla entera y el criterio: acá, solo cuántas.)
-      const distintas = Object.keys(sN).filter(k => k !== '16' && JSON.stringify(sN[k]) !== JSON.stringify(sP[k]));
+      // (El 16, la planilla contra el disco, lo cuenta la página con la planilla entera y el criterio: acá, solo cuántas. Lo
+      // mismo el 20, la declaración jurada contra la planilla y la resolución.)
+      const distintas = Object.keys(sN).filter(k => k !== '16' && k !== '20' && JSON.stringify(sN[k]) !== JSON.stringify(sP[k]));
       control('el resumen sale igual de lo guardado que de lo devuelto por cada proceso (puntos 2 a 15)', !distintas.length && Object.keys(sP).length >= 12,
         distintas.length ? `distintos: ${distintas.join(', ')} · ${distintas.slice(0, 1).map(k => JSON.stringify(sP[k]) + ' ≠ ' + JSON.stringify(sN[k])).join('')}` : '');
       const pl16 = D.posesionesLeidas(regs);
@@ -1133,10 +1134,14 @@ async function main() {
       // se publica, y ahí solo archivos de datos/disco/ con nombres sin datos.
       const escrituras = G.pedidos.slice(ghDisco, ghFinDisco).filter(escribe).concat(G.pedidos.slice(ghRotado).filter(escribe));
       const deMain = G.historia('main').map(id => G.commits.get(id).message), deDisco = G.historia('disco');
+      // La declaración jurada leída por texto (y el resultado del disco) se publican cifrados en datos/, como lo demás de la
+      // rama principal: son esas escrituras de más, y nada de lo mirado.
+      const publicados = G.historia('main').filter(id => G.cambios(id).some(r => /^datos\/disco_(ddjj|resultados)\.enc$/.test(r))
+        && G.cambios(id).every(r => /^datos\/(disco_(ddjj|resultados)|admin)\.enc$/.test(r))).length;
       control('a la rama principal solo va la escritura de la bóveda; lo mirado, a la rama «disco»',
         !deMain.some(m => /Diagnóstico del disco/.test(m)) && deMain.filter(m => m === 'Llave del disco').length === 1
           && escrituras.filter(p => p.metodo === 'PATCH').every(p => /^\/git\/refs\/heads\/(main|disco)$/.test(p.ruta))
-          && escrituras.filter(p => p.ruta === '/git/refs/heads/main').length === 1
+          && escrituras.filter(p => p.ruta === '/git/refs/heads/main').length <= 1 + publicados
           && deDisco.length > 0 && deDisco.every(id => /^Diagnóstico del disco(: borrado)?$/.test(G.commits.get(id).message) && G.cambios(id).every(r => /^datos\/disco\/(\d{6}|indice|archivos|carpetas|listado)\.enc$/.test(r))),
         `main: ${deMain.length} commits · disco: ${deDisco.length} commits · ${[...new Set(escrituras.map(p => p.metodo + ' ' + p.ruta.replace(/\/[0-9a-f]{40}$/, '')))].join(', ')}`);
 
@@ -1358,10 +1363,10 @@ async function main() {
         const malos = [];
         for (const c of lista) {
           const m = porExp.get(c.rutas[0].split('/').pop()) || {};
-          const marca = c.g === 'D' ? DJ : RES;
+          const marca = c.g === 'D' || c.g === 'L' ? DJ : RES;
           const tx = [];
           for (let n = c.desde; n <= c.hasta; n++) tx.push(await textoDePagina(pg, c.id, n));
-          const esperado = c.g === 'D' ? m.ddjj && m.ddjj.pagina === c.desde + 1 : m.resolucion && m.resolucion.desde === c.desde + 1;
+          const esperado = c.g === 'D' || c.g === 'L' ? m.ddjj && m.ddjj.pagina === c.desde + 1 : m.resolucion && m.resolucion.desde === c.desde + 1;
           if (!esperado || !marca.test(tx.map(t => t.texto).join(' ')) || !tx.every(t => /\.pdf$/i.test(t.nombre) && t.enArchivo <= t.paginasArchivo)) malos.push(`${c.g} ${m.caso} ${c.desde + 1}: ${tx.map(t => t.nombre + '#' + t.enArchivo).join(',')}`);
         }
         control(`revisar a ojo, la entrega ${cual}: la página que se ve es la que marcó el texto, en el archivo de esa cara`, lista.length >= 5 && !malos.length,

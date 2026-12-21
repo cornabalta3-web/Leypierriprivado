@@ -131,14 +131,18 @@ function enNode() {
 
 /** La cuenta aparte: de cada expediente de la planilla, el resultado con la resolución del disco o con la estimación. */
 function esperado(man, cargada) {
-  const out = { exps: [], disco: new Map(), elegibles: 0, noElegibles: 0, leidos: 0, estimados: 0, cambian: 0, desestima: null };
+  const out = { exps: [], disco: new Map(), elegibles: 0, noElegibles: 0, leidos: 0, estimados: 0, declarados: 0, cambian: 0, desestima: null };
   for (const e of new Set(man.archivos.map(a => a.expediente).filter(Boolean))) {
     const a = man.archivos.find(x => x.expediente === e && LEIDOS.includes(x.caso) && x.posesion) || man.archivos.find(x => x.expediente === e);
     const est = restar('01/03/2012', ANTIGUEDAD[a.caso] || 10);
     let f = est;
     if (cargada && cargada.expediente === e) { f = cargada.posee_desde; out.leidos++; }
     else if (LEIDOS.includes(a.caso) && a.posesion) { f = restar(a.posesion.al, a.posesion.anios); out.disco.set(e, { caso: a.caso, fecha: f, estimaba: est }); out.leidos++; if ((f < CORTE) !== (est < CORTE)) out.cambian++; }
-    else out.estimados++;
+    else {
+      // Sin resolución leída, la declaración jurada leída por texto (21/12/2026) da la fecha declarada en lugar de la estimación.
+      const dj = man.archivos.filter(x => x.expediente === e).find(x => x.ddjj && x.ddjj.con_texto);
+      if (dj) { f = dj.ddjj_declara; out.declarados++; } else out.estimados++;
+    }
     if (a.caso === 'DESESTIMA') out.desestima = e;
     out.exps.push(e);
     if (f < CORTE) out.elegibles++; else out.noElegibles++;
@@ -308,6 +312,8 @@ async function main() {
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.total > 0 && f.hechos === f.total && f.resumen && f.resumen.firma === f.firma; }, null, 300000);
       await esperar(pg, n => { const x = window.PIERRI_WEB.disco.foto().resultados; return x && x.n === n && x.alDia === true && x.estado === 'listo'; }, E.disco.size, 120000)
         .catch(async e => { console.log('      publicación: ' + JSON.stringify(await pg.evaluate(() => { const f = window.PIERRI_WEB.disco.foto(); return { r: f.resultados, s: f.sistema, estado: f.estado }; }))); throw e; });
+      // (La declaración jurada leída por texto se publica aparte, en la misma sincronización: se la espera también.)
+      await esperar(pg, () => { const x = window.PIERRI_WEB.disco.foto().ddjj; return x && x.alDia === true && x.estado === 'listo'; }, null, 120000).catch(() => {});
       const cifrado = G.archivoEn('main', 'datos/disco_resultados.enc');
       const txtCif = cifrado ? Buffer.from(cifrado).toString('utf8') : '';
       control('la computadora del disco publica datos/disco_resultados.enc, cifrado: ni un expediente, ni un nombre, ni una fecha a la vista',
@@ -323,7 +329,7 @@ async function main() {
         if (!a || a.fuente !== 'disco' || a.posee !== x.fecha || a.cert !== 'leido' || a.paso !== 'CONTROLAR' || a.estimaba !== x.estimaba || !l || a.g !== l.global) malos.push([x.caso, a, l && l.global]);
       }
       control(`cada uno de los ${E.disco.size} con la resolución leída en el disco pasa de estimado a leído, con la fecha de la resolución, su página, Controlar y lo que estimaba la planilla guardado`, !malos.length, JSON.stringify(malos).slice(0, 400));
-      control('la que desestima no da el resultado: ese expediente sigue con la estimación', A[E.desestima] && A[E.desestima].fuente === 'planilla' && A[E.desestima].cert === 'estimado', JSON.stringify(A[E.desestima]));
+      control('la que desestima no da el resultado: ese expediente sigue sin la resolución (con lo declarado en su declaración jurada, leída por texto)', A[E.desestima] && A[E.desestima].fuente === 'planilla' && A[E.desestima].cert === 'declarado', JSON.stringify(A[E.desestima]));
       const unaCarpeta = [...E.disco].find(([e, x]) => x.caso === 'RES_FINAL'), eF = unaCarpeta[0], regF = regsDisco.find(r => r.expediente === eF && r.resolucion && r.resolucion.posesion);
       control('en un expediente de una sola carpeta, la página es la de la fecha que guardó el diagnóstico', regF && A[eF].g === regF.resolucion.posesion.pagina, `${A[eF].g} · ${regF && regF.resolucion.posesion.pagina}`);
       // 3. El panel y el Resumen.
@@ -343,10 +349,10 @@ async function main() {
       const fD = await filaFuente(pg, [...E.disco].find(([, x]) => x.caso === 'RES_FINAL')[0]), fE = await filaFuente(pg, E.desestima);
       control('la lista: la fila leída del disco lleva el ícono de la resolución, «Fuente: disco de SIPO, resolución, pág. N» en el cartel y para el lector, y « · pág. N» a la vista',
         fD && fD.ico === '#ic-resol' && fD.title === `Fuente: disco de SIPO, resolución, pág. ${pagRF}` && fD.aria === fD.title && fD.rol === 'img' && fD.texto.endsWith(` · pág. ${pagRF}`) && /^Posee desde \d{4}/.test(fD.texto), JSON.stringify(fD));
-      control('la lista: la fila estimada lleva el ícono de la planilla, «Fuente: planilla de trámites (estimado)», sin página', fE && fE.ico === '#ic-planilla' && fE.title === 'Fuente: planilla de trámites (estimado)'
-        && fE.aria === fE.title && !/pág\./.test(fE.texto) && /año aprox\./.test(fE.texto), JSON.stringify(fE));
+      control('la lista: la fila sin resolución, con la declaración leída, lleva el ícono de la declaración y su página (lo de la planilla lo prueba prueba_ddjj_texto.js)', fE && fE.ico === '#ic-ddjj' && /^Fuente: declaración jurada, pág\. \d+/.test(fE.title)
+        && fE.aria === fE.title && /pág\. \d+$/.test(fE.texto), JSON.stringify(fE));
       const ley = await pg.evaluate(() => [...document.querySelectorAll('#v-lista .pag .ley-fuente')].map(x => [x.querySelector('use').getAttribute('href'), x.textContent.trim()]));
-      control('la leyenda al pie de la lista, en dos palabras: planilla y resolución leída', JSON.stringify(ley) === JSON.stringify([['#ic-planilla', 'planilla'], ['#ic-resol', 'resolución leída']]), JSON.stringify(ley));
+      control('la leyenda al pie de la lista, en pocas palabras: planilla, resolución leída y declaración jurada', JSON.stringify(ley) === JSON.stringify([['#ic-planilla', 'planilla'], ['#ic-resol', 'resolución leída'], ['#ic-ddjj', 'declaración jurada']]), JSON.stringify(ley));
       await pg.fill('#buscar', ''); await captura(pg, 'lista_fuente_1360_claro');
       // 4. La ficha de uno de la carpeta: la fuente, «Lo que sigue» y la página del disco.
       await abrirFicha(pg, eF);
@@ -379,7 +385,7 @@ async function main() {
       control('el Excel: «Leído por texto en el disco de SIPO, sin controlar», «Con resolución (leída en el disco de SIPO)» y cómo se fijó; el controlado, «Controlado a mano»',
         fx(otro) && fx(otro).Certeza === 'Leído por texto en el disco de SIPO, sin controlar' && fx(otro)['Resolución'] === 'Con resolución (leída en el disco de SIPO)'
           && fx(otro)['Cómo se fijó la antigüedad'] === 'leída por texto en la resolución del disco de SIPO' && fx(eF) && fx(eF).Certeza === 'Controlado a mano'
-          && /^Estimado/.test(fx(E.desestima).Certeza), JSON.stringify(fx(otro)).slice(0, 300));
+          && /^Declarado en la declaración jurada/.test(fx(E.desestima).Certeza), JSON.stringify(fx(otro)).slice(0, 300) + ' ' + JSON.stringify(fx(E.desestima)).slice(0, 200));
       const kml = await pg.evaluate(async () => {
         // Los de la planilla quedan ubicados solo por la localidad (no van al mapa): para el KML, los del disco van a un punto,
         // en lo que la web le da al Tablero (como si Catastro los hubiera ubicado).
@@ -431,7 +437,7 @@ async function main() {
       const otro2 = [...E.disco.keys()].find(e => e !== eF && e !== eC);
       const cD = await filaFuente(pgC, otro2), cE = await filaFuente(pgC, E.desestima), aD = await filaFuente(pg, otro2);
       control('Consulta, a 390 px: la misma fuente a la vista en la fila (la del disco con su página, la estimada con la planilla) que el administrador',
-        cD && aD && cD.ico === '#ic-resol' && cD.title === aD.title && cD.texto === aD.texto && cE && cE.ico === '#ic-planilla' && cD.ancho, JSON.stringify([cD, cE]));
+        cD && aD && cD.ico === '#ic-resol' && cD.title === aD.title && cD.texto === aD.texto && cE && cE.ico === '#ic-ddjj' && cD.ancho, JSON.stringify([cD, cE]));
       await captura(pgC, 'lista_fuente_consulta_390_oscuro');
       await abrirFicha(pgC, otro2);
       const fc = await ficha(pgC);

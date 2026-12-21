@@ -24,6 +24,8 @@
  *     no, con dudas y en la lista para controlar (primero), y «Vale la de la IA» la deja controlada con la fecha de la IA;
  *     se publica cifrado en datos/disco_resultados.enc; lo guardado en la rama «disco», cifrado;
  *   - la lista, la ficha, el Excel; la línea de la caja y el punto 19 del resumen;
+ *   - con la declaración jurada leída por texto (datos/disco_ddjj.enc): lo que la tenía pasa de «declarado» a «leído» cuando
+ *     la IA lee la resolución (manda la resolución), y la doble lectura nunca va con la declaración;
  *   - Consulta y otra computadora de administración (sin el disco) ven lo mismo;
  *   - claro y oscuro, 1360 y 390 px, sin salirse de la pantalla y sin errores de JavaScript.
  *
@@ -301,7 +303,7 @@ async function main() {
       const d = await window.PIERRI_WEB.api('/api/datos'), Pp = window.PierriPasos, o = {};
       for (const r of d.registros || []) { if (!r.derivado || r.repetido_de || r.derivado.sigue_estimada) continue;
         o[r.derivado.expediente] = { fuente: r.fuente, ia: !!(r.disco && r.disco.ia), posee: r.derivado.posee_desde, cert: Pp.certeza(r), paso: Pp.proximoPaso(r), g: r.disco ? r.disco.global : null,
-          ctl: r.control_ia ? !!r.control_ia.coincide : null, dudas: !!r.derivado.revisar, crit: r.derivado.posesion_criterio, rev: !!(r.derivado.revision && r.derivado.revision.revisado) }; }
+          ctl: r.control_ia ? !!r.control_ia.coincide : null, dudas: !!r.derivado.revisar, crit: r.derivado.posesion_criterio, rev: !!(r.derivado.revision && r.derivado.revision.revisado), dj: !!r.ddjj }; }
       return o;
     });
     async function abrirFicha(pg, e) {
@@ -384,6 +386,10 @@ async function main() {
       await pg.click('#btnDiscoCorrer');
       await esperar(pg, () => { const f = window.PIERRI_WEB.disco.foto(); return f.estado === 'listo' && f.total > 0 && f.hechos === f.total && f.resumen; }, null, 300000);
       await esperar(pg, n => { const x = window.PIERRI_WEB.disco.foto().resultados; return x && x.n === n && x.alDia === true && x.estado === 'listo'; }, controladas.length, 120000);
+      // La declaración jurada leída por texto se publica aparte (datos/disco_ddjj.enc): con ella, lo que no tiene la
+      // resolución leída pasa de estimado a declarado.
+      await esperar(pg, () => { const x = window.PIERRI_WEB.disco.foto().ddjj; return x && x.alDia === true && x.estado === 'listo'; }, null, 120000);
+      await esperar(pg, () => window.PIERRI_WEB.api('/api/datos').then(d => d.registros.some(r => r.derivado && r.derivado.posesion_criterio === 'DDJJ_DISCO')), null, 60000).catch(() => {});
       const A0 = await porExpediente(pg);
       control('antes de la IA: las incompletas siguen con la estimación; las leídas enteras, leídas por texto sin controlar',
         incompletas.every(e => A0[e] && A0[e].fuente === 'planilla') && controladas.every(e => A0[e] && A0[e].fuente === 'disco' && A0[e].cert === 'leido' && !A0[e].ia), JSON.stringify(incompletas.map(e => A0[e] && A0[e].fuente)));
@@ -502,6 +508,12 @@ async function main() {
         A[e0].fuente === 'disco' && A[e0].ia && A[e0].posee === FECHA_LEE[0] && A[e0].cert === 'leido' && A[e0].paso === 'CONTROLAR' && A[e0].crit === 'DISCO_SIPO_IA'
           && A[e3].ia && A[e3].posee === FECHA_LEE[3] && A[leeIt(1).expediente].fuente === 'planilla' && A[leeIt(2).expediente].fuente === 'planilla',
         JSON.stringify([A[e0], A[leeIt(1).expediente].fuente, A[leeIt(2).expediente].fuente]));
+      // Con la declaración jurada leída y la resolución leída con IA, manda la resolución; y la doble lectura nunca va con la declaración.
+      const conDj = [e0, e3].filter(e => A0[e] && A0[e].dj);
+      control('con la declaración jurada leída por texto y la resolución leída con IA, manda la resolución (de «declarado» a «leído»); la doble lectura no se mezcla con la declaración',
+        conDj.length > 0 && conDj.every(e => A0[e].crit === 'DDJJ_DISCO' && A0[e].cert === 'declarado' && A[e].fuente === 'disco' && A[e].ia && !A[e].dj && A[e].crit === 'DISCO_SIPO_IA' && A[e].cert === 'leido')
+          && Object.values(A).every(x => !(x.dj && (x.ctl !== null || x.fuente === 'disco'))),
+        JSON.stringify(conDj.map(e => [A0[e], A[e]])));
       const cambianIA = [e0, e3].filter(e => (A[e].posee < CORTE) !== (estima(e) < CORTE)).length;
       const ok3 = [0, 1, 2].map(k => A[ctlIt(k).expediente]), dsc = A[ctlIt(3).expediente], sf = [4, 5].map(k => A[ctlIt(k).expediente]);
       control('la doble lectura: las que coinciden quedan controladas con IA; la que no, con dudas y elegir cuál vale; sin fecha de la IA, como estaban',

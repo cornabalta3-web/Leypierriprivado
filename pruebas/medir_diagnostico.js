@@ -95,6 +95,7 @@ const CAMPOS = new Set(['v', 'ruta', 'nombre', 'tamano', 'fechaMod', 'huella', '
   'carpeta', 'firma', 'archivos', 'archivos_mal',
   'planilla', 'en_listado', 'en_muestra', 'version_pdf', 'perfil_error', 'error', 'paginas', 'paginas_error', 'paginas_leidas', 'productor',
   'con_titulo', 'con_autor', 'con_asunto', 'clase', 'pp', 'resolucion', 'tramite', 'cedulas', 'ddjj', 'doc_fecha',
+  'ddjj_leida',   // la declaración jurada leída por texto: solo fechas, números y la regla (pierri_disco.js)
   'procesos']);   // procesos: los que miraban a la vez (lo pone la web)
 const textosLargos = v => (typeof v === 'string' ? (v.length > 40 ? 1 : 0) : v && typeof v === 'object' ? Object.values(v).reduce((s, x) => s + textosLargos(x), 0) : 0);
 const ESTADO_DE_APERTURA = { ok: 'ok', danado: 'danado', con_clave: 'con_contrasena', vacio: 'vacio', no_pdf: 'no_pdf', truncado: 'danado' };

@@ -515,7 +515,141 @@
     return { extraido: e, faltan, suficiente: criticosFaltantes.length === 0, cobertura: (totales.length - faltan.length) / totales.length };
   }
 
-  return { extraerDeTexto, ordenaInscripcion, antiguedad, antiguedadTodas, aNumero, suspendeTramite, esCedulaTexto, marcasNotificacion, marcasEmplazamiento,
+  // ───────────────────────────── La declaración jurada, leída por texto ─────────────────────────────
+  /*
+   * Desde cuándo dice poseer quien firma la declaración jurada de posesión (Ley 9150), leído por texto, sin IA: es lo
+   * DECLARADO por la persona, no lo que fijó la resolución. Sobre el texto de la página de la declaración (ddjjDe de
+   * pierri_disco.js) y, si la frase sigue, el principio de la siguiente. Reglas, sobre el texto sin tildes y en minúscula,
+   * con el OCR sucio («ano», «afio», «l985», «1 9 8 5» no; «19 85» no):
+   *   desde_fecha   «desde el 12/03/1990», «desde el día 12 de marzo de 1990», «desde el 12.3.1990»        → la fecha
+   *   desde_mes     «desde marzo de 1990», «desde el mes de marzo del año 1990»                             → el mes
+   *   desde_anio    «desde el año 1985», «desde 1985», «desde fines del año 1985», «desde el año mil
+   *                 novecientos ochenta y cinco»                                                             → el año
+   *   hace_anios    «desde hace 30 años», «hace más de veinte (20) años», «por un período de 15 años», «30 años
+   *                 de posesión»; contada a la fecha que la sigue («al 12/03/2008») o a la de la declaración
+   *                 («Lugar y fecha: Córdoba, 12/03/2008», «a los doce días del mes de marzo de 2008»)       → la fecha menos los años
+   * Cada frase vale solo con una palabra de la posesión en las 200 letras de antes (posee, poseo, posesión, ocupa, habita,
+   * vive, reside) y sin, en las 80 de antes, la de un antecesor (cedente, antecesor, causante, vendedor, transmitente,
+   * anterior poseedor) ni, en las 40 de antes, la del nacimiento (nacido, nacimiento): la fecha de nacimiento, la de la
+   * firma, la del boleto que se nombra no se leen. Si las frases dan años distintos, no se lee ninguna ('distintas'); del
+   * mismo año, vale la más precisa. Una fecha antes de 1900, en el futuro o posterior a la de la declaración no se lee
+   * ('imposible'). No devuelve texto: solo la fecha, la precisión, la regla y la página.
+   */
+  const POS_DJ = /pose(?:o|e|emos|en|yendo|ido|sion|sor|edor)|ocup(?:o|a|amos|an|ando|acion)|habit(?:o|a|amos|an|ando)|\bviv(?:o|e|imos|en)\b|resid(?:o|e|imos|en)\b/;
+  const ANTECESOR_DJ = /cedente|antecesor|causante|vendedor|transmitente|anterior(?:es)? posee?dor|(?:su|mi) (?:padre|madre|abuel)/;
+  const NACIMIENTO_DJ = /naci(?:do|da|miento)|nac\./;
+  const DOMICILIO_DJ = /domicili|constitu/;
+  // La frase es de otro (el antecesor) o de otra cosa (el nacimiento) si esa palabra está cerca antes y, entre ella y la
+  // frase, no empieza otra oración ni vuelve quien declara («…del vendedor, quien lo poseía desde 1970, y poseo desde 1995»).
+  const VUELVE_DJ = /\.\s|\by (?:pose|ocup|habit)|\b(?:poseo|ocupo|habito|vivo|resido|declaro)\b/;
+  function deOtro(trozo, re) {
+    let ult = -1; for (const m of trozo.matchAll(new RegExp(re.source, 'g'))) ult = m.index + m[0].length;
+    return ult >= 0 && !VUELVE_DJ.test(trozo.slice(ult));
+  }
+  const MESES_DJ = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre';
+  const CENTENAS_DJ = { novecientos: 900, ochocientos: 800 };
+  /** Un año escrito en letras («mil novecientos ochenta y cinco», «dos mil tres») → 1985, 2003; null si no. */
+  function anioEnLetras(s) {
+    const p = String(s).trim().split(/\s+/);
+    let i = 0, n = 0;
+    if (p[i] === 'dos' && p[i + 1] === 'mil') { n = 2000; i += 2; } else if (p[i] === 'mil') { n = 1000; i++; } else return null;
+    if (CENTENAS_DJ[p[i]]) n += CENTENAS_DJ[p[i++]];
+    const resto = p.slice(i).join(' ');
+    if (resto) { const r = aNumero(resto); if (r == null || r >= 100) return null; n += r; }
+    return n;
+  }
+  /** El texto de la declaración, llevado a una forma: sin tildes, en minúscula, «año» como «ano», las fechas en palabras como dd/mm/aaaa. */
+  function normalDj(t) {
+    let s = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+    s = s.replace(/\ba(?:fi|ni|ii|n)o(s?)\b/g, 'ano$1');
+    // El OCR en los años: «l985», «19O5», «2OO3».
+    s = s.replace(/\b[12l][9o0][0-9ol]{2}\b/g, m => /[lo]/.test(m) ? m.replace(/l/g, '1').replace(/o/g, '0') : m);
+    // Los años en letras, después de «año», «de», «del» o «desde».
+    s = s.replace(/\b(ano|de|del|desde) ((?:dos )?mil(?: (?:novecientos|ochocientos))?(?: (?:[a-z]+)(?: y [a-z]+)?)?)\b/g, (m, a, x) => {
+      // Se prueba de más largo a más corto: «mil novecientos noventa y el inmueble» → «mil novecientos noventa».
+      const w = x.split(' ');
+      for (let k = w.length; k > 0; k--) { const n = anioEnLetras(w.slice(0, k).join(' ')); if (n && n >= 1800 && n <= 2099) return `${a} ${n}${k < w.length ? ' ' + w.slice(k).join(' ') : ''}`; }
+      return m;
+    });
+    const mes = x => String(MESES_DJ.split('|').indexOf(x) + 1 - (MESES_DJ.split('|').indexOf(x) >= 9 ? 1 : 0)).padStart(2, '0');
+    const dd = x => { const n = /^\d+$/.test(x) ? Number(x) : aNumero(x); return n && n <= 31 ? String(n).padStart(2, '0') : null; };
+    // «a los doce días del mes de marzo de 2008» → «fecha: 12/03/2008» (es la fecha de la declaración).
+    s = s.replace(new RegExp(`a los (\\d{1,2}|[a-z]+(?: y [a-z]+)?) dias? del mes de (${MESES_DJ}),? (?:del? )?(?:ano )?(\\d{4})`, 'g'), (m, d, me, a) => (dd(d) ? `fecha: ${dd(d)}/${mes(me)}/${a}` : m));
+    // «12 de marzo de 1990», «el día 12 de marzo del año 1990» → «12/03/1990».
+    s = s.replace(new RegExp(`\\b(\\d{1,2}) de (${MESES_DJ}),? (?:del? )?(?:ano )?(\\d{4})\\b`, 'g'), (m, d, me, a) => (dd(d) ? `${dd(d)}/${mes(me)}/${a}` : m));
+    // «12.3.1990», «12-03-1990», «12 / 03 / 1990» → «12/03/1990».
+    s = s.replace(/\b(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4})\b/g, (m, d, me, a) => `${d.padStart(2, '0')}/${me.padStart(2, '0')}/${a}`);
+    return s;
+  }
+  const isoDj = (d, m, a) => { const D = Number(d), M = Number(m), A = Number(a); if (!D || !M || !A || M > 12 || D > 31) return null; return `${A}-${String(M).padStart(2, '0')}-${String(D).padStart(2, '0')}`; };
+  /** aaaa-mm-dd menos años y meses (como calcularPoseeDesde de pierri_core.js), en UTC. */
+  function restarDj(iso, anios, meses) {
+    const [a, m, d] = iso.split('-').map(Number), f = new Date(Date.UTC(a, m - 1, d));
+    f.setUTCFullYear(f.getUTCFullYear() - anios);
+    if (meses) f.setUTCMonth(f.getUTCMonth() - meses);
+    return f.toISOString().slice(0, 10);
+  }
+  const NUM_DJ = '(\\d{1,3}|[a-z]+(?: y [a-z]+)?)';
+  const RE_DJ = [
+    ['desde_fecha', /desde (?:el (?:dia )?|la fecha (?:del? )?|el dia )?(\d{2})\/(\d{2})\/(\d{4})/g],
+    ['desde_mes', new RegExp(`desde (?:el mes de |el |principios de |fines de |mediados de )?(${MESES_DJ}),? (?:del? )?(?:ano )?(\\d{4})\\b`, 'g')],
+    ['desde_anio', /desde (?:el |los |(?:fines|principios|mediados|comienzos|finales) )?(?:del? )?(?:ano |anos )?(\d{4})\b(?!\/)/g],
+    ['hace_anios', new RegExp(`(?:desde hace|hace|por (?:un )?(?:periodo|lapso|termino|plazo) (?:de )?|durante|antiguedad (?:es )?de) (?:mas de |aproximadamente |unos |alrededor de |mas o menos )?${NUM_DJ} (?:\\(\\d{1,3}\\) )?anos?(?: y ${NUM_DJ} (?:\\(\\d{1,2}\\) )?mes(?:es)?)?`, 'g')],
+    ['hace_anios', new RegExp(`\\b${NUM_DJ} (?:\\(\\d{1,3}\\) )?anos? de (?:posesion|ocupacion|antiguedad)`, 'g')],
+  ];
+  /**
+   * @param {string[]} textos   el texto de la página de la declaración y, si va, el principio de la siguiente
+   * @param {{ hoy?: string }} [op]   hoy: aaaa-mm-dd (para las pruebas)
+   * @returns {{ f, p, o, regla, pagina, pos } | { falla: 'sin_frase'|'sin_referencia'|'distintas'|'imposible' }}
+   *   pagina: la de textos donde está la frase (desde 0) · pos: fecha_inicio_declarada, o antiguedad_anios, antiguedad_meses
+   *   y fecha_referencia (los campos de las reglas de la resolución)
+   */
+  function posesionDeclarada(textos, op) {
+    const pags = (Array.isArray(textos) ? textos : [textos]).map(normalDj), s = pags.join(' ');
+    const inicio = []; { let k = 0; for (const p of pags) { inicio.push(k); k += p.length + 1; } }
+    const paginaDe = i => { let p = 0; for (let k = 0; k < inicio.length; k++) if (inicio[k] <= i) p = k; return p; };
+    // La fecha de la declaración: la de «Lugar y fecha», «Fecha:», «a los … días del mes de …» o «Córdoba, …» (la última).
+    let fechaDj = null;
+    for (const m of s.matchAll(/(?:lugar y fecha|fecha|cordoba)\s*:?,?\s*(?:[a-z .]{0,40}?,\s*)?(\d{2})\/(\d{2})\/(\d{4})/g)) if (!/desde (?:la )?$/.test(s.slice(Math.max(0, m.index - 10), m.index))) fechaDj = isoDj(m[1], m[2], m[3]) || fechaDj;
+    const hoy = (op && op.hoy) || new Date().toISOString().slice(0, 10);
+    const cand = [];
+    let sinRef = false;
+    for (const [regla, re] of RE_DJ) {
+      re.lastIndex = 0;
+      for (const m of s.matchAll(re)) {
+        // El título («declaración jurada de posesión») no cuenta como palabra de la posesión.
+        const antes = s.slice(Math.max(0, m.index - 200), m.index).replace(/declaracion jurada de posesion/g, ' '), cerca = antes.slice(-80);
+        const conPosesion = POS_DJ.test(antes) || /posesion|ocupacion/.test(m[0]);
+        if (!conPosesion || deOtro(cerca, ANTECESOR_DJ) || deOtro(antes.slice(-40), NACIMIENTO_DJ) || deOtro(antes.slice(-40), DOMICILIO_DJ)) continue;
+        let c = null;
+        if (regla === 'desde_fecha') { const f = isoDj(m[1], m[2], m[3]); if (f) c = { f, p: 'fecha', o: 'fecha_inicio_declarada', pos: { fecha_inicio_declarada: f } }; }
+        else if (regla === 'desde_mes') { const me = MESES_DJ.split('|').indexOf(m[1]); const n = me + 1 - (me >= 9 ? 1 : 0); const f = isoDj(1, n, m[2]); if (f) c = { f, p: 'mes', o: 'fecha_inicio_declarada', pos: { fecha_inicio_declarada: f } }; }
+        else if (regla === 'desde_anio') { const a = Number(m[1]); if (a >= 1800 && a <= 2099) c = { f: `${a}-01-01`, p: 'anio', o: 'fecha_inicio_declarada', pos: { fecha_inicio_declarada: `${a}-01-01` } }; }
+        else {
+          const anios = aNumero(m[1]), meses = m[2] ? aNumero(m[2]) || 0 : 0;
+          if (anios == null || anios < 1 || anios > 100) continue;
+          // La fecha a la que se cuenta: la que la sigue («al 12/03/2008», «a la fecha 12/03/2008»), o la de la declaración.
+          const sig = s.slice(m.index + m[0].length, m.index + m[0].length + 40).match(/^[ ,;]*(?:al|a la fecha(?: del?)?|a la de hoy,?)\s*(\d{2})\/(\d{2})\/(\d{4})/);
+          const ref = (sig && isoDj(sig[1], sig[2], sig[3])) || fechaDj;
+          if (!ref) { sinRef = true; continue; }
+          c = { f: restarDj(ref, anios, meses), p: meses ? 'mes' : 'anio', o: 'antiguedad_y_referencia', pos: { antiguedad_anios: anios, antiguedad_meses: meses, fecha_referencia: ref } };
+        }
+        if (c) cand.push(Object.assign(c, { regla, i: m.index }));
+      }
+    }
+    if (!cand.length) return { falla: sinRef ? 'sin_referencia' : 'sin_frase' };
+    const anio = c => c.f.slice(0, 4);
+    if (new Set(cand.map(anio)).size > 1) return { falla: 'distintas' };
+    // Del mismo año, la más precisa (la fecha, después el mes); a igual precisión, la primera.
+    const orden = { fecha: 0, mes: 1, anio: 2 };
+    const fechas = new Set(cand.filter(c => c.p === 'fecha').map(c => c.f));
+    if (fechas.size > 1) return { falla: 'distintas' };
+    const x = cand.slice().sort((a, b) => orden[a.p] - orden[b.p] || a.i - b.i)[0];
+    if (Number(anio(x)) < 1900 || x.f > hoy || (fechaDj && x.o === 'fecha_inicio_declarada' && x.f > fechaDj)) return { falla: 'imposible' };
+    return { f: x.f, p: x.p, o: x.o, regla: x.regla, pagina: paginaDe(x.i), pos: x.pos };
+  }
+
+  return { extraerDeTexto, ordenaInscripcion, posesionDeclarada, normalDj, antiguedad, antiguedadTodas, aNumero, suspendeTramite, esCedulaTexto, marcasNotificacion, marcasEmplazamiento,
     // Las constantes, una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     CEDULA_TITULO,
     CEDULA_FUERTES,
