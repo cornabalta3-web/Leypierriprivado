@@ -688,6 +688,14 @@
     + 'resolución: leé solo la resolución original, no una cédula ni una nota que la transcriba o la nombre. Agregá al JSON tres claves: '
     + '"_hay_resolucion" (true o false), "_paginas_resolucion" ([primera, última], los números de imagen) y "_pagina_posesion" (el número de '
     + 'imagen donde dice desde cuándo se posee, o null). Si en estas imágenes no está la resolución, devolvé solo {"_hay_resolucion": false}.';
+  /**
+   * La resolución ENCONTRADA en el disco (la lectura con IA de las resoluciones, clase 1): van solo las páginas que ubicó la
+   * lectura por texto. Lo mismo que la ventana, sin buscarla en otras páginas.
+   */
+  const AGREGADO_UBICADA = 'Las imágenes son las páginas donde la lectura por texto ubicó la resolución de este expediente, en orden. Leé solo la '
+    + 'resolución original, no una cédula ni una nota que la transcriba. Agregá al JSON tres claves: "_hay_resolucion" (true o false), '
+    + '"_paginas_resolucion" ([primera, última], los números de imagen) y "_pagina_posesion" (el número de imagen donde dice desde cuándo se '
+    + 'posee, o null). Si en estas imágenes no está la resolución, devolvé solo {"_hay_resolucion": false}.';
   /** La declaración jurada (clase 2 del piloto): un pedido mínimo, sin ejemplos reales; devuelve solo fechas y la página. */
   const PEDIDO_DDJJ = Object.freeze({
     sistema: 'Leés páginas escaneadas de un expediente administrativo de la Provincia de Córdoba, de un trámite de regularización '
@@ -708,6 +716,7 @@
     cuerpoImagenes, parametrosModelo, MODELO_DISCO,
     // Una por renglón: el barrido de armar_web.js toma dos palabras en mayúsculas con una coma en el medio por un apellido y un nombre.
     AGREGADO_VENTANA,
+    AGREGADO_UBICADA,
     PEDIDO_DDJJ,
     RE_INICIO, RE_EXP, RE_EXP_TEMPRANO, RE_FIN, RE_FIN_FUERTE, RE_RESOLUTIVA, RE_ORDEN_INSCRIPCION, RE_ORDENAR,
     puntajeResolucion, esTomo, expedienteDelNombre, cortarTomo, mejorDe, unaPorExpediente,

@@ -244,7 +244,7 @@
     if (pd.getUTCFullYear() < 1900 || pd.getTime() > hoyU) return null;
     const r = registroDePlanilla(f, cfg, tabla, meta), d = r.derivado, pl = r.planilla, ent = n => (Number.isInteger(n) && n >= 0 ? n : null);
     Object.assign(d, { tipo_documento: 'RESOLUCION_' + (x.t || 'INSCRIPCION'), posee_desde: P.fmtFecha(pd), posee_desde_precision: ['fecha', 'mes', 'anio'].includes(x.p) ? x.p : 'fecha',
-      posee_desde_origen: x.o === 'antiguedad_y_referencia' ? x.o : 'fecha_inicio_declarada', posesion_criterio: 'DISCO_SIPO', elegibilidad: P.evaluarElegibilidad(pd, cfg) });
+      posee_desde_origen: x.o === 'antiguedad_y_referencia' ? x.o : 'fecha_inicio_declarada', posesion_criterio: x.ia ? 'DISCO_SIPO_IA' : 'DISCO_SIPO', elegibilidad: P.evaluarElegibilidad(pd, cfg) });
     delete d.sin_estimar;
     // Nadie declara al ingresar una posesión que empieza después, ni la resolución reconoce una posterior a ella: con dudas.
     const fi = P.parseFecha(f.fecha_ingreso), fr = P.parseFecha(f.resolucion_fecha);
@@ -254,10 +254,33 @@
     // disco-9: la resolución leída cuenta la antigüedad a una fecha posterior a ella misma (un dígito mal leído).
     { const tc = tipoContraEstado(x.t || 'INSCRIPCION', f.estado); if (tc) d.motivos_revision.push(tc); }
     if (x.r) d.motivos_revision.push('fecha_referencia_vs_resolucion: la antigüedad se cuenta a una fecha posterior a la de la resolución (disco)');
+    // La doble lectura con IA (Balta, 21/12/2026): la IA volvió a leer la resolución que el texto leyó entera. Coincide (la
+    // misma fecha en año y mes, y el mismo resultado por el criterio, como compararLecturas) → controlada con IA; si no, con
+    // dudas hasta que alguien elija en la ficha cuál vale. El control queda como el de «Controlar con IA» (control_ia).
+    const ci = !x.ia && x.c && typeof x.c === 'object' ? controlDelDisco(d, x.c, cfg) : null;
+    if (ci && !ci.coincide) d.motivos_revision.push('texto e IA no coinciden en ' + ci.diferencias.map(z => z.campo).join(', '));
     if (d.motivos_revision.length) d.revisar = true;
-    return { hash: 'disco:' + f.expediente, archivo: null, fuente: 'disco', extraido: null, derivado: d,
-      disco: { global: ent(x.g), desde: ent(x.d), hasta: ent(x.h), v: x.v || null },
+    return { hash: 'disco:' + f.expediente, archivo: null, fuente: 'disco', extraido: null, derivado: d, control_ia: ci || undefined,
+      disco: Object.assign({ global: ent(x.g), desde: ent(x.d), hasta: ent(x.h), v: x.v || null }, x.ia ? { ia: true } : {}),
       en_planilla: { fecha_ingreso: pl.fecha_ingreso || null, antiguedad: pl.antiguedad, estado: pl.estado, etapa: pl.etapa, con_resolucion: pl.con_resolucion } };
+  }
+
+  /**
+   * El control con IA de una resolución leída por texto en el disco: { en, coincide, diferencias, texto, ia, disco: true },
+   * con la misma forma que lo que deja «Controlar con IA» (la ficha muestra las dos lecturas y deja elegir cuál vale).
+   * c: { f, p, g, e } (la fecha que leyó la IA, su precisión, su página y cuándo).
+   */
+  function controlDelDisco(d, c, cfg) {
+    const pc = /^\d{4}-\d{2}-\d{2}$/.test(String(c.f)) ? P.parseFecha(c.f) : null;
+    const di = Object.assign({}, d, { posee_desde: pc ? P.fmtFecha(pc) : null, posee_desde_precision: ['fecha', 'mes', 'anio'].includes(c.p) ? c.p : 'fecha',
+      elegibilidad: P.evaluarElegibilidad(pc, cfg), revisar: false });
+    const clase = x => P.clasificar(x).replace('_BORDE', '');
+    const lado = x => ({ posee_desde: x.posee_desde || null, precision: x.posee_desde_precision || null, clasificacion: P.clasificar(x), expediente: x.expediente || null,
+      tipo_documento: x.tipo_documento || null, cuenta: (x.geo && x.geo.cuenta_normalizada) || null });
+    const diferencias = [];
+    if (String(d.posee_desde || '').slice(0, 7) !== String(di.posee_desde || '').slice(0, 7)) diferencias.push({ campo: 'posee_desde', a: d.posee_desde || '', b: di.posee_desde || '' });
+    if (clase(Object.assign({}, d, { revisar: false })) !== clase(di)) diferencias.push({ campo: 'clasificacion', a: P.clasificar(d), b: P.clasificar(di) });
+    return { en: c.e || null, coincide: !diferencias.length, diferencias, texto: lado(d), ia: Object.assign(lado(di), { pagina: Number.isInteger(c.g) ? c.g : null }), disco: true };
   }
 
   /**
